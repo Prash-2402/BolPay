@@ -215,6 +215,9 @@ nav button:not([aria-pressed="true"]):hover, .icon-btn:hover { background: var(-
 .warnings p { display: flex; align-items: start; gap: 12px; margin: 16px 0; padding: 12px 16px; border-left: 4px solid var(--burgundy); background: var(--cream); font: 400 16px/1.5 var(--sans); }
 .warnings svg { color: var(--burgundy); }
 
+#goHome { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 64px; margin: 16px 0; background: var(--burgundy); border-color: var(--burgundy); color: var(--cream); font-size: 20px; }
+#goHome:hover { background: var(--espresso); }
+
 /* ---------- Test panel and settings ---------- */
 details { border-top: 1px solid var(--line); }
 summary { min-height: 44px; padding: 8px 0; font-weight: 500; }

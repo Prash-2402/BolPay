@@ -193,6 +193,8 @@ function render() {
   $('mic').disabled = ctx.state === 'PROCESSING';
   $('pinNote').textContent = tr('pin');
   const openingPad = ctx.state === 'ASK_PIN' && $('pad').hidden;
+  show('goHome',ctx.state === 'DONE_ASK_MORE');
+  $('goHome').replaceChildren(lineIcon('home'),tr('homeBtn'));
   show('pad',ctx.state === 'ASK_PIN');
   boxes(); renderBill(); renderReceipt(); fallback(); warnings(); setMode(mode);
   // Wait for the PIN prompt to be drawn, then bring the whole keypad into view.
@@ -521,6 +523,11 @@ $('silence').onclick = () => {
   run(id => { if (ctx.state === 'IDLE') setState('ASK_BILL'); return onFail(id,'no_speech'); });
 };
 $('reset').onclick = () => run(id => { clearBill(); typed = true; ctx.forceFail = $('force').checked = false; $('log').replaceChildren(); $('testInput').value = ''; return enter(id,'IDLE'); });
+// Shown once a payment is finished or cancelled. Also stops any reply that is still being spoken.
+$('goHome').onclick = () => {
+  $('mic').focus({ preventScroll:true });
+  run(id => { clearBill(); return enter(id,'IDLE'); });
+};
 $('force').onchange = () => { ctx.forceFail = $('force').checked; };
 $('speed').onchange = () => { ctx.ttsRate = Number($('speed').value); };
 $('settingsToggle').onclick = () => { const open = $('settings').hidden; show('settings',open); $('settingsToggle').setAttribute('aria-expanded',String(open)); };
