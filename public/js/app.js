@@ -303,11 +303,16 @@ function facts() {
   return { item:ctx.intent && ENGLISH[ctx.intent], name:ctx.intent && item(), paid:false,
     bills:Object.keys(ITEM_NAMES.hi).map(intent => { const bill = getBill(intent); return describe(intent,bill,bill.amount); }) };
 }
+// "No, do something else": more words after the refusal could be a new request, so let the AI check.
+function asksForOther(text) {
+  const rest = afterCorrection(text);
+  return rest !== text.trim() && tokens(rest).length >= 2;
+}
 // Short, clear answers are handled at once. Everything else also goes to the AI when it is available.
 async function understand(id,text,yesNo) {
   if (!assistant.ready() || ['IDLE','ASK_PIN','PROCESSING'].includes(ctx.state) || holdsSecret(text)) return null;
-  const refusingPayment = yesNo === 'no' && ['CONFIRM_PAY','SHOCK_CONFIRM'].includes(ctx.state) && !mentionsAmount(text) && !detectIntent(text);
-  if (refusingPayment || (yesNo && tokens(text).length <= 4 && !detectIntent(text) && !mentionsAmount(text))) return null;
+  const refusingPayment = yesNo === 'no' && ['CONFIRM_PAY','SHOCK_CONFIRM'].includes(ctx.state) && !mentionsAmount(text) && !detectIntent(text) && !asksForOther(text);
+  if (refusingPayment || (yesNo && tokens(text).length <= 4 && !detectIntent(text) && !mentionsAmount(text) && !asksForOther(text))) return null;
   setMode('thinking');
   const result = await assistant.ask({ text,lang:ctx.lang,state:ctx.state,facts:facts(),history:turns.slice(0,-1) });
   check(id); setMode('idle');
@@ -351,9 +356,10 @@ async function handle(id,text) {
   const ai = await understand(id,text,yesNo);
   // Off-topic questions always get the same short line, which also reuses its saved audio.
   if (ai?.offTopic) ai.reply = tr('unknown');
-  // The AI may suggest a new amount only if the user said a number.
+  // The AI may suggest a new amount if the user said a number, or said no and asked for something else.
+  // It is never approval: the new amount is read out and needs its own yes.
   const said = mentionsAmount(text);
-  const newAmount = said ? chosenAmount(text,ctx.lang) ?? ai?.amount ?? null : null;
+  const newAmount = chosenAmount(text,ctx.lang) ?? (said || asksForOther(text) ? ai?.amount ?? null : null);
   // After a failed payment, the same rules stop a new request from retrying the old amount.
   if (paying || ctx.state === 'PAY_FAILED') {
     const agreed = yesNo === 'yes' || (!paying && ai?.answer === 'yes');

@@ -85,7 +85,7 @@ Wispr’s vocabulary field is `context.dictionary_context`. BolPay sends no voca
 
 ### Natural conversation and voice
 
-With a `GEMINI_API_KEY`, BolPay also understands free speech, such as “the lights went out and I still owe them money”. It answers questions about the bill and replies in its own words. Gemini speaks the replies in Hindi, Tamil and Bengali. If a request fails or takes too long, BolPay uses its built-in understanding and the browser voice. Without a key it always does.
+With a `GEMINI_API_KEY`, BolPay also understands free speech, such as “the lights went out and I still owe them money”. It answers questions about the bill and replies in its own words. Gemini speaks the replies in Hindi, Tamil and Bengali. If a request fails or takes too long, BolPay uses its built-in understanding or the browser voice. After two failures in a row, it waits a minute before trying that AI conversation or voice service again. Without a key it always does.
 
 AI only suggests what the user meant. The app's own code decides everything about money:
 
@@ -169,7 +169,7 @@ These features are not part of this demo:
 
 | Check | Result |
 | --- | --- |
-| Run `npm test` | Passed all 278 tests, including the exact-amount payment guard. |
+| Run `npm test` | Passed all 300 tests, including the exact-amount payment guard. |
 | Start without secrets | Node started without `.env`. The HTTP server returned the app HTML, healthy status, no cloud voice engine and a 503 `key_not_set` for a valid transcription request. |
 | Launch via Docker on port 3000 | Compose validated with no `.env`. Container startup and direct localhost HTTP remain unverified here. Docker Desktop’s Linux engine was unavailable and the test environment blocked loopback HTTP. |
 | Complete the Hindi flow | Passed in headless Chrome using typed turns, including the ₹840 read-back, receipt, farewell and return to idle. |
