@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalize,tokens,levenshtein,fuzzyEq,detectIntent,detectYesNo,detectScript,detectLanguageName,romanHint,parseAmount,parsePin,detectCommand,detectRetry,pinDigits } from '../public/js/nlu.js';
+import { normalize,tokens,levenshtein,fuzzyEq,detectIntent,detectYesNo,detectScript,detectLanguageName,romanHint,parseAmount,parsePin,detectCommand,detectRetry,pinDigits,afterCorrection,chosenAmount,mentionsAmount,mayHoldPin } from '../public/js/nlu.js';
 import { mockPay,getBill,unusual } from '../public/js/billers.js';
 import { t,STRINGS,VARIANTS,varied,splitSpeech } from '../public/js/strings.js';
 import { cleanReply,cleanResult } from '../public/js/assistant.js';
@@ -31,6 +31,11 @@ cases('real consent still works',detectYesNo,[[['haan bhar do','hi'],'yes'],[['�
 cases('look-alike words do not pick a bill',detectIntent,[['mere liye paani ka bill','water'],['mere liye recharge karo','mobile'],['जल्दी बिजली का बिल भरो','electricity'],['জলদি গ্যাস বিল','gas'],['জলের বিল','water'],['जल का बिल','water'],['यानी',null],['done',null],['fine',null],['later',null]]);
 cases('retry after failure',detectRetry,[[['हाँ फिर से करो','hi'],'yes'],[['haan phir se karo','hi'],'yes'],[['மறுபடி முயற்சி','ta'],'yes'],[['আবার চেষ্টা করো','bn'],'yes'],[['phir se mat karo','hi'],'no'],[['phir se bolo','hi'],null],[['haan phir se bolo','hi'],null],[['আবার বলো','bn'],null]]);
 cases('refusal words at the PIN step are not digits',pinDigits,[['nahi rehne do',''],['cancel kar do',''],['ek do teen char','1234']]);
+cases('the final choice comes after a correction',afterCorrection,[['1000 nahi, 500 ka karo','500 ka karo'],['500 nahi',''],['500 ka karo','500 ka karo'],['1000 की जगह 500','500'],['1000 வேண்டாம் 500 போடுங்க','500 போடுங்க'],['1000 না, 500 টাকা দিন','500 টাকা দিন']]);
+cases('changed recharge amounts',chosenAmount,[[['500 का कर दो','hi'],500],[['haan 500 ka kar do','hi'],500],[['नहीं, 500 का करो','hi'],500],[['1000 नहीं 500 का करो','hi'],500],[['एक हज़ार नहीं पाँच सौ का करो','hi'],500],[['1000 ki jagah 500','hi'],500],[['வேண்டாம், 500 ரூபாய்','ta'],500],[['না, 500 টাকা দিন','bn'],500],[['500 din','bn'],500],[['500 nahi','hi'],null],[['mujhe 500 ka nahi chahiye','hi'],null],[['10 din baad','hi'],null],[['10 दिन में','hi'],null],[['10 din','hi'],null],[['500 ya 600','hi'],null],[['haan','hi'],null]]);
+cases('asking for less, more or something else is not consent',detectYesNo,[[['thoda kam wala kar dijiye na mujhe','hi'],null],[['थोड़ा कम कर दो','hi'],null],[['ज़्यादा का कर दो','hi'],null],[['रकम बदल दो, ठीक है','hi'],null],[['ok make it less','hi'],null],[['சரி, குறைவாக பண்ணுங்க','ta'],null],[['আচ্ছা, কমিয়ে দিন','bn'],null],[['हाँ कर दीजिए','hi'],'yes']]);
+cases('numbers that could be an amount',mentionsAmount,[['500 karo',true],['पाँच सौ',true],['haan bhar do',false],['haan ek baar kar do',false]]);
+cases('possible PINs are kept from the AI, but amounts are not',mayHoldPin,[['1000 रुपये का रिचार्ज',false],['₹1,000 recharge',false],['1000 ka recharge karo',false],[['1000 nahi 500 karo',1000],false],['500 karo',false],['1234',true],['1234 daal do',true],['mera pin 1234 hai',true],['मेरा पिन 1234 रुपये',true],['ek do teen char',true],['1000 rupaye aur 4321',true],[['1000 4321',1000],true]]);
 const facts = {item:'Gas',amount:2950,lastMonthAmount:980,dueDate:'9 दिसंबर',paid:false};
 cases('AI replies are checked before they are spoken',cleanReply,[
   [['जी, पिछले महीने 980 रुपये था।','hi',facts],'जी, पिछले महीने 980 रुपये था।'],

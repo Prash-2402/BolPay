@@ -71,10 +71,12 @@ const affirmative = wordsOf('haan han haa ha haanji hanji ji yes yeah yep ok oka
 const payPhrase = /(?:^| )(?:(?:kar|bhar) (?:do|de|dijiye|dena)|(?:कर|भर) (?:दो|दे|दीजिए|देना))(?= |$)(?! (?:din|दिन|hafte|हफ्ते))/u;
 const doubt = wordsOf(`kitna kitne kitni kya kyun kyon kaun kab kaise what why how when which who if agar maybe shayad lekin but
   कितना कितने कितनी क्या क्यों कौन कब कैसे अगर शायद लेकिन enna evlo evvalavu eppo என்ன எவ்வளவு ஏன் எப்போ எப்படி
+  kam kum zyada jyada change badal badlo dusra doosra alag less more lower higher different another कम ज़्यादा ज्यादा बदल बदलो बदलकर दूसरा अलग
+  kammi kuraiva maathu குறைவாக குறைந்த குறைத்து குறைச்சு அதிகமாக மாற்று மாத்து மாற்றி வேறு kom beshi onno কম কমিয়ে বেশি বদলে বদলান অন্য
   koto keno kokhon কি কী কত কেন কখন কিন্তু যদি`);
 const isDoubtful = text => /[?？]\s*["'”’]*\s*$/u.test(text) || tokens(text).some(word => doubt.includes(word));
 const someWords = wordsOf('kichu কিছু কয়েক');
-// Refusal always wins. Questions and conditions are never consent, so the app asks again.
+// Refusal always wins. Questions, conditions and requests for something different are never consent, so the app asks again.
 export function detectYesNo(text, lang) {
   const words = tokens(text);
   const matches = list => words.some(word => list.some(key => word === key || (/^[a-z]{5,}$/.test(word) && /^[a-z]{5,}$/.test(key) && fuzzyEq(word, key))));
@@ -244,6 +246,38 @@ export function parseAmount(value) {
   if (isMultiplier(run.words[0]) && before && !amountFiller.has(before)) return null;
   const amount = readRun(run.words);
   return amount ? (negativeAmount ? -amount : amount) : null;
+}
+// The part after the last "no" or "instead of": "1000 nahi, 500 ka karo" leaves "500 ka karo".
+// The user's final choice comes last. If nothing follows ("500 nahi"), there is no new choice.
+const replaces = new Set([...negative, ...tokens('jagah bajay badle instead जगह बजाय बदले பதிலாக বদলে না')]);
+export function afterCorrection(value) {
+  const parts = String(value ?? '').split(/\s+/u);
+  const last = parts.findLastIndex(part => tokens(part).some(word => replaces.has(word)));
+  return parts.slice(last + 1).join(' ');
+}
+const timeAfterNumber = /\d+ (?:days?|hafte|mahine|minutes?|baje|दिन|हफ्ते|महीने|मिनट|बजे|நாள்|நாட்கள்|মিনিট|মাস)(?= |$)/u;
+// The recharge amount the user settled on, or null if it is unclear.
+export function chosenAmount(value, lang) {
+  const choice = afterCorrection(value), text = normalize(choice);
+  // "10 din" is a length of time. In Bengali, "din" can also mean "please give".
+  if (timeAfterNumber.test(text) || (lang !== 'bn' && /\d+ din(?= |$)/.test(text))) return null;
+  return parseAmount(choice);
+}
+// True if the text has any number that could be an amount. Small number words are too common to count.
+export const mentionsAmount = value => /\d/.test(normalize(value)) || hasAmountWord(value);
+
+// Four or more digits could be a PIN said too early, so that text must not reach the AI. An amount is fine:
+// either the one just read out, or one said with a money word. Anything that mentions a PIN is always private.
+const pinWords = /(?:^| )(?:u?pin|otp|cvv|password|पिन|ओटीपी|पासवर्ड|பின்|ஓடிபி|பின்னை|পিন|ওটিপি)(?= |$)/u;
+const moneyAfterNumber = /\d+ (?:rs|rupees?|rupaye|rupay|taka|ka recharge|wala recharge|recharge|रुपये|रुपए|रुपया|रु|का रिचार्ज|वाला रिचार्ज|रिचार्ज|ரூபாய்|ரூபாய்க்கு|ரீசார்ஜ்|টাকা|টাকার|রিচার্জ)(?= |$)/gu;
+const moneyBeforeNumber = /(?:₹|(?:^| )(?:rs|rupees?|rupaye|रु|रुपये)) ?\d+/gu;
+export function mayHoldPin(value, knownAmount = null) {
+  const text = normalize(String(value ?? '').replace(/(\d),(?=\d)/g, '$1'));
+  if (!parsePin(text)) return false;
+  if (pinWords.test(text)) return true;
+  const rest = text.replace(moneyAfterNumber, ' ').replace(moneyBeforeNumber, ' ').split(' ')
+    .filter(word => !knownAmount || word !== String(knownAmount)).join(' ');
+  return Boolean(parsePin(rest));
 }
 export function pinDigits(value) {
   return tokens(value).map((word, i, words) => {
