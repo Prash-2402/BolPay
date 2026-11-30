@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { normalize,tokens,levenshtein,fuzzyEq,detectIntent,detectYesNo,detectScript,detectLanguageName,romanHint,parseAmount,parsePin,detectCommand,detectRetry,pinDigits } from '../public/js/nlu.js';
+import { mockPay,getBill,unusual } from '../public/js/billers.js';
+import { t,STRINGS,VARIANTS,varied,splitSpeech } from '../public/js/strings.js';
+import { cleanReply,cleanResult } from '../public/js/assistant.js';
+
+function cases(name,fn,rows) {
+  for (const [args,expected] of rows) test(name + ' · ' + JSON.stringify(args),() => {
+    assert.deepEqual(fn(...(Array.isArray(args) ? args : [args])),expected);
+  });
+}
+cases('normalize',normalize,[['Café—OK!','cafe ok'],['₹१२৩௪','₹1234'],['হ্যাঁ।','হ্যাঁ'],[' रिचार्ज   करो!','रिचार्ज करो']]);
+cases('tokens',tokens,[['  do   sau!',['do','sau']],['',[]]]);
+cases('distance',levenshtein,[[['kitten','sitting'],3],[['','abc'],3]]);
+cases('fuzzy',fuzzyEq,[[['gax','gas'],false],[['bijla','bijli'],true],[['recxargx','recharge'],true],[['abxxxx','abbbbb'],false]]);
+cases('intent',detectIntent,[['bijlee','electricity'],['biji','electricity'],['बिजली का बिल','electricity'],['மின் பில்','electricity'],['বিদ্যুৎ bill','electricity'],['thanni venum','water'],['পানি','water'],['குடிநீர்','water'],['cylindar','gas'],['গ্যাস','gas'],['রিচার্জ','mobile'],['மொபைல்','mobile'],['फोन','mobile'],['water gas','water'],['gas water','gas'],['gas water jal','water'],['mausam kaisa hai',null],['gasoline',null]]);
+cases('yes/no',detectYesNo,[[['haan nahi','hi'],'no'],[['bhar do na','hi'],'yes'],[['na','hi'],null],[['na','bn'],'no'],[['aamaa','ta'],'yes'],[['வேண்டாம்','ta'],'no'],[['হ্যাঁ না','hi'],'no'],[['cancel karo','hi'],'no'],[['না','bn'],'no'],[['সময়','bn'],null],[['okay','ta'],'yes']]);
+cases('script',detectScript,[['123',null],['দাও','bn'],['தமிழ்','ta'],['बिजली','hi'],['अ বাংলা','bn']]);
+cases('language name',detectLanguageName,[['तमिल','ta'],['এই বাংলা','bn'],['ஹிந்தி','hi'],['bengali','bn'],['bill',null]]);
+cases('roman hints',romanHint,[['thanni venum','ta'],['ami chai','bn'],['mera bill hai','hi'],['hai chai',null],['recharge',null]]);
+cases('amount',parseAmount,[['do sau',200],['199',199],['₹ 299',299],['दो सौ',200],['irunooru',200],['dusho',200],['two hundred ninety nine',299],['एक सौ निन्यानवे',199],['দুশো',200],['இருநூறு',200],['₹২,৯৫০',2950],['५१००',5100],['-50',-50],['12.50',null],['ten thousand two hundred',10200],['bill please',null]]);
+cases('demo PIN',parsePin,[['१२३४','1234'],['০১ তিন চার','0134'],['one two 34','1234'],['onnu rendu moonu naalu','1234'],['poojjiyam 3456','0345'],['১ দুই तीन ௪','1234'],['one two',null]]);
+cases('command',detectCommand,[['fir se bolo','repeat'],['மறுபடி','repeat'],['আবার বলো','repeat'],['धीरे बोलो','slower'],['সাহায্য','help'],['band karo','stop'],['ab isko band karo',null]]);
+cases('amount: "do" meaning give',parseAmount,[['do sau ka recharge kar do',200],['दो सौ का रिचार्ज कर दो',200],['199 ka kar do',199],['kar do do sau ka',200],['kar do paanch sau ka',500],['do sau ka recharge do',200],['recharge do sau ka',200],['kar do sau ka',null],['do sau do',202]]);
+cases('amount: wider vocabulary',parseAmount,[['dhai sau',250],['डेढ़ सौ',150],['saadhe teen sau',350],['सवा सौ',125],['paune do sau',175],['दो सौ उनतालीस',239],['दो सौ निन्यानबे',299],['একশো নিরানব্বই',199],['முன்னூற்று ஐம்பது',350],['rendu nooru',200],['5 सौ',500],['2 hazaar',2000],['२ हज़ार',2000],['recharge-199',199],['199.00',199],['₹199/-',199],['199 wala plan',199],['199 ka ek recharge',199],['one hundred and fifty',150],['mujhe sau rupaye ka recharge',100],['২৯৯ টাকার',299],['दो हज़ार पाँच सौ',2500]]);
+cases('amount: ask again when unsure',parseAmount,[['do sau blorp',null],['blorp sau',null],['do teen sau',null],['199 ya 299',null],['do sau nahi',null],['200 nahi',null],['20 lakh',null],['saadhe sau',null],['dhai',null],['one nine nine',null],['-50',-50]]);
+cases('number lists stay aligned',parseAmount,[['ग्यारह',11],['पचास',50],['अस्सी',80],['निन्यानवे',99],['gyarah',11],['pachaas',50],['assi',80],['ninyanve',99],['এগারো',11],['পঞ্চাশ',50],['আশি',80],['নিরানব্বই',99],['saat',7],['saath',60]]);
+cases('delay, refusal and doubt are not consent',detectYesNo,[[['do din baad','hi'],'no'],[['baad mein kar lunga','hi'],'no'],[['not okay','hi'],'no'],[["don't do it, not sure",'hi'],'no'],[['galat hai','hi'],'no'],[['isko abhi band karo please','hi'],'no'],[['thak','bn'],'no'],[['দেবেন না','bn'],'no'],[['দুই দিন পরে','bn'],'no'],[['ना','hi'],'no'],[['बाद में करो','hi'],'no'],[['कितना भर रहे हो','hi'],null],[['ठीक है?','hi'],null],[['main khud kar lunga','hi'],null],[['kar do din mein','hi'],null],[['do din','hi'],null],[['দুই দিন','bn'],null],[['haan lekin','hi'],null]]);
+cases('real consent still works',detectYesNo,[[['haan bhar do','hi'],'yes'],[['भर दो ना','hi'],'yes'],[['हाँ भर दो','hi'],'yes'],[['kar dijiye','hi'],'yes'],[['দিন','bn'],'yes'],[['din','bn'],'yes'],[['ஆமாம் கட்டுங்க','ta'],'yes'],[['kattunga','ta'],'yes']]);
+cases('look-alike words do not pick a bill',detectIntent,[['mere liye paani ka bill','water'],['mere liye recharge karo','mobile'],['जल्दी बिजली का बिल भरो','electricity'],['জলদি গ্যাস বিল','gas'],['জলের বিল','water'],['जल का बिल','water'],['यानी',null],['done',null],['fine',null],['later',null]]);
+cases('retry after failure',detectRetry,[[['हाँ फिर से करो','hi'],'yes'],[['haan phir se karo','hi'],'yes'],[['மறுபடி முயற்சி','ta'],'yes'],[['আবার চেষ্টা করো','bn'],'yes'],[['phir se mat karo','hi'],'no'],[['phir se bolo','hi'],null],[['haan phir se bolo','hi'],null],[['আবার বলো','bn'],null]]);
+cases('refusal words at the PIN step are not digits',pinDigits,[['nahi rehne do',''],['cancel kar do',''],['ek do teen char','1234']]);
+const facts = {item:'Gas',amount:2950,lastMonthAmount:980,dueDate:'9 दिसंबर',paid:false};
+cases('AI replies are checked before they are spoken',cleanReply,[
+  [['जी, पिछले महीने 980 रुपये था।','hi',facts],'जी, पिछले महीने 980 रुपये था।'],
+  [['बिल ₹2,950 का है।','hi',facts],'बिल ₹2,950 का है।'],
+  [['চিন্তা করবেন না, আমি সাহায্য করছি।','bn',facts],'চিন্তা করবেন না, আমি সাহায্য করছি।'],
+  [['बिल 500 रुपये का है।','hi',facts],''],
+  [['बिल पाँच सौ रुपये का है।','hi',facts],''],
+  [['मैंने बिल भर दिया।','hi',facts],''],
+  [['জল বিল দেওয়া হয়েছে।','bn',facts],''],
+  [['अपना पिन बताइए।','hi',facts],''],
+  [['OTP बताइए जी','hi',facts],''],
+  [['यहाँ जाइए www.example.com','hi',facts],''],
+  [['Sure, I can help.','hi',facts],''],
+  [['சரி, உதவுகிறேன்.','hi',facts],''],
+  [['अ'.repeat(241),'hi',facts],''],
+  [[null,'hi',facts],'']
+]);
+test('a paid receipt may be described as paid',() => assert.notEqual(cleanReply('जी, बिल भर दिया गया है।','hi',{...facts,paid:true}),''));
+test('unexpected AI fields are ignored',() => {
+  assert.deepEqual(cleanResult({intent:'loan',answer:'pay',amount:-5,reply:7},'hi',facts),{intent:null,answer:'unclear',amount:null,reply:''});
+  assert.equal(cleanResult({amount:12.5},'hi',facts).amount,null);
+  assert.equal(cleanResult(null,'hi',facts),null);
+});
+test('only everyday lines vary, and each alternative keeps its placeholders',() => {
+  for (const lang of ['hi','ta','bn']) for (const [key,options] of Object.entries(VARIANTS[lang])) {
+    assert.ok(['greet','confirmIntent','notHeard','unknown','more'].includes(key));
+    for (const option of options) assert.deepEqual(option.match(/\{\w+\}/g),STRINGS[lang][key].match(/\{\w+\}/g));
+  }
+  assert.equal(new Set([1,2,3].map(() => varied('hi','more'))).size,3);
+  assert.equal(varied('hi','askPin'),t('hi','askPin'));
+});
+test('spoken replies are split into short parts without losing any words',() => {
+  for (const lang of ['hi','ta','bn']) for (const line of [...Object.values(STRINGS[lang]),Object.values(STRINGS[lang]).join(' ')]) {
+    const parts = splitSpeech(line);
+    assert.equal(parts.join(' '),line.trim().replace(/\s+/g,' '));
+    assert.ok(parts.every(part => part.length <= 120));
+  }
+  assert.deepEqual(splitSpeech('बिल 12.50 रुपये का है। क्या मैं भर दूँ?'),['बिल 12.50 रुपये का है।','क्या मैं भर दूँ?']);
+  assert.deepEqual(splitSpeech(''),[]);
+});
+test('every language contains the same message keys and interpolates variables',() => {
+  for (const lang of ['hi','ta','bn']) {
+    assert.deepEqual(Object.keys(STRINGS[lang]),Object.keys(STRINGS.hi));
+    assert.match(t(lang,'billRead',{item:'XYZ',amt:840,date:'Dec'}),/840/);
+    assert.doesNotMatch(t(lang,'billRead',{item:'XYZ',amt:840,date:'Dec'}),/\{/);
+  }
+});
+test('water reminder crosses month boundary by three calendar days',() => {
+  const due = getBill('water',new Date(2026,10,30)).due;
+  assert.deepEqual([due.getMonth(),due.getDate()],[11,3]);
+});
+cases('unusual bill',unusual,[[['gas',2950,980],true],[['water',320,300],false],[['mobile',2000,null],false],[['mobile',2001,null],true]]);
+test('payment rejects absent approval, amount substitution and nonpositive amounts',async () => {
+  const base = {intent:'electricity',amount:840,amountConfirmed:true,confirmedAmount:840};
+  for (const change of [{amountConfirmed:false},{amountConfirmed:1},{amount:850},{confirmedAmount:undefined},{amount:-1,confirmedAmount:-1}]) await assert.rejects(mockPay({...base,...change}),/confirmed/);
+  assert.deepEqual(await mockPay({...base,forceFail:true}),{ok:false,reason:'bank_declined'});
+});
+test('successful mock receipt carries both references and an ISO timestamp',async context => {
+  context.mock.method(Math,'random',() => 0.5);
+  const receipt = await mockPay({intent:'mobile',amount:200,confirmedAmount:200,amountConfirmed:true});
+  assert.match(receipt.txnId,/^BP\d{10}$/);
+  assert.match(receipt.upiRef,/^\d{12}$/);
+  assert.equal(new Date(receipt.time).toISOString(),receipt.time);
+});

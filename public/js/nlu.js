@@ -1,0 +1,268 @@
+function normalizeDigits(text) {
+  return text.replace(/[०-९০-৯௦-௯]/gu, ch => String(ch.charCodeAt(0) - (ch >= '௦' ? 0xBE6 : ch >= '০' ? 0x9E6 : 0x966)));
+}
+export function normalize(value) {
+  return normalizeDigits(String(value ?? '')).toLowerCase().normalize('NFC')
+    .replace(/\p{Script=Latin}/gu, ch => ch.normalize('NFD').replace(/\p{M}/gu, ''))
+    .replace(/[.,!?।॥'"“”’\-–—:;()]/gu, ' ').trim().replace(/\s+/gu, ' ');
+}
+export function tokens(text) { return normalize(text).split(' ').filter(Boolean); }
+
+export function levenshtein(a, b) {
+  let previous = Array.from({ length:b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(row[j-1]+1, previous[j]+1, previous[j-1]+Number(a[i-1] !== b[j-1]));
+    }
+    previous = row;
+  }
+  return previous[b.length];
+}
+export function fuzzyEq(word, keyword) {
+  const limit = keyword.length <= 3 ? 0 : keyword.length <= 6 ? 1 : 2;
+  return word === keyword || (limit > 0 && Math.abs(word.length - keyword.length) <= limit && levenshtein(word, keyword) <= limit);
+}
+export const synonyms = {
+  electricity: 'bijli bijlee bijili biji bijly bijalee light lite electricity electric current karent power vidyut bidyut biddut eb tneb minsaram minsaaram बिजली बिजलि लाइट करंट विद्युत மின்சாரம் மின் கரண்ட் கரெண்ட் லைட் ইলেকট্রিক বিদ্যুৎ বিদ্যুত কারেন্ট লাইট'.split(' ').concat('बिजली का'),
+  water: 'paani pani panee water jal jol thanni tanni thanneer kudineer पानी जल வாட்டர் தண்ணீர் தண்ணி குடிநீர் জল জলের জলটা পানি ওয়াটার'.split(' '),
+  gas: 'gas gais cylinder silinder lpg गैस सिलेंडर सिलिंडर கேஸ் காஸ் சிலிண்டர் গ্যাস সিলিন্ডার'.split(' '),
+  mobile: 'mobile mobail recharge richarge richaarj recharj phone fone sim talktime prepaid मोबाइल रिचार्ज रीचार्ज फ़ोन फोन सिम மொபைல் ரீசார்ஜ் ரிசார்ஜ் போன் சிம் মোবাইল রিচার্জ ফোন সিম সিমের'.split(' ')
+};
+// These look like everyday words ("liye", "later", "जल्दी"), so only an exact match counts.
+const exactOnly = new Set(['light','water','power','phone','जल','জল','सिम','সিম']);
+function matchesKeyword(word, key) {
+  if (word === key) return true;
+  if (exactOnly.has(key)) return false;
+  return /^[a-z]+$/.test(key) ? key.length > 4 && fuzzyEq(word, key) : word.includes(key);
+}
+export function detectIntent(value) {
+  const text = normalize(value);
+  const words = tokens(text);
+  let best = null, bestScore = 0, earliest = Infinity;
+  for (const [intent, keys] of Object.entries(synonyms)) {
+    // Count distinct mentions, so a list of variant spellings cannot inflate a score.
+    const positions = new Set();
+    for (const raw of keys) {
+      const key = normalize(raw);
+      if (key.includes(' ')) {
+        if (text.includes(key)) positions.add(words.indexOf(key.split(' ')[0]));
+      } else {
+        words.forEach((word, index) => {
+          if (matchesKeyword(word, key)) positions.add(index);
+        });
+      }
+    }
+    const first = Math.min(...positions);
+    if (positions.size > bestScore || (positions.size && positions.size === bestScore && first < earliest)) {
+      best = intent; bestScore = positions.size; earliest = first;
+    }
+  }
+  return best;
+}
+const wordsOf = s => tokens(s);
+const negative = wordsOf(`nahi nahin nahee nai no nope not dont don never wrong wait later mat ruko ruk rukiye cancel stop band rehne rehnedo baad galat kal
+  illa illai vendam vendaam venam venaam kattadinga pannadinga appuram naalai thappu niruthu thak pore bhul bondho
+  नहीं नही मत रुको रुकिए रहने कैंसल बंद बाद गलत ग़लत कल
+  இல்லை இல்ல வேண்டாம் வேணாம் நிறுத்து கேன்சல் கட்டாதீங்க பண்ணாதீங்க செய்யாதீங்க அப்புறம் பிறகு நாளை தப்பு
+  থাক থামো থামুন ক্যানসেল নাহ পরে ভুল বন্ধ`);
+// Bare verbs such as "kar" and "bhar" are not consent: "baad mein kar lunga" means "I will do it later".
+const affirmative = wordsOf('haan han haa ha haanji hanji ji yes yeah yep ok okay okey theek thik sahi bilkul bhardo kardo karo done sure chalo हाँ हां हा जी ठीक सही भरो बिल्कुल ओके यस करो aam aamaa aama ama sari seri saringa kattunga pannunga ஆம் ஆமா ஆமாம் சரி சரிங்க கட்டுங்க செய்யுங்க பண்ணுங்க ஓகே எஸ் hyan hya accha achha acha dao হ্যাঁ হ্যা হাঁ ঠিক আচ্ছা দাও দিয়ে ওকে করুন');
+const payPhrase = /(?:^| )(?:(?:kar|bhar) (?:do|de|dijiye|dena)|(?:कर|भर) (?:दो|दे|दीजिए|देना))(?= |$)(?! (?:din|दिन|hafte|हफ्ते))/u;
+const doubt = wordsOf(`kitna kitne kitni kya kyun kyon kaun kab kaise what why how when which who if agar maybe shayad lekin but
+  कितना कितने कितनी क्या क्यों कौन कब कैसे अगर शायद लेकिन enna evlo evvalavu eppo என்ன எவ்வளவு ஏன் எப்போ எப்படி
+  koto keno kokhon কি কী কত কেন কখন কিন্তু যদি`);
+const isDoubtful = text => /[?？]\s*["'”’]*\s*$/u.test(text) || tokens(text).some(word => doubt.includes(word));
+const someWords = wordsOf('kichu কিছু কয়েক');
+// Refusal always wins. Questions and conditions are never consent, so the app asks again.
+export function detectYesNo(text, lang) {
+  const words = tokens(text);
+  const matches = list => words.some(word => list.some(key => word === key || (/^[a-z]{5,}$/.test(word) && /^[a-z]{5,}$/.test(key) && fuzzyEq(word, key))));
+  const bengali = lang === 'bn' || /[ঀ-৿]/u.test(text);
+  if (matches(negative) || (bengali && matches(['na','naa','না'])) || (words.length && words.every(word => word === 'ना'))) return 'no';
+  if (isDoubtful(text)) return null;
+  // Bengali "din" is "please give", but after a number or "some" it means "days".
+  const givesDin = words.some((word, i) => (word === 'দিন' || (word === 'din' && lang === 'bn')) &&
+    !(i && (isNumeric(words[i - 1]) || someWords.includes(words[i - 1]))));
+  return matches(affirmative) || payPhrase.test(words.join(' ')) || givesDin ? 'yes' : null;
+}
+const tryWords = wordsOf('try koshish कोशिश muyarchi முயற்சி cheshta চেষ্টা');
+const speakAgain = /(?:^| )(?:bol|suna|say|बोल|सुना|சொல்|বল|শোনা)/u;
+// After a failed payment, "phir se karo" means retry, while "phir se bolo" still means repeat.
+export function detectRetry(text, lang) {
+  const answer = detectYesNo(text, lang);
+  if (answer === 'no') return 'no';
+  if (speakAgain.test(normalize(text)) || isDoubtful(text)) return null;
+  return answer || (tokens(text).some(word => tryWords.includes(word)) ? 'yes' : null);
+}
+export function detectScript(text) {
+  const counts = { hi:(text.match(/[\u0900-\u097f]/gu) || []).length, ta:(text.match(/[\u0b80-\u0bff]/gu) || []).length, bn:(text.match(/[\u0980-\u09ff]/gu) || []).length };
+  const [lang, count] = Object.entries(counts).sort((a,b) => b[1]-a[1])[0];
+  return count ? lang : null;
+}
+const names = {hi:wordsOf('hindi हिंदी हिन्दी ஹிந்தி இந்தி হিন্দি'), ta:wordsOf('tamil tamizh तमिल தமிழ் তামিল'), bn:wordsOf('bangla bengali bangali बांग्ला बंगाली பெங்காலி বাংলা')};
+export function detectLanguageName(text) {
+  return Object.keys(names).find(lang => tokens(text).some(word => names[lang].includes(word))) || null;
+}
+const hints = {ta:wordsOf('kattanum venum vendum kattu pannu pannunga enna illa aamaa seri minsaram thanni romba'), bn:wordsOf('chai debo dite korbo korte hobe amar ami ache achhe bidyut jol taka'), hi:wordsOf('hai karna bharna chahiye mera mujhe bhar kitna')};
+export function romanHint(text) {
+  const ranked = Object.entries(hints).map(([lang, list]) => [lang, tokens(text).filter(word => list.includes(word)).length]).sort((a,b) => b[1]-a[1]);
+  return ranked[0][1] > ranked[1][1] ? ranked[0][0] : null;
+}
+const numbers = new Map();
+const addNumber = (value, words) => { for (const word of tokens(words)) numbers.set(word, value); };
+const groups = {
+  0:'zero oh shunya शून्य poojiyam poojjiyam poojyam saibar பூஜ்யம் shunyo শূন্য',
+  1:'one ek एक onnu ondru ஒன்று এক', 2:'two do दो rendu irandu இரண்டு dui দুই',
+  3:'three teen तीन moonu moondru மூன்று tin তিন', 4:'four char chaar चार naalu நான்கு চার',
+  5:'five paanch panch पांच पाँच anju aindhu ஐந்து পাঁচ', 6:'six chhah che छह छः छ aaru ஆறு chhoy ছয়',
+  7:'seven saat सात ezhu ஏழு সাত', 8:'eight aath आठ ettu எட்டு aat আট', 9:'nine nau नौ onbadhu ஒன்பது noy নয়',
+  10:'ten das दस pathu பத்து dosh দশ', 11:'eleven பதினொன்று', 12:'twelve பன்னிரண்டு', 13:'thirteen பதிமூன்று', 14:'fourteen பதினான்கு',
+  15:'fifteen பதினைந்து', 16:'sixteen பதினாறு', 17:'seventeen பதினேழு', 18:'eighteen பதினெட்டு', 19:'nineteen பத்தொன்பது',
+  20:'twenty kuri irubadhu இருபது இருபத்து', 25:'இருபத்தைந்து', 30:'thirty muppadhu முப்பது முப்பத்து',
+  40:'forty chaalis naapadhu நாற்பது நாற்பத்து', 50:'fifty panchash aimbadhu ஐம்பது ஐம்பத்து', 60:'sixty arubadhu அறுபது அறுபத்து',
+  70:'seventy ezhubadhu எழுபது எழுபத்து', 80:'eighty enbadhu எண்பது எண்பத்து', 90:'ninety thonnooru தொண்ணூறு தொண்ணூற்று', 99:'தொண்ணூற்றொன்பது',
+  100:'eksho একশো একশ', 200:'irunooru இருநூறு இருநூற்று dusho দুশো দুশ দুইশো দুইশ', 300:'munnooru முன்னூறு முன்னூற்று tinsho তিনশো তিনশ',
+  400:'naanooru நானூறு நானூற்று charsho চারশো চারশ', 500:'ainooru ஐநூறு ஐநூற்று panchsho পাঁচশো পাঁচশ',
+  600:'அறுநூறு அறுநூற்று ছয়শো', 700:'எழுநூறு எழுநூற்று সাতশো', 800:'எண்ணூறு எண்ணூற்று আটশো', 900:'தொள்ளாயிரம் নয়শো'
+};
+for (const [number, list] of Object.entries(groups)) addNumber(Number(number), list);
+// Hindi and Bengali have a separate word for every number. Each list runs from 11 to 99;
+// "/" separates alternative spellings of the same number.
+const ELEVEN_TO_99 = [
+  `ग्यारह बारह तेरह चौदह पंद्रह/पन्द्रह सोलह सत्रह अठारह उन्नीस बीस
+   इक्कीस बाईस/बाइस तेईस/तेइस चौबीस पच्चीस छब्बीस सत्ताईस/सत्ताइस अट्ठाईस/अट्ठाइस/अठाईस उनतीस/उन्तीस तीस
+   इकतीस/इकत्तीस बत्तीस तैंतीस/तेंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस/उन्तालीस चालीस
+   इकतालीस बयालीस तैंतालीस चवालीस/चौवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास
+   इक्यावन बावन तिरपन चौवन पचपन छप्पन सत्तावन अट्ठावन/अठावन उनसठ साठ
+   इकसठ बासठ तिरसठ चौंसठ/चौसठ पैंसठ छियासठ सड़सठ अड़सठ उनहत्तर सत्तर
+   इकहत्तर बहत्तर तिहत्तर चौहत्तर पचहत्तर छिहत्तर सतहत्तर अठहत्तर उनासी/उन्यासी अस्सी
+   इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी अट्ठासी/अठासी नवासी नब्बे
+   इक्यानवे/इक्यानबे बानवे/बानबे तिरानवे/तिरानबे चौरानवे/चौरानबे पचानवे/पंचानवे/पंचानबे छियानवे/छियानबे सत्तानवे/सत्तानबे अट्ठानवे/अठानवे/अट्ठानबे निन्यानवे/निन्यानबे`,
+  `gyarah barah terah chaudah pandrah solah satrah atharah unnees bees
+   ikkees baees teis chaubees pachchees/pacchis chhabbees sattaees atthaees untees tees
+   ikattees battees taintees chauntees paintees chhattees saintees adtees untalees/untalis chalis
+   iktalees bayalees taintalees chavalees paintalees chhiyalees saintalees adtalees unchaas pachaas/pachas
+   ikyavan bavan tirpan chauvan pachpan chhappan sattavan atthavan unsath saath
+   iksath basath tirsath chaunsath painsath chhiyasath sadsath adsath unhattar sattar
+   ikhattar bahattar tihattar chauhattar pachhattar chhihattar satahattar athhattar unasi assi
+   ikyasi bayasi tirasi chaurasi pachasi chhiyasi sattasi atthasi navasi nabbe
+   ikyanve banve tiranve chauranve pachanve chhiyanve sattanve atthanve ninyanve`,
+  `এগারো বারো তেরো চোদ্দো/চৌদ্দ পনেরো ষোলো সতেরো আঠারো উনিশ কুড়ি/বিশ
+   একুশ বাইশ তেইশ চব্বিশ পঁচিশ ছাব্বিশ সাতাশ আটাশ/আঠাশ উনত্রিশ ত্রিশ/তিরিশ
+   একত্রিশ বত্রিশ তেত্রিশ চৌত্রিশ পঁয়ত্রিশ ছত্রিশ সাঁইত্রিশ আটত্রিশ উনচল্লিশ চল্লিশ
+   একচল্লিশ বিয়াল্লিশ তেতাল্লিশ চুয়াল্লিশ পঁয়তাল্লিশ ছেচল্লিশ সাতচল্লিশ আটচল্লিশ উনপঞ্চাশ পঞ্চাশ
+   একান্ন বাহান্ন/বায়ান্ন তিপ্পান্ন চুয়ান্ন পঞ্চান্ন ছাপ্পান্ন সাতান্ন আটান্ন উনষাট ষাট
+   একষট্টি বাষট্টি তেষট্টি চৌষট্টি পঁয়ষট্টি ছেষট্টি সাতষট্টি আটষট্টি উনসত্তর সত্তর
+   একাত্তর বাহাত্তর তিয়াত্তর চুয়াত্তর পঁচাত্তর ছিয়াত্তর সাতাত্তর আটাত্তর উনআশি আশি
+   একাশি বিরাশি তিরাশি চুরাশি পঁচাশি ছিয়াশি সাতাশি অষ্টাশি উননব্বই নব্বই
+   একানব্বই বিরানব্বই তিরানব্বই চুরানব্বই পঁচানব্বই ছিয়ানব্বই সাতানব্বই আটানব্বই নিরানব্বই`
+];
+for (const list of ELEVEN_TO_99) list.split(/\s+/).forEach((words, i) => addNumber(i + 11, words.replaceAll('/', ' ')));
+const hundreds = tokens('sau सौ hundred sho শো শ nooru நூறு நூற்று');
+const thousands = tokens('hazaar hazar हज़ार हजार thousand aayiram ஆயிரம் hajar হাজার');
+// [whole, fraction]: dhai sau = 250, dedh sau = 150, saadhe teen sau = 350, paune do sau = 175.
+const fractions = new Map();
+for (const [whole, part, words] of [
+  [2, 0.5, 'dhai dhaai adhai ढाई अढ़ाई আড়াই'], [1, 0.5, 'dedh डेढ़ দেড়'],
+  [0, 0.5, 'saadhe sadhe साढ़े সাড়ে'], [0, 0.25, 'sava सवा সওয়া'], [0, -0.25, 'paune पौने পৌনে']
+]) for (const word of tokens(words)) fractions.set(word, [whole, part]);
+const isMultiplier = word => hundreds.includes(word) || thousands.includes(word);
+const isNumeric = word => /^\d+$/.test(word) || numbers.has(word) || fractions.has(word) || isMultiplier(word);
+// Words that may sit beside an amount. Anything else there could be a number word we do not know.
+const amountFiller = new Set([...tokens(`
+  rupaye rupaiye rupaiya rupay rupaya rupee rupees rs taka takar ka ke ki mein me se tak wala waala wali plan pack of a for only please
+  kar karo kardo karna karke karein bhar bharo bhardo do de dena dijiye ji hai chahiye bas sirf hi na mujhe mera mere apna haan yes ok koro korun dao din chai debo
+  venum vendum pannunga kattunga
+  रुपये रुपए रुपया रुपयों रूपये रु का के की में से तक वाला वाली कर करो करना करके करें भर भरो दो दे देना दीजिए जी है चाहिए बस सिर्फ ही ना मुझे मेरा मेरे अपना हाँ हां प्लीज
+  ரூபாய் ரூபாய்க்கு ரூபா ரூபாக்கு க்கு செய்யுங்கள் செய்யுங்க பண்ணுங்க வேண்டும் வேணும் மட்டும்
+  টাকা টাকার টাকায় এর করুন করো করে দিন দাও চাই আমার`), ...synonyms.mobile.map(normalize)]);
+export const hasAmountWord = text => tokens(text).some(word => isMultiplier(word) || fractions.has(word) || numbers.get(word) >= 10);
+const giveStems = tokens('kar bhar de kara karwa karva dila daal dal rehne rahne jaane jane chhod chod कर भर दे करा करवा दिला डाल रहने जाने छोड़');
+const isDo = word => word === 'do' || word === 'दो';
+// "do" means both "two" and "give". After a verb ("kar do", "rehne do") it is never a number.
+const isGiveDo = (words, i) => isDo(words[i]) && giveStems.includes(words[i - 1]);
+
+// Reads one unbroken run of number words. Returns null when they do not form a single number.
+function readRun(run) {
+  if (run.some(word => /^\d{3,}$/.test(word))) return run.length === 1 ? Number(run[0]) : null;
+  let total = 0, current = 0, part = 0;
+  for (const word of run) {
+    if (isMultiplier(word)) {
+      const size = hundreds.includes(word) ? 100 : 1000;
+      if (size === 100 ? total % 1000 : total) return null;
+      if (part && !current && part !== 0.25) return null;
+      total += ((current || 1) + part) * size;
+      current = 0; part = 0;
+    } else if (fractions.has(word)) {
+      if (current || part || total) return null;
+      [current, part] = fractions.get(word);
+    } else {
+      const value = numbers.get(word) ?? Number(word);
+      if (value >= 100) {
+        if (current || part || total % 1000) return null;
+        total += value;
+      } else {
+        if (current && !(current >= 20 && current % 10 === 0 && value < 10)) return null;
+        current += value;
+      }
+    }
+  }
+  return part ? null : total + current;
+}
+// Returns null, so the app asks again, whenever the amount is not certain.
+export function parseAmount(value) {
+  const raw = normalizeDigits(String(value ?? '')).replace(/,/g, '').replace(/(\d)\.0+(?!\d)/g, '$1');
+  if (/\d\.\d/.test(raw)) return null;
+  // Keep a real minus sign so the range check rejects it; "recharge-199" is only a hyphen.
+  const negativeAmount = /(^|[\s₹])[-−]\s*\d/u.test(raw);
+  const spaced = raw.replace(/[₹/−]/gu, ' ').replace(/(\d)(?=[^\d\s])/gu, '$1 ').replace(/([^\d\s])(?=\d)/gu, '$1 ');
+  const words = tokens(spaced).filter((word, i, all) =>
+    !(word === 'and' && isNumeric(all[i - 1] ?? '') && isNumeric(all[i + 1] ?? '')));
+  let runs = [];
+  for (let i = 0; i < words.length; i++) {
+    if (isGiveDo(words, i)) {
+      if (isMultiplier(words[i + 1] ?? '')) return null; // "kar do sau": 100 or 200?
+      continue;
+    }
+    if (!isNumeric(words[i])) continue;
+    const start = i;
+    while (i + 1 < words.length && isNumeric(words[i + 1])) i++;
+    runs.push({ start, end:i, words:words.slice(start, i + 1) });
+  }
+  if (runs.length > 1) {
+    // Drop "ek recharge" (a recharge) and a closing "recharge do" (give a recharge).
+    runs = runs.filter(run => !(run.words.length === 1 &&
+      (['ek','एक','এক','one'].includes(run.words[0]) || (isDo(run.words[0]) && run.end === words.length - 1))));
+  }
+  if (runs.length !== 1) return null;
+  const [run] = runs;
+  const before = words[run.start - 1], after = words[run.end + 1];
+  if (/^(lakh|lac|crore|k|लाख|करोड़|லட்சம்|লাখ)$/u.test(after ?? '') || negative.includes(after)) return null;
+  const digitsOnly = run.words.every(word => /^\d+$/.test(word));
+  if (!digitsOnly && after && !amountFiller.has(after)) return null;
+  if (isMultiplier(run.words[0]) && before && !amountFiller.has(before)) return null;
+  const amount = readRun(run.words);
+  return amount ? (negativeAmount ? -amount : amount) : null;
+}
+export function pinDigits(value) {
+  return tokens(value).map((word, i, words) => {
+    if (/^\d+$/.test(word)) return word;
+    return !isGiveDo(words, i) && numbers.get(word) < 10 ? String(numbers.get(word)) : '';
+  }).join('');
+}
+export function parsePin(value) {
+  const digits = pinDigits(value);
+  return digits.length >= 4 ? digits.slice(0,4) : null;
+}
+const commands = {
+  repeat:'phir se|fir se|dobara|dubara|repeat|again|फिर से|दोबारा|marupadi|thirumba|மறுபடி|திரும்ப|abar|aabar|আবার',
+  help:'madad|help|sahayata|मदद|உதவி|udhavi|সাহায্য|shahajjo',
+  slower:'dheere|dhire|slow|slowly|धीरे|மெதுவா|மெதுவாக|methuva|aste|আস্তে',
+  stop:'band karo|बंद करो|niruthu|நிறுத்து|bondho|বন্ধ'
+};
+export function detectCommand(value) {
+  const text = ' ' + normalize(value) + ' ';
+  return Object.keys(commands).find(command => (command !== 'stop' || tokens(value).length <= 3) &&
+    commands[command].split('|').some(phrase => text.includes(' ' + normalize(phrase) + ' '))) || null;
+}
