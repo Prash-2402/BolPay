@@ -5,16 +5,19 @@ import { normalize, detectScript, hasAmountWord } from './nlu.js';
 const INTENTS = ['electricity', 'water', 'gas', 'mobile'];
 const asksForSecret = /\b(u?pin|otp|cvv|password)\b|पिन|ओटीपी|पासवर्ड|பின்|ஓடிபி|கடவுச்சொல்|পিন|ওটিপি|পাসওয়ার্ড/iu;
 const claimsPayment = /भर दिया|भर दी|कर दिया|हो गया|हो चुका|कट गए|செலுத்தப்பட்டது|செலுத்திவிட்ட|கட்டப்பட்டது|கட்டிவிட்ட|முடிந்தது|দেওয়া হয়েছে|দিয়ে দিয়েছি|হয়ে গেছে|কাটা হয়েছে/u;
+const englishClaim = /\b(?:is|are|was|were|has been|have been|been|already|got|gets) (?:now |already |just )?(?:paid|done|complete|completed|successful|processed|recharged)\b|\b(?:i|we)(?:['’]ve| have)? (?:just |already |now )?(?:paid|recharged|completed|processed)\b|\bpaid successfully\b|\bpayment (?:successful|complete)\b/i;
 const numbersIn = text => normalize(String(text).replace(/,/g, '')).match(/\d+/g) || [];
 
 // Returns a reply only if it is safe to speak. Otherwise the app uses its own wording.
 export function cleanReply(reply, lang, facts = {}) {
   const text = typeof reply === 'string' ? reply.trim().replace(/\s+/g, ' ') : '';
-  if (!text || text.length > 240 || detectScript(text) !== lang) return '';
+  if (!text || text.length > 240) return '';
+  const script = detectScript(text);
+  if (lang === 'en' ? script || !/[a-z]/i.test(text) : script !== lang) return '';
   // The app asks its own questions and cannot use a phone number, so replies must not ask for anything.
   if (/[?？]|number|नंबर|நம்பர|নম্বর|নাম্বার/iu.test(text)) return '';
   if (/https?:|www\.|[<>{}]/i.test(text) || asksForSecret.test(text.normalize('NFC')) || asksForSecret.test(normalize(text))) return '';
-  if (!facts.paid && (claimsPayment.test(text) || claimsPayment.test(normalize(text)))) return '';
+  if (!facts.paid && (englishClaim.test(text) || claimsPayment.test(text) || claimsPayment.test(normalize(text)))) return '';
   // Every number must come from the app's own facts. Amounts written as words cannot be checked.
   const known = new Set(numbersIn(JSON.stringify(facts)));
   if (hasAmountWord(text) || numbersIn(text).some(number => !known.has(number))) return '';

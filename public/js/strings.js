@@ -124,17 +124,61 @@ export const STRINGS = {
     "yesBtn": "হ্যাঁ",
     "noBtn": "না",
     "cancelBtn": "বাতিল"
+  },
+  "en": {
+    "ready": "Tap the big button to speak.",
+    "greet": "Hello! Which bill would you like to pay? Electricity, water, gas or mobile recharge?",
+    "options": "Electricity, water, gas or mobile recharge?",
+    "confirmIntent": "You said {item}, is that right?",
+    "billRead": "Your {item} bill is {amt} rupees. The due date is {date}. Shall I pay it?",
+    "askAmount": "How much should the recharge be?",
+    "rechargeRead": "Your mobile recharge will be {amt} rupees. Shall I do it?",
+    "amountRange": "The recharge must be between 10 and 5000 rupees.",
+    "amountUnclear": "I didn't understand the amount. Please say it again, like two hundred or 199.",
+    "cancelled": "Okay, the bill has not been paid.",
+    "askPin": "Please say or type your UPI PIN.",
+    "pinUnclear": "I didn't get 4 digits. Please say or type your PIN again.",
+    "processing": "Your payment is being made. Please wait…",
+    "success": "Done! Your {item} bill of {amt} rupees has been paid. The receipt has been sent by SMS.",
+    "successRecharge": "Done! Your mobile recharge of {amt} rupees is complete. The receipt has been sent by SMS.",
+    "familySent": "The receipt has also been sent to {num}.",
+    "scamWarning": "Remember, BolPay never calls you to ask for your PIN.",
+    "more": "Do you need anything else?",
+    "bye": "Thank you!",
+    "notHeard": "Sorry, I couldn't hear you. Please say it again.",
+    "showButtons": "You can also tap the big buttons below.",
+    "unknown": "I can only help with bills and recharges right now.",
+    "yesNo": "Please say yes or no.",
+    "payFail": "The payment did not go through. No money was taken. Shall I try again?",
+    "reminder": "Your water bill is due in 3 days. Would you like to pay it now?",
+    "billShock": "Please note! This bill is much higher than last month, which was {last} rupees. Are you sure you want to pay it?",
+    "familyAlerted": "I have also told your family about this.",
+    "langSet": "Okay, I will speak in English now.",
+    "help": "You can say: electricity bill, water bill, gas bill or mobile recharge. To hear something again, say \"repeat\".",
+    "slower": "Okay, I will speak more slowly now.",
+    "listening": "Listening…",
+    "thinking": "Understanding…",
+    "noVoice": "This device has no English voice. Please read the screen.",
+    "receiptTitle": "Receipt",
+    "receiptSentTo": "Receipt sent to {num}",
+    "dueLabel": "Due date",
+    "amountLabel": "Amount",
+    "yesBtn": "Yes",
+    "noBtn": "No",
+    "cancelBtn": "Cancel"
   }
 };
 
-export const LOCALES = { hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN' };
+export const LOCALES = { hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', en: 'en-IN' };
 export const ITEM_NAMES = {
+  en: { electricity: 'electricity', water: 'water', gas: 'gas', mobile: 'mobile recharge' },
   hi: { electricity: 'बिजली', water: 'पानी', gas: 'गैस', mobile: 'मोबाइल रिचार्ज' },
   ta: { electricity: 'மின்சாரம்', water: 'தண்ணீர்', gas: 'கேஸ்', mobile: 'மொபைல் ரீசார்ஜ்' },
   bn: { electricity: 'বিদ্যুৎ', water: 'জল', gas: 'গ্যাস', mobile: 'মোবাইল রিচার্জ' }
 };
 export const ENGLISH = { electricity: 'Electricity', water: 'Water', gas: 'Gas', mobile: 'Mobile recharge' };
 export const labels = {
+  en: { amountChanged:'Okay, I am changing the amount.', fullBill:'In this demo, bills can only be paid in full.', demo:'Practice payment', voice:'Voice assistant', speak:'Speak', speaking:'Speaking…', answer:'Answer call', reminderTitle:'Bill reminder', family:'Family receipts', pin:'Use a practice PIN only. For real payments, enter your PIN on the bank’s secure screen.', high:'This recharge is more than ₹2,000. Are you sure you want to do it?', consumer:'Customer number', sms:'Sample SMS', receipt:'Payment successful' },
   hi: { amountChanged:'ठीक है, रकम बदल रही हूँ।', fullBill:'इस डेमो में बिल की पूरी रकम ही भरी जा सकती है।', demo:'अभ्यास भुगतान', voice:'आवाज़ सहायक', speak:'बोलिए', speaking:'बोल रही हूँ…', answer:'कॉल उठाएँ', reminderTitle:'बिल की याद', family:'परिवार की रसीदें', pin:'केवल अभ्यास का पिन इस्तेमाल करें। असली भुगतान में पिन बैंक की सुरक्षित स्क्रीन पर डालें।', high:'यह रिचार्ज ₹2,000 से अधिक है। क्या आप पक्का करना चाहते हैं?', consumer:'उपभोक्ता नंबर', sms:'नमूना SMS', receipt:'भुगतान सफल' },
   ta: { amountChanged:'சரி, தொகையை மாற்றுகிறேன்.', fullBill:'இந்த டெமோவில் பில்லின் முழுத் தொகையை மட்டுமே கட்ட முடியும்.', demo:'மாதிரி கட்டணம்', voice:'குரல் உதவியாளர்', speak:'பேசுங்கள்', speaking:'பேசுகிறேன்…', answer:'அழைப்பை ஏற்கவும்', reminderTitle:'பில் நினைவூட்டல்', family:'குடும்ப ரசீதுகள்', pin:'மாதிரி பின்னை மட்டும் பயன்படுத்தவும். உண்மையான கட்டணத்திற்கு வங்கியின் பாதுகாப்பான திரையில் பின்னை உள்ளிடவும்.', high:'இந்த ரீசார்ஜ் ₹2,000க்கு மேல் உள்ளது. உறுதியாகச் செய்ய வேண்டுமா?', consumer:'நுகர்வோர் எண்', sms:'மாதிரி SMS', receipt:'கட்டணம் வெற்றி' },
   bn: { amountChanged:'ঠিক আছে, টাকার পরিমাণ বদলাচ্ছি।', fullBill:'এই ডেমোতে বিলের পুরো টাকাই দিতে হবে।', demo:'নমুনা পেমেন্ট', voice:'কণ্ঠ সহায়ক', speak:'বলুন', speaking:'বলছি…', answer:'কল ধরুন', reminderTitle:'বিলের অনুস্মারক', family:'পরিবারের রসিদ', pin:'শুধু নমুনা পিন ব্যবহার করুন। আসল পেমেন্টে ব্যাঙ্কের সুরক্ষিত স্ক্রিনে পিন দিন।', high:'এই রিচার্জ ₹2,000-এর বেশি। আপনি কি নিশ্চিত?', consumer:'গ্রাহক নম্বর', sms:'নমুনা SMS', receipt:'পেমেন্ট সফল' }
@@ -158,6 +202,13 @@ export function splitSpeech(text, max = 120) {
 // Other ways to say everyday lines, so BolPay sounds less scripted even without an AI key.
 // Amounts, warnings, the PIN step and payment results always use their one exact wording.
 export const VARIANTS = {
+  en: {
+    greet: ['Hello! Which bill shall we look at today?', 'How can I help? Electricity, water, gas or mobile recharge?'],
+    confirmIntent: ['Okay, {item}. Did I get that right?', 'So you want {item}, right?'],
+    notHeard: ["I didn't catch that. Please say it once more.", 'Take your time, and say it again.'],
+    unknown: ["I didn't quite understand that.", "I can't help with that, but I can help with bills and recharges."],
+    more: ['Shall we look at another bill?', 'Is there anything else you want to do?']
+  },
   hi: {
     greet: ['नमस्ते! बताइए, आज कौन सा बिल देखना है?', 'जी, बोलिए। बिजली, पानी, गैस या मोबाइल रिचार्ज, किसमें मदद करूँ?'],
     confirmIntent: ['अच्छा, {item}। मैंने ठीक समझा?', 'यानी आपको {item} चाहिए, है ना?'],

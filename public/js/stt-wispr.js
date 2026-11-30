@@ -111,7 +111,7 @@ export async function listen({ lang, state, onLevel = () => {}, onThinking = () 
     const frames = await record(stream, worklet, controller.signal, onLevel);
     if (!frames) return { ok:false, reason:controller.signal.aborted ? 'stopped' : 'no_speech' };
     onThinking();
-    const body = { audio:encodeWav(frames,audio.sampleRate), languages:state === 'LANG_SELECT' ? ['hi','ta','bn','en'] : [lang,'en'] };
+    const body = { audio:encodeWav(frames,audio.sampleRate), languages:state === 'LANG_SELECT' ? ['hi','ta','bn','en'] : [...new Set([lang,'en'])] };
     if (state !== 'ASK_PIN') body.dictionary = vocabulary;
     const response = await fetch('/api/stt', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body), signal:controller.signal });
     if (!response.ok) return { ok:false, reason:'network', limited:[401,429].includes(response.status) };

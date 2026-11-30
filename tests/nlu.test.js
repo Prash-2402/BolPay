@@ -37,6 +37,14 @@ cases('asking for less, more or something else is not consent',detectYesNo,[[['t
 cases('Tamil and Bengali: a doubt or delay is not consent',detectYesNo,[[['சரி, ஆனா ரொம்ப அதிகம்','ta'],null],[['சரி ஆனால் கம்மியா','ta'],null],[['seri aana romba','ta'],null],[['நாளைக்கு கட்டலாம்','ta'],'no'],[['ঠিক আছে, তবে অনেক','bn'],null],[['ठीक है पर बहुत है','hi'],null],[['ஆமா, பண்ணுங்க','ta'],'yes'],[['சரி பண்ணுங்க','ta'],'yes'],[['ঠিক আছে, দিন','bn'],'yes'],[['ठीक है, भर दो','hi'],'yes']]);
 cases('Tamil and Bengali amounts with endings',chosenAmount,[[['வேண்டாம், ஐநூறுக்கு போடுங்க','ta'],500],[['ஆயிரம் வேண்டாம், ஐநூறு போடுங்க','ta'],500],[['ஆயிரத்துக்கு பண்ணுங்க','ta'],1000],[['நூறுக்கு போடுங்க','ta'],100],[['இருநூற்று ஐம்பதுக்கு','ta'],250],[['ஐநூறு போதும்','ta'],500],[['না, পাঁচশোর রিচার্জ','bn'],500],[['হাজারের রিচার্জ','bn'],1000]]);
 cases('Tamil speech-to-text spelling',detectIntent,[['மீன்சாரம்','electricity']]);
+cases('English approval',detectYesNo,[[['yes','en'],'yes'],[['yes please pay it','en'],'yes'],[['go ahead','en'],'yes'],[['ok do it','en'],'yes'],[["that's right",'en'],'yes'],[['correct','en'],'yes'],[['sure','en'],'yes']]);
+cases('English refusal or delay',detectYesNo,[[['no','en'],'no'],[["don't pay it",'en'],'no'],[['do not pay it','en'],'no'],[["I can't pay it",'en'],'no'],[['pay it tomorrow','en'],'no'],[['not right now','en'],'no'],[['hold on','en'],'no'],[['cancel it','en'],'no'],[["I won't do it",'en'],'no']]);
+cases('English doubts, questions and other payers are not approval',detectYesNo,[[["I'll pay it myself",'en'],null],[['I will pay it myself','hi'],null],[['my son will do it','en'],null],[['let my son do it','hi'],null],[['okay but it is too much','en'],null],[['ok that is too expensive','en'],null],[['is it correct','en'],null],[['can you pay it','en'],null],[['how do I pay it','en'],null],[['I already paid it','en'],null],[['pay it next week','en'],null],[['ask my daughter and do it','en'],null],[['current','en'],null],[['light','en'],null]]);
+cases('English amounts',chosenAmount,[[['do it for 500','en'],500],[['no, make it 500','en'],500],[['make it 500 instead','en'],500],[['500 instead of 1000','en'],500],[['yes 500 instead of 1000','en'],500],[['500 not 1000','en'],500],[['not 1000, make it 500','en'],500],[['make it 500 not 1000','en'],500],[['make it five hundred','en'],500],[['change it to five hundred rupees','en'],500],[['one thousand rupees recharge','en'],1000],[['do 500','en'],500],[['500 do it','en'],500],[['fifteen hundred','en'],1500],[['500 or 600','en'],null],[['not 500','en'],null],[["I don't want 500",'en'],null],[["I don't want 1000, I want 500",'en'],500],[['not 1000 but 500','en'],500],[["don't do it for 500",'en'],null],[['do it','en'],null],[['in 10 days','en'],null]]);
+cases('English corrections keep the final bill',value => detectIntent(afterCorrection(value)),[['gas, not water','gas'],['no, the water bill','water'],['not electricity, gas','gas']]);
+cases('English bill requests',detectIntent,[['I want to pay my electricity bill','electricity'],['pay the light bill','electricity'],['top up my phone','mobile'],['what is this charge',null],['tell me a joke',null]]);
+cases('choosing English by name',detectLanguageName,[['English please','en'],['अंग्रेज़ी','en'],['ஆங்கிலம்','en'],['ইংরেজি','en']]);
+cases('"do it" is not a PIN digit',pinDigits,[['do it',''],['one two three four','1234']]);
 cases('numbers that could be an amount',mentionsAmount,[['500 karo',true],['पाँच सौ',true],['haan bhar do',false],['haan ek baar kar do',false]]);
 cases('possible PINs are kept from the AI, but amounts are not',mayHoldPin,[['1000 रुपये का रिचार्ज',false],['₹1,000 recharge',false],['1000 ka recharge karo',false],[['1000 nahi 500 karo',1000],false],['500 karo',false],['1234',true],['1234 daal do',true],['mera pin 1234 hai',true],['मेरा पिन 1234 रुपये',true],['ek do teen char',true],['1000 rupaye aur 4321',true],[['1000 4321',1000],true]]);
 const facts = {item:'Gas',amount:2950,lastMonthAmount:980,dueDate:'9 दिसंबर',paid:false};
@@ -59,6 +67,11 @@ cases('AI replies are checked before they are spoken',cleanReply,[
   [['अ'.repeat(241),'hi',facts],''],
   [[null,'hi',facts],'']
 ]);
+cases('English AI replies are checked too',cleanReply,[
+  [['Last month it was ₹980, so this bill is higher.','en',facts],'Last month it was ₹980, so this bill is higher.'],
+  [['The bill is 500 rupees.','en',facts],''],[['It is five hundred rupees.','en',facts],''],[['Your bill has been paid.','en',facts],''],[["I've paid it for you.",'en',facts],''],
+  [['Please tell me your PIN.','en',facts],''],[['Which number is it?','en',facts],''],[['बिल ज़्यादा है।','en',facts],''],[['12','en',facts],'']
+]);
 test('a paid receipt may be described as paid',() => assert.notEqual(cleanReply('जी, बिल भर दिया गया है।','hi',{...facts,paid:true}),''));
 test('unexpected AI fields are ignored',() => {
   assert.deepEqual(cleanResult({intent:'loan',answer:'pay',amount:-5,reply:7},'hi',facts),{intent:null,answer:'unclear',amount:null,reply:'',offTopic:false});
@@ -66,7 +79,7 @@ test('unexpected AI fields are ignored',() => {
   assert.equal(cleanResult(null,'hi',facts),null);
 });
 test('only everyday lines vary, and each alternative keeps its placeholders',() => {
-  for (const lang of ['hi','ta','bn']) for (const [key,options] of Object.entries(VARIANTS[lang])) {
+  for (const lang of ['hi','ta','bn','en']) for (const [key,options] of Object.entries(VARIANTS[lang])) {
     assert.ok(['greet','confirmIntent','notHeard','unknown','more'].includes(key));
     for (const option of options) assert.deepEqual(option.match(/\{\w+\}/g),STRINGS[lang][key].match(/\{\w+\}/g));
   }
@@ -74,7 +87,7 @@ test('only everyday lines vary, and each alternative keeps its placeholders',() 
   assert.equal(varied('hi','askPin'),t('hi','askPin'));
 });
 test('spoken replies are split into short parts without losing any words',() => {
-  for (const lang of ['hi','ta','bn']) for (const line of [...Object.values(STRINGS[lang]),Object.values(STRINGS[lang]).join(' ')]) {
+  for (const lang of ['hi','ta','bn','en']) for (const line of [...Object.values(STRINGS[lang]),Object.values(STRINGS[lang]).join(' ')]) {
     const parts = splitSpeech(line);
     assert.equal(parts.join(' '),line.trim().replace(/\s+/g,' '));
     assert.ok(parts.every(part => part.length <= 120));
@@ -83,7 +96,7 @@ test('spoken replies are split into short parts without losing any words',() => 
   assert.deepEqual(splitSpeech(''),[]);
 });
 test('every language contains the same message keys and interpolates variables',() => {
-  for (const lang of ['hi','ta','bn']) {
+  for (const lang of ['hi','ta','bn','en']) {
     assert.deepEqual(Object.keys(STRINGS[lang]),Object.keys(STRINGS.hi));
     assert.match(t(lang,'billRead',{item:'XYZ',amt:840,date:'Dec'}),/840/);
     assert.doesNotMatch(t(lang,'billRead',{item:'XYZ',amt:840,date:'Dec'}),/\{/);
