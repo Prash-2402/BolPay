@@ -92,18 +92,24 @@ AI only suggests what the user meant. The app's own code decides everything abou
 - Only the user's own clear yes, recognised by BolPay's code, can approve a payment. The AI can stop a payment but never approve one.
 - Bill amounts, high-bill warnings, the PIN prompt and payment results always use fixed wording. If the AI picks up a recharge amount, the app still reads it back and asks for approval.
 - The app does not speak an AI reply that is in the wrong script, contains a number that is not in the app's facts, writes a larger amount in words, mentions a PIN or OTP, or uses a known phrase saying an unpaid bill is paid. These checks reduce mistakes but cannot catch every one.
-- PIN turns are never sent to the conversation service. Outside the recharge-amount question, neither is any message with four or more digits. Spoken audio still goes to the speech-to-text service, so type the demo PIN.
+- PIN turns are never sent to the conversation service. Outside the recharge-amount question, a message with four or more digits is sent only when those digits are clearly money, such as “1000 rupees”, or include the amount just read out. A message that mentions a PIN together with four digits is not sent. Spoken audio still goes to the speech-to-text service, so type the demo PIN.
 
 ### Protecting AI usage
 
 These limits apply only when an API key is set. The rest of BolPay stays open to everyone.
 
-- **Access code:** set `DEMO_ACCESS_CODE` to at least 12 random characters. Visitors enter it in **Settings**, and it lasts 12 hours. Render sets `RENDER`, so AI stays off there until a valid code is set. **Set a code on any other public host too, because BolPay cannot detect those.** Changing the code signs everyone out.
+- **Access code:** set `DEMO_ACCESS_CODE` to at least 12 random characters. Visitors enter it in **Settings**, or open a private link ending in `#code=YOUR_CODE`. It lasts 12 hours. Anyone with that link can use your AI quota, so never post it publicly. Render sets `RENDER`, so AI stays off there until a valid code is set. **Set a code on any other public host too, because BolPay cannot detect those.** Changing the code signs everyone out.
 - **Per visitor:** `AI_REQUESTS_PER_MINUTE` (default 30) applies to each unlocked session. Without a code, it applies to each network address. Someone with the code can start more sessions, so the daily cap is the overall limit.
 - **Daily cap:** `AI_DAILY_LIMIT` (default 500) counts every Gemini and Wispr call by all visitors, including retries. It resets at midnight in India.
 - **Wrong codes:** after 60 wrong codes in a minute across all visitors, unlocking pauses until that minute ends.
 
 When AI is locked or a limit is reached, BolPay uses its built-in replies and browser voice. Counts are kept in memory, so **they reset when the server restarts, including after Render's free plan goes to sleep**. With more than one server, each keeps its own counts. Also set quotas and budget alerts with the API provider. Alerts alone may not stop charges.
+
+### Changing your mind
+
+- While approving a recharge, users can ask for another amount, such as “no, make it 500”. **That never counts as a yes.** BolPay reads out the new amount and asks again.
+- Electricity, water and gas bills must be paid in full in this demo. If the user asks for another amount, BolPay says so and asks again.
+- If the user asks for a different bill, BolPay checks which bill they mean before reading it out.
 
 ### Payment safeguards
 
@@ -155,7 +161,7 @@ These features are not part of this demo:
 
 | Check | Result |
 | --- | --- |
-| Run `npm test` | Passed all 225 tests, including the exact-amount payment guard. |
+| Run `npm test` | Passed all 271 tests, including the exact-amount payment guard. |
 | Start without secrets | Node started without `.env`. The HTTP server returned the app HTML, healthy status, no cloud voice engine and a 503 `key_not_set` for a valid transcription request. |
 | Launch via Docker on port 3000 | Compose validated with no `.env`. Container startup and direct localhost HTTP remain unverified here. Docker Desktop’s Linux engine was unavailable and the test environment blocked loopback HTTP. |
 | Complete the Hindi flow | Passed in headless Chrome using typed turns, including the ₹840 read-back, receipt, farewell and return to idle. |

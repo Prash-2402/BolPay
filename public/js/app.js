@@ -1,5 +1,5 @@
 import { LOCALES, ITEM_NAMES, ENGLISH, t, varied, formatDate } from './strings.js';
-import { detectIntent, detectLanguageName, detectScript, romanHint, tokens, detectYesNo, detectCommand, detectRetry, parseAmount, parsePin, pinDigits, hasAmountWord } from './nlu.js';
+import { detectIntent, detectLanguageName, detectScript, romanHint, tokens, detectYesNo, detectCommand, detectRetry, parsePin, pinDigits, hasAmountWord, afterCorrection, chosenAmount, mentionsAmount, mayHoldPin } from './nlu.js';
 import { getBill, unusual, mockPay } from './billers.js';
 import { publish } from './bus.js';
 import { speak, stopSpeaking, canSpeak, setCloud } from './tts.js';
@@ -276,9 +276,9 @@ async function onHeard(id,result) {
   const choosing = ['IDLE','ASK_BILL','DONE_ASK_MORE'].includes(ctx.state);
   const command = detectCommand(text);
   const cmd = choosing && command !== 'stop' && detectIntent(text) ? null : command;
-  const retry = ctx.state === 'PAY_FAILED' && cmd === 'repeat' && detectRetry(text,ctx.lang);
+  const retry = ctx.state === 'PAY_FAILED' && cmd === 'repeat' && !mentionsAmount(text) && detectRetry(text,ctx.lang);
   if (retry) return handle(id,retry);
-  if (cmd) {
+  if (cmd && !(cmd === 'repeat' && ctx.state === 'PAY_FAILED' && mentionsAmount(text))) {
     ctx.failCount = 0; fallback();
     if (cmd === 'stop') { clearBill(); return enter(id,'IDLE'); }
     if (cmd === 'repeat') { await utter(id,ctx.lastSpoken || question()); if (awaitsAnswer()) await listen(id); return; }
@@ -292,8 +292,8 @@ async function onHeard(id,result) {
   }
   return handle(id,text);
 }
-// Four or more digits could be a PIN said too early, so they never go to the AI. Recharge amounts are fine.
-function holdsSecret(text) { return ctx.state !== 'ASK_AMOUNT' && Boolean(parsePin(text)); }
+function holdsSecret(text) { return ctx.state !== 'ASK_AMOUNT' && mayHoldPin(text,ctx.amount); }
+const inRange = amount => amount >= 10 && amount <= 5000;
 function facts() {
   const describe = (intent,bill,amount) => ({ item:ENGLISH[intent], name:ITEM_NAMES[ctx.lang][intent], biller:bill.name,
     amount, lastMonthAmount:bill.lastMonthAmount, dueDate:formatDate(ctx.lang,bill.due) });
@@ -306,8 +306,8 @@ function facts() {
 // Short, clear answers are handled at once. Everything else also goes to the AI when it is available.
 async function understand(id,text,yesNo) {
   if (!assistant.ready() || ['IDLE','ASK_PIN','PROCESSING'].includes(ctx.state) || holdsSecret(text)) return null;
-  const refusingPayment = yesNo === 'no' && ['CONFIRM_PAY','SHOCK_CONFIRM'].includes(ctx.state);
-  if (refusingPayment || (yesNo && tokens(text).length <= 4 && !detectIntent(text))) return null;
+  const refusingPayment = yesNo === 'no' && ['CONFIRM_PAY','SHOCK_CONFIRM'].includes(ctx.state) && !mentionsAmount(text) && !detectIntent(text);
+  if (refusingPayment || (yesNo && tokens(text).length <= 4 && !detectIntent(text) && !mentionsAmount(text))) return null;
   setMode('thinking');
   const result = await assistant.ask({ text,lang:ctx.lang,state:ctx.state,facts:facts(),history:turns.slice(0,-1) });
   check(id); setMode('idle');
@@ -319,9 +319,9 @@ function converse(id,lead) {
   return reask(id,lead,ctx.state === 'ASK_BILL' ? tr('options') : question());
 }
 function chooseIntent(id,text,intent,ai) {
-  const amount = intent === 'mobile' ? parseAmount(text) ?? ai?.amount : null;
+  const amount = intent === 'mobile' ? chosenAmount(text,ctx.lang) ?? ai?.amount : null;
   ctx.intent = intent;
-  ctx.wantedAmount = amount >= 10 && amount <= 5000 ? amount : null;
+  ctx.wantedAmount = inRange(amount) ? amount : null;
   return enter(id,'CONFIRM_INTENT',ai?.reply);
 }
 async function readBill(id,amount) {
@@ -335,10 +335,33 @@ function loadBill(id) { return ctx.intent !== 'mobile' ? readBill(id) : ctx.want
 async function cancelPayment(id) {
   clearBill(); setState('DONE_ASK_MORE'); await say(id,'cancelled'); await reask(id);
 }
+// The user asked for a different amount while approving one. It never counts as approval:
+// the new amount is read out, and it needs its own yes.
+async function changeAmount(id,amount) {
+  if (ctx.intent !== 'mobile') { await say(id,'fullBill'); return reask(id); }
+  if (amount === null) { await say(id,'amountUnclear'); return reask(id); }
+  if (!inRange(amount)) { await say(id,'amountRange'); return reask(id); }
+  await say(id,'amountChanged');
+  return readBill(id,amount);
+}
 async function handle(id,text) {
-  let yesNo = detectYesNo(text,ctx.lang), intent = detectIntent(text);
+  const finalWords = afterCorrection(text);
+  let yesNo = detectYesNo(text,ctx.lang), intent = detectIntent(finalWords) ?? detectIntent(text);
   const paying = ['CONFIRM_PAY','SHOCK_CONFIRM'].includes(ctx.state);
   const ai = await understand(id,text,yesNo);
+  // The AI may suggest a new amount only if the user said a number.
+  const said = mentionsAmount(text);
+  const newAmount = said ? chosenAmount(text,ctx.lang) ?? ai?.amount ?? null : null;
+  // After a failed payment, the same rules stop a new request from retrying the old amount.
+  if (paying || ctx.state === 'PAY_FAILED') {
+    const agreed = yesNo === 'yes' || (!paying && ai?.answer === 'yes');
+    const otherBill = ai?.intent ?? detectIntent(finalWords);
+    if (otherBill && otherBill !== ctx.intent && !agreed) { clearBill(); return chooseIntent(id,text,otherBill,ai); }
+    if (newAmount !== null && newAmount !== ctx.amount && newAmount >= 10) return changeAmount(id,newAmount);
+    // Any other number means this is not a clear yes to the amount that was read out.
+    if (said && agreed && newAmount !== ctx.amount) return changeAmount(id,null);
+    if (agreed && otherBill && otherBill !== ctx.intent) return reask(id);
+  }
   if (paying) {
     // Safety rule: only the user's own clear yes can approve a payment. The AI can only stop one.
     if (yesNo === 'yes' && ((ai && ai.answer !== 'yes') || (intent && intent !== ctx.intent))) yesNo = null;
@@ -354,12 +377,14 @@ async function handle(id,text) {
       return onFail(id,'unknown',['unknown','options']);
     case 'CONFIRM_INTENT':
       if (intent && intent !== ctx.intent) return chooseIntent(id,text,intent,ai);
+      // "Yes, but make it 500": use the new amount. It is still read out and needs a yes.
+      if (ctx.intent === 'mobile' && inRange(newAmount)) { ctx.wantedAmount = newAmount; return loadBill(id); }
       if (yesNo === 'no') { clearBill(); return enter(id,'ASK_BILL'); }
       if (yesNo === 'yes') return loadBill(id);
       break;
     case 'ASK_AMOUNT': {
       const refused = yesNo === 'no';
-      const amount = parseAmount(text) ?? (refused ? null : ai?.amount ?? null);
+      const amount = chosenAmount(text,ctx.lang) ?? (refused && !said ? null : ai?.amount ?? null);
       if (amount === null && refused && !pinDigits(text) && !hasAmountWord(text)) return cancelPayment(id);
       if (amount === null && ai?.reply) return converse(id,ai.reply);
       if (amount === null) return onFail(id,'amount_unclear',['amountUnclear']);
@@ -518,13 +543,14 @@ async function connectCloud() {
   await stt.init();
   warnings();
 }
+const sendCode = code => fetch('/api/unlock', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ code }) });
 $('accessForm').onsubmit = async e => {
   e.preventDefault();
   const code = $('accessCode').value;
   $('accessCode').value = '';
   $('accessStatus').textContent = '';
   try {
-    const response = await fetch('/api/unlock', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ code }) });
+    const response = await sendCode(code);
     if (response.ok) {
       // Stop the current turn first, so the voice service does not change in the middle of it.
       interrupt();
@@ -533,6 +559,18 @@ $('accessForm').onsubmit = async e => {
     } else $('accessStatus').textContent = response.status === 429 ? 'Too many attempts. Wait a minute, then try again.' : 'That code is not right. Check it and try again.';
   } catch { $('accessStatus').textContent = 'Could not check the code. Check your connection and try again.'; }
 };
-connectCloud().catch(() => log('System: voice configuration unavailable'));
+// A private link ends in #code=... Browsers never send that part to the server when they load the page.
+// It is removed from the address bar first, so it does not show up in screenshots or recordings.
+async function start() {
+  const linkCode = new URLSearchParams(location.hash.slice(1)).get('code');
+  if (linkCode) {
+    history.replaceState(null,'',location.pathname + location.search);
+    try {
+      if (!(await sendCode(linkCode)).ok) log('System: the access code in this link did not work');
+    } catch { log('System: could not check the access code in this link'); }
+  }
+  await connectCloud();
+}
+start().catch(() => log('System: voice configuration unavailable'));
 
 initIntro({ onOpen: interrupt });
