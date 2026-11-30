@@ -21,11 +21,14 @@ export function cleanReply(reply, lang, facts = {}) {
 
 export function cleanResult(data, lang, facts) {
   if (!data || typeof data !== 'object') return null;
+  // An off-topic message can never choose a bill or amount, agree to anything or get an answer.
+  if (data.offTopic === true) return { intent: null, answer: 'unclear', amount: null, reply: '', offTopic: true };
   return {
     intent: INTENTS.includes(data.intent) ? data.intent : null,
     answer: ['yes', 'no'].includes(data.answer) ? data.answer : 'unclear',
     amount: Number.isSafeInteger(data.amount) && data.amount > 0 ? data.amount : null,
-    reply: cleanReply(data.reply, lang, facts)
+    reply: cleanReply(data.reply, lang, facts),
+    offTopic: false
   };
 }
 
