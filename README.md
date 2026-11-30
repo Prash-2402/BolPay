@@ -94,6 +94,17 @@ AI only suggests what the user meant. The app's own code decides everything abou
 - The app does not speak an AI reply that is in the wrong script, contains a number that is not in the app's facts, writes a larger amount in words, mentions a PIN or OTP, or uses a known phrase saying an unpaid bill is paid. These checks reduce mistakes but cannot catch every one.
 - PIN turns are never sent to the conversation service. Outside the recharge-amount question, neither is any message with four or more digits. Spoken audio still goes to the speech-to-text service, so type the demo PIN.
 
+### Protecting AI usage
+
+These limits apply only when an API key is set. The rest of BolPay stays open to everyone.
+
+- **Access code:** set `DEMO_ACCESS_CODE` to at least 12 random characters. Visitors enter it in **Settings**, and it lasts 12 hours. Render sets `RENDER`, so AI stays off there until a valid code is set. **Set a code on any other public host too, because BolPay cannot detect those.** Changing the code signs everyone out.
+- **Per visitor:** `AI_REQUESTS_PER_MINUTE` (default 30) applies to each unlocked session. Without a code, it applies to each network address. Someone with the code can start more sessions, so the daily cap is the overall limit.
+- **Daily cap:** `AI_DAILY_LIMIT` (default 500) counts every Gemini and Wispr call by all visitors, including retries. It resets at midnight in India.
+- **Wrong codes:** after 60 wrong codes in a minute across all visitors, unlocking pauses until that minute ends.
+
+When AI is locked or a limit is reached, BolPay uses its built-in replies and browser voice. Counts are kept in memory, so **they reset when the server restarts, including after Render's free plan goes to sleep**. With more than one server, each keeps its own counts. Also set quotas and budget alerts with the API provider. Alerts alone may not stop charges.
+
 ### Payment safeguards
 
 BolPay repeats the bill type and amount, requires explicit amount approval and checks the amount again inside `mockPay`. A bill more than twice the previous amount, or over ₹2,000 and higher than last month, triggers another confirmation. Mobile recharges above ₹2,000 get a high-value warning. The payment log masks PIN turns. Each successful payment includes a spoken reminder that BolPay never calls asking for a PIN.
@@ -132,7 +143,8 @@ These features are not part of this demo:
 | `public/js/assistant.js` | AI understanding, with checks on every reply |
 | `public/js/stt*.js`, `tts.js` | Speech input providers and spoken output |
 | `public/family.html`, `public/js/family.js`, `bus.js` | Family activity feed and cross-tab events |
-| `tests/nlu.test.js` | Unit tests |
+| `server/limits.js` | Access code, visitor limit and daily AI cap |
+| `tests/*.test.js` | Unit tests |
 | `Dockerfile`, `docker-compose.yml`, `.env.example` | Container startup and optional configuration |
 
 ## License
@@ -143,7 +155,7 @@ These features are not part of this demo:
 
 | Check | Result |
 | --- | --- |
-| Run `npm test` | Passed all 215 tests, including the exact-amount payment guard. |
+| Run `npm test` | Passed all 225 tests, including the exact-amount payment guard. |
 | Start without secrets | Node started without `.env`. The HTTP server returned the app HTML, healthy status, no cloud voice engine and a 503 `key_not_set` for a valid transcription request. |
 | Launch via Docker on port 3000 | Compose validated with no `.env`. Container startup and direct localhost HTTP remain unverified here. Docker Desktop’s Linux engine was unavailable and the test environment blocked loopback HTTP. |
 | Complete the Hindi flow | Passed in headless Chrome using typed turns, including the ₹840 read-back, receipt, farewell and return to idle. |

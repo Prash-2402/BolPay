@@ -16,6 +16,7 @@ let cloud = false, cloudFailures = 0, turn = 0, stopCloud;
 const recordings = new Map();
 export function setCloud(value) {
   cloud = value;
+  cloudFailures = 0;
   window.dispatchEvent(new Event('bolpayvoices'));
 }
 export const canSpeak = lang => cloud || Boolean(hasVoice[lang]);
@@ -36,6 +37,7 @@ async function recordingFor(text, lang, signal) {
     body: JSON.stringify({ text, lang }),
     signal
   });
+  if ([401, 429].includes(response.status)) cloudFailures = 1; // a limit: switch to the browser voice now
   if (!response.ok) throw new Error('voice unavailable');
   const url = URL.createObjectURL(await response.blob());
   recordings.set(key, url);

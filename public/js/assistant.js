@@ -30,7 +30,7 @@ export function cleanResult(data, lang, facts) {
 }
 
 let enabled = false, failures = 0, pausedUntil = 0;
-export function setEnabled(value) { enabled = value; }
+export function setEnabled(value) { enabled = value; failures = 0; pausedUntil = 0; }
 export const ready = () => enabled && Date.now() >= pausedUntil;
 
 export async function ask({ text, lang, state, facts, history }) {
@@ -41,6 +41,7 @@ export async function ask({ text, lang, state, facts, history }) {
       body: JSON.stringify({ text, lang, state, facts, history }),
       signal: AbortSignal.timeout(6000)
     });
+    if ([401, 429].includes(response.status)) failures = 1; // a limit: pause now
     if (!response.ok) throw new Error('assistant unavailable');
     const result = cleanResult(await response.json(), lang, facts);
     failures = 0;
