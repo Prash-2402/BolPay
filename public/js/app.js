@@ -508,9 +508,31 @@ $('answer').onclick = () => {
 window.addEventListener('bolpayvoices',warnings);
 window.addEventListener('bolpayengine',warnings);
 render();
-fetch('/api/config').then(response => response.json()).then(({ gemini }) => {
-  assistant.setEnabled(Boolean(gemini)); setCloud(Boolean(gemini));
-}).catch(() => log('System: using built-in replies and browser voice'));
-stt.init().then(warnings).catch(() => log('System: voice configuration unavailable'));
+// Turns on whatever AI features this visitor can use. Runs on load and after the access code is entered.
+async function connectCloud() {
+  try {
+    const { gemini, locked } = await (await fetch('/api/config')).json();
+    assistant.setEnabled(Boolean(gemini)); setCloud(Boolean(gemini));
+    show('accessForm',Boolean(locked));
+  } catch { log('System: using built-in replies and browser voice'); }
+  await stt.init();
+  warnings();
+}
+$('accessForm').onsubmit = async e => {
+  e.preventDefault();
+  const code = $('accessCode').value;
+  $('accessCode').value = '';
+  $('accessStatus').textContent = '';
+  try {
+    const response = await fetch('/api/unlock', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ code }) });
+    if (response.ok) {
+      // Stop the current turn first, so the voice service does not change in the middle of it.
+      interrupt();
+      await connectCloud();
+      $('accessStatus').textContent = 'AI features are on.';
+    } else $('accessStatus').textContent = response.status === 429 ? 'Too many attempts. Wait a minute, then try again.' : 'That code is not right. Check it and try again.';
+  } catch { $('accessStatus').textContent = 'Could not check the code. Check your connection and try again.'; }
+};
+connectCloud().catch(() => log('System: voice configuration unavailable'));
 
 initIntro({ onOpen: interrupt });

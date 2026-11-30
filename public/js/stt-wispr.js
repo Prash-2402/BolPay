@@ -114,7 +114,7 @@ export async function listen({ lang, state, onLevel = () => {}, onThinking = () 
     const body = { audio:encodeWav(frames,audio.sampleRate), languages:state === 'LANG_SELECT' ? ['hi','ta','bn','en'] : [lang,'en'] };
     if (state !== 'ASK_PIN') body.dictionary = vocabulary;
     const response = await fetch('/api/stt', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body), signal:controller.signal });
-    if (!response.ok) return { ok:false, reason:'network' };
+    if (!response.ok) return { ok:false, reason:'network', limited:[401,429].includes(response.status) };
     const data = await response.json();
     return data.text?.trim() ? { ok:true, text:data.text.trim(), confidence:null, detectedLang:data.detectedLanguage, engine:data.engine } : { ok:false, reason:'no_speech' };
   } catch (error) {

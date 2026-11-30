@@ -2,6 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createLimits, readLimit, COOKIE, MIN_CODE_LENGTH, SESSION_MS } from './limits.js';
 
 const root = fileURLToPath(new URL('../public/', import.meta.url));
 // A missing value or the .env.example placeholder both count as "no key".
@@ -9,8 +10,19 @@ const readKey = (name, placeholder) => {
   const value = process.env[name]?.trim();
   return value && value !== placeholder ? value : '';
 };
-const geminiKey = readKey('GEMINI_API_KEY', 'your_gemini_api_key_here');
-const wisprKey = readKey('WISPR_API_KEY', 'your_wispr_api_key_here');
+const accessCode = process.env.DEMO_ACCESS_CODE?.trim() ?? '';
+// Render sets RENDER on its servers. A public site needs a strong code before AI can be used.
+// A code that is too short also turns AI off anywhere, so it never looks protected when it is not.
+const isPublic = Boolean(process.env.RENDER);
+const aiAllowed = accessCode ? accessCode.length >= MIN_CODE_LENGTH : !isPublic;
+const geminiKey = aiAllowed ? readKey('GEMINI_API_KEY', 'your_gemini_api_key_here') : '';
+const wisprKey = aiAllowed ? readKey('WISPR_API_KEY', 'your_wispr_api_key_here') : '';
+if (!aiAllowed) console.warn('AI features are off. Set DEMO_ACCESS_CODE to at least ' + MIN_CODE_LENGTH + ' characters.');
+const limits = createLimits({
+  code: accessCode,
+  perMinute: readLimit(process.env.AI_REQUESTS_PER_MINUTE, 30),
+  perDay: readLimit(process.env.AI_DAILY_LIMIT, 500)
+});
 const geminiModel = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
 const geminiTtsModel = process.env.GEMINI_TTS_MODEL?.trim() || 'gemini-3.8-flash-lite-tts';
 const geminiEndpoint = 'https://generativelanguage.googleapis.com/v1beta/interactions';
@@ -30,6 +42,8 @@ class UpstreamError extends Error {
 }
 
 async function postJson(url, headers, body, signal) {
+  // Every real AI call passes through here, so retries and the Wispr backup count too.
+  if (!limits.takeDaily()) throw new UpstreamError(429);
   const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal });
   if (!response.ok) {
     await response.body?.cancel();
@@ -230,13 +244,55 @@ async function transcribe(req, res) {
   return json(res, 502, failure);
 }
 
+const unlocked = req => !limits.needsCode || Boolean(limits.sessionId(req.headers.cookie));
+
+// Checked before the request body is read. Sends an error and returns false if the request is not allowed.
+function mayUseAi(req, res) {
+  // Without keys there is nothing to protect. Each route explains that the key is not set.
+  if (!engines.length) return true;
+  const refuse = (status, error) => {
+    res.setHeader('Connection', 'close');
+    if (status === 429) res.setHeader('Retry-After', '60');
+    json(res, status, { error });
+    return false;
+  };
+  // Stops other websites from using this server's AI through a visitor's browser.
+  if (['cross-site', 'same-site'].includes(req.headers['sec-fetch-site'])) return refuse(403, 'wrong_site');
+  if (!unlocked(req)) return refuse(401, 'access_code_needed');
+  // Without a code, which is only possible off Render, visitors are told apart by network address.
+  const visitor = limits.needsCode ? limits.sessionId(req.headers.cookie) : req.socket.remoteAddress;
+  if (!limits.allowVisitor(visitor)) return refuse(429, 'visitor_limit');
+  if (limits.dailyLimitReached()) return refuse(429, 'daily_limit');
+  return true;
+}
+
+async function unlock(req, res) {
+  if (['cross-site', 'same-site'].includes(req.headers['sec-fetch-site'])) return json(res, 403, { error: 'wrong_site' });
+  const data = await readJson(req, res, 1000);
+  if (!data) return;
+  if (!engines.length || !limits.needsCode) return json(res, 404, { error: 'not_found' });
+  const { token, error } = limits.unlock(data.code);
+  if (!token) return json(res, error === 'wrong_code' ? 401 : 429, { error });
+  const secure = isPublic || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+  res.setHeader('Set-Cookie', COOKIE + '=' + token + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + SESSION_MS / 1000 + secure);
+  return json(res, 200, { ok: true });
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     let route;
     try { route = decodeURIComponent(req.url.split('?')[0]); }
     catch { return json(res, 400, { error: 'invalid_path' }); }
     if (req.method === 'GET' && route === '/healthz') return json(res, 200, { ok: true });
-    if (req.method === 'GET' && route === '/api/config') return json(res, 200, { wispr: Boolean(wisprKey), gemini: Boolean(geminiKey), engine: engines[0]?.name ?? null });
+    if (req.method === 'GET' && route === '/api/config') {
+      const open = unlocked(req);
+      return json(res, 200, {
+        wispr: open && Boolean(wisprKey), gemini: open && Boolean(geminiKey),
+        engine: open ? engines[0]?.name ?? null : null, locked: !open && engines.length > 0
+      });
+    }
+    if (req.method === 'POST' && route === '/api/unlock') return await unlock(req, res);
+    if (req.method === 'POST' && ['/api/stt', '/api/assistant', '/api/tts'].includes(route) && !mayUseAi(req, res)) return;
     if (req.method === 'POST' && route === '/api/stt') return await transcribe(req, res);
     if (req.method === 'POST' && route === '/api/assistant') return await converse(req, res);
     if (req.method === 'POST' && route === '/api/tts') return await speakText(req, res);

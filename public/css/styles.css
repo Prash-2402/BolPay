@@ -220,6 +220,7 @@ details { border-top: 1px solid var(--line); }
 summary { min-height: 44px; padding: 8px 0; font-weight: 500; }
 .debug { font-size: 14px; }
 .debug label, .panel label { display: block; margin: 8px 0; }
+.panel output { display: block; }
 .input-row, .debug-actions, #actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .input-row input { min-width: 0; flex: 1 1 128px; }
 input, select { padding: 8px; }

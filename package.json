@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node server/server.js",
-    "test": "node --test tests/nlu.test.js"
+    "test": "node --test tests/nlu.test.js tests/limits.test.js"
   },
   "engines": {
     "node": ">=20"
