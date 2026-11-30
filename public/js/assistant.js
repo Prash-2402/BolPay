@@ -1,0 +1,53 @@
+// Optional AI understanding. It suggests what the user meant and offers a short, natural reply.
+// It never approves a payment: app.js decides that from the user's own words.
+import { normalize, detectScript, hasAmountWord } from './nlu.js';
+
+const INTENTS = ['electricity', 'water', 'gas', 'mobile'];
+const asksForSecret = /\b(u?pin|otp|cvv|password)\b|पिन|ओटीपी|पासवर्ड|பின்|ஓடிபி|கடவுச்சொல்|পিন|ওটিপি|পাসওয়ার্ড/iu;
+const claimsPayment = /भर दिया|भर दी|कर दिया|हो गया|हो चुका|कट गए|செலுத்தப்பட்டது|செலுத்திவிட்ட|கட்டப்பட்டது|கட்டிவிட்ட|முடிந்தது|দেওয়া হয়েছে|দিয়ে দিয়েছি|হয়ে গেছে|কাটা হয়েছে/u;
+const numbersIn = text => normalize(String(text).replace(/,/g, '')).match(/\d+/g) || [];
+
+// Returns a reply only if it is safe to speak. Otherwise the app uses its own wording.
+export function cleanReply(reply, lang, facts = {}) {
+  const text = typeof reply === 'string' ? reply.trim().replace(/\s+/g, ' ') : '';
+  if (!text || text.length > 240 || detectScript(text) !== lang) return '';
+  if (/https?:|www\.|[<>{}]/i.test(text) || asksForSecret.test(text.normalize('NFC')) || asksForSecret.test(normalize(text))) return '';
+  if (!facts.paid && (claimsPayment.test(text) || claimsPayment.test(normalize(text)))) return '';
+  // Every number must come from the app's own facts. Amounts written as words cannot be checked.
+  const known = new Set(numbersIn(JSON.stringify(facts)));
+  if (hasAmountWord(text) || numbersIn(text).some(number => !known.has(number))) return '';
+  return text;
+}
+
+export function cleanResult(data, lang, facts) {
+  if (!data || typeof data !== 'object') return null;
+  return {
+    intent: INTENTS.includes(data.intent) ? data.intent : null,
+    answer: ['yes', 'no'].includes(data.answer) ? data.answer : 'unclear',
+    amount: Number.isSafeInteger(data.amount) && data.amount > 0 ? data.amount : null,
+    reply: cleanReply(data.reply, lang, facts)
+  };
+}
+
+let enabled = false, failures = 0, pausedUntil = 0;
+export function setEnabled(value) { enabled = value; }
+export const ready = () => enabled && Date.now() >= pausedUntil;
+
+export async function ask({ text, lang, state, facts, history }) {
+  try {
+    const response = await fetch('/api/assistant', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, lang, state, facts, history }),
+      signal: AbortSignal.timeout(6000)
+    });
+    if (!response.ok) throw new Error('assistant unavailable');
+    const result = cleanResult(await response.json(), lang, facts);
+    failures = 0;
+    return result;
+  } catch {
+    // After two failures in a row, use the built-in understanding for a minute.
+    if (++failures >= 2) { failures = 0; pausedUntil = Date.now() + 60000; }
+    return null;
+  }
+}
