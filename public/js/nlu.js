@@ -24,7 +24,7 @@ export function fuzzyEq(word, keyword) {
   return word === keyword || (limit > 0 && Math.abs(word.length - keyword.length) <= limit && levenshtein(word, keyword) <= limit);
 }
 export const synonyms = {
-  electricity: 'bijli bijlee bijili biji bijly bijalee light lite electricity electric current karent power vidyut bidyut biddut eb tneb minsaram minsaaram बिजली बिजलि लाइट करंट विद्युत மின்சாரம் மின் கரண்ட் கரெண்ட் லைட் ইলেকট্রিক বিদ্যুৎ বিদ্যুত কারেন্ট লাইট'.split(' ').concat('बिजली का'),
+  electricity: 'bijli bijlee bijili biji bijly bijalee light lite electricity electric current karent power vidyut bidyut biddut eb tneb minsaram minsaaram மீன்சாரம் बिजली बिजलि लाइट करंट विद्युत மின்சாரம் மின் கரண்ட் கரெண்ட் லைட் ইলেকট্রিক বিদ্যুৎ বিদ্যুত কারেন্ট লাইট'.split(' ').concat('बिजली का'),
   water: 'paani pani panee water jal jol thanni tanni thanneer kudineer पानी जल வாட்டர் தண்ணீர் தண்ணி குடிநீர் জল জলের জলটা পানি ওয়াটার'.split(' '),
   gas: 'gas gais cylinder silinder lpg गैस सिलेंडर सिलिंडर கேஸ் காஸ் சிலிண்டர் গ্যাস সিলিন্ডার'.split(' '),
   mobile: 'mobile mobail recharge richarge richaarj recharj phone fone sim talktime prepaid मोबाइल रिचार्ज रीचार्ज फ़ोन फोन सिम மொபைல் ரீசார்ஜ் ரிசார்ஜ் போன் சிம் মোবাইল রিচার্জ ফোন সিম সিমের'.split(' ')
@@ -62,9 +62,9 @@ export function detectIntent(value) {
 }
 const wordsOf = s => tokens(s);
 const negative = wordsOf(`nahi nahin nahee nai no nope not dont don never wrong wait later mat ruko ruk rukiye cancel stop band rehne rehnedo baad galat kal
-  illa illai vendam vendaam venam venaam kattadinga pannadinga appuram naalai thappu niruthu thak pore bhul bondho
+  illa illai vendam vendaam venam venaam kattadinga pannadinga appuram naalai naalaikku thappu niruthu thak pore bhul bondho
   नहीं नही मत रुको रुकिए रहने कैंसल बंद बाद गलत ग़लत कल
-  இல்லை இல்ல வேண்டாம் வேணாம் நிறுத்து கேன்சல் கட்டாதீங்க பண்ணாதீங்க செய்யாதீங்க அப்புறம் பிறகு நாளை தப்பு
+  இல்லை இல்ல வேண்டாம் வேணாம் நிறுத்து கேன்சல் கட்டாதீங்க பண்ணாதீங்க செய்யாதீங்க அப்புறம் அப்பறம் பிறகு நாளை நாளைக்கு தப்பு
   থাক থামো থামুন ক্যানসেল নাহ পরে ভুল বন্ধ`);
 // Bare verbs such as "kar" and "bhar" are not consent: "baad mein kar lunga" means "I will do it later".
 const affirmative = wordsOf('haan han haa ha haanji hanji ji yes yeah yep ok okay okey theek thik sahi bilkul bhardo kardo karo done sure chalo हाँ हां हा जी ठीक सही भरो बिल्कुल ओके यस करो aam aamaa aama ama sari seri saringa kattunga pannunga ஆம் ஆமா ஆமாம் சரி சரிங்க கட்டுங்க செய்யுங்க பண்ணுங்க ஓகே எஸ் hyan hya accha achha acha dao হ্যাঁ হ্যা হাঁ ঠিক আচ্ছা দাও দিয়ে ওকে করুন');
@@ -72,7 +72,7 @@ const payPhrase = /(?:^| )(?:(?:kar|bhar) (?:do|de|dijiye|dena)|(?:कर|भर
 const doubt = wordsOf(`kitna kitne kitni kya kyun kyon kaun kab kaise what why how when which who if agar maybe shayad lekin but
   कितना कितने कितनी क्या क्यों कौन कब कैसे अगर शायद लेकिन enna evlo evvalavu eppo என்ன எவ்வளவு ஏன் எப்போ எப்படி
   kam kum zyada jyada change badal badlo dusra doosra alag less more lower higher different another कम ज़्यादा ज्यादा बदल बदलो बदलकर दूसरा अलग
-  kammi kuraiva maathu குறைவாக குறைந்த குறைத்து குறைச்சு அதிகமாக மாற்று மாத்து மாற்றி வேறு kom beshi onno কম কমিয়ে বেশি বদলে বদলান অন্য
+  kammi kuraiva maathu par magar पर मगर aana aanal romba ஆனா ஆனால் ரொம்ப அதிகம் அதிகமா கம்மி கம்மியா குறைவு குறைங்க তবে অনেক குறைவாக குறைந்த குறைத்து குறைச்சு அதிகமாக மாற்று மாத்து மாற்றி வேறு kom beshi onno কম কমিয়ে বেশি বদলে বদলান অন্য
   koto keno kokhon কি কী কত কেন কখন কিন্তু যদি`);
 const isDoubtful = text => /[?？]\s*["'”’]*\s*$/u.test(text) || tokens(text).some(word => doubt.includes(word));
 const someWords = wordsOf('kichu কিছু কয়েক');
@@ -161,8 +161,13 @@ const ELEVEN_TO_99 = [
    একানব্বই বিরানব্বই তিরানব্বই চুরানব্বই পঁচানব্বই ছিয়ানব্বই সাতানব্বই আটানব্বই নিরানব্বই`
 ];
 for (const list of ELEVEN_TO_99) list.split(/\s+/).forEach((words, i) => addNumber(i + 11, words.replaceAll('/', ' ')));
-const hundreds = tokens('sau सौ hundred sho শো শ nooru நூறு நூற்று');
-const thousands = tokens('hazaar hazar हज़ार हजार thousand aayiram ஆயிரம் hajar হাজার');
+const hundreds = tokens('sau सौ hundred sho শো শ nooru நூறு நூற்று நூறுக்கு நூற்றுக்கு');
+const thousands = tokens('hazaar hazar हज़ार हजार thousand aayiram ஆயிரம் ஆயிரத்துக்கு ஆயிரத்திற்கு hajar হাজার হাজারের');
+// Tamil and Bengali add "for" or "of" to the end of the number: ஐநூறுக்கு (for 500), পাঁচশোর (of 500).
+for (const [word, value] of [...numbers]) {
+  const endings = /[\u0b80-\u0bff]/u.test(word) ? ['க்கு'] : /[\u0980-\u09ff]/u.test(word) && value >= 10 ? ['র', 'ের'] : [];
+  for (const ending of endings) if (!numbers.has(normalize(word + ending))) numbers.set(normalize(word + ending), value);
+}
 // [whole, fraction]: dhai sau = 250, dedh sau = 150, saadhe teen sau = 350, paune do sau = 175.
 const fractions = new Map();
 for (const [whole, part, words] of [
@@ -175,9 +180,9 @@ const isNumeric = word => /^\d+$/.test(word) || numbers.has(word) || fractions.h
 const amountFiller = new Set([...tokens(`
   rupaye rupaiye rupaiya rupay rupaya rupee rupees rs taka takar ka ke ki mein me se tak wala waala wali plan pack of a for only please
   kar karo kardo karna karke karein bhar bharo bhardo do de dena dijiye ji hai chahiye bas sirf hi na mujhe mera mere apna haan yes ok koro korun dao din chai debo
-  venum vendum pannunga kattunga
+  venum vendum pannunga kattunga podunga podhum
   रुपये रुपए रुपया रुपयों रूपये रु का के की में से तक वाला वाली कर करो करना करके करें भर भरो दो दे देना दीजिए जी है चाहिए बस सिर्फ ही ना मुझे मेरा मेरे अपना हाँ हां प्लीज
-  ரூபாய் ரூபாய்க்கு ரூபா ரூபாக்கு க்கு செய்யுங்கள் செய்யுங்க பண்ணுங்க வேண்டும் வேணும் மட்டும்
+  ரூபாய் ரூபாய்க்கு ரூபா ரூபாக்கு க்கு செய்யுங்கள் செய்யுங்க பண்ணுங்க பண்ணுங்கள் பண்ணிடுங்க பண்ணணும் போடுங்க போடுங்கள் போட்டுடுங்க போதும் வேண்டும் வேணும் மட்டும்
   টাকা টাকার টাকায় এর করুন করো করে দিন দাও চাই আমার`), ...synonyms.mobile.map(normalize)]);
 export const hasAmountWord = text => tokens(text).some(word => isMultiplier(word) || fractions.has(word) || numbers.get(word) >= 10);
 const giveStems = tokens('kar bhar de kara karwa karva dila daal dal rehne rahne jaane jane chhod chod कर भर दे करा करवा दिला डाल रहने जाने छोड़');

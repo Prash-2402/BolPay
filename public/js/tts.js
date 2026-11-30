@@ -12,14 +12,15 @@ synth?.addEventListener('voiceschanged', refresh);
 refresh();
 
 // The natural cloud voice is used when the server has a Gemini key. Otherwise the browser speaks.
-let cloud = false, cloudFailures = 0, turn = 0, stopCloud;
+let cloud = false, cloudFailures = 0, cloudPausedUntil = 0, turn = 0, stopCloud;
 const recordings = new Map();
 export function setCloud(value) {
   cloud = value;
-  cloudFailures = 0;
+  cloudFailures = 0; cloudPausedUntil = 0;
   window.dispatchEvent(new Event('bolpayvoices'));
 }
-export const canSpeak = lang => cloud || Boolean(hasVoice[lang]);
+const cloudReady = () => cloud && Date.now() >= cloudPausedUntil;
+export const canSpeak = lang => cloudReady() || Boolean(hasVoice[lang]);
 
 export function stopSpeaking() {
   turn++;
@@ -77,7 +78,13 @@ async function speakFromCloud(text, lang, rate) {
     return true;
   } catch {
     if (stopped) return true;
-    if (++cloudFailures >= 2) setCloud(false);
+    // Use the browser voice for a minute, then try again. Failures such as rate limits are often brief.
+    if (++cloudFailures >= 2) {
+      cloudFailures = 0;
+      cloudPausedUntil = Date.now() + 60000;
+      const update = () => window.dispatchEvent(new Event('bolpayvoices'));
+      update(); setTimeout(update, 60100);
+    }
     return false;
   } finally { clearTimeout(timer); }
 }
@@ -134,6 +141,6 @@ async function speakInBrowser(text, lang, rate, mine) {
 export async function speak(text, lang, rate = 0.95) {
   stopSpeaking();
   const mine = turn;
-  if (cloud && await speakFromCloud(text, lang, rate)) return;
+  if (cloudReady() && await speakFromCloud(text, lang, rate)) return;
   if (mine === turn) await speakInBrowser(text, lang, rate, mine);
 }

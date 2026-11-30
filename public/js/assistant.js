@@ -11,6 +11,8 @@ const numbersIn = text => normalize(String(text).replace(/,/g, '')).match(/\d+/g
 export function cleanReply(reply, lang, facts = {}) {
   const text = typeof reply === 'string' ? reply.trim().replace(/\s+/g, ' ') : '';
   if (!text || text.length > 240 || detectScript(text) !== lang) return '';
+  // The app asks its own questions and cannot use a phone number, so replies must not ask for anything.
+  if (/[?？]|number|नंबर|நம்பர|নম্বর|নাম্বার/iu.test(text)) return '';
   if (/https?:|www\.|[<>{}]/i.test(text) || asksForSecret.test(text.normalize('NFC')) || asksForSecret.test(normalize(text))) return '';
   if (!facts.paid && (claimsPayment.test(text) || claimsPayment.test(normalize(text)))) return '';
   // Every number must come from the app's own facts. Amounts written as words cannot be checked.

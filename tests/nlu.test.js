@@ -34,6 +34,9 @@ cases('refusal words at the PIN step are not digits',pinDigits,[['nahi rehne do'
 cases('the final choice comes after a correction',afterCorrection,[['1000 nahi, 500 ka karo','500 ka karo'],['500 nahi',''],['500 ka karo','500 ka karo'],['1000 की जगह 500','500'],['1000 வேண்டாம் 500 போடுங்க','500 போடுங்க'],['1000 না, 500 টাকা দিন','500 টাকা দিন']]);
 cases('changed recharge amounts',chosenAmount,[[['500 का कर दो','hi'],500],[['haan 500 ka kar do','hi'],500],[['नहीं, 500 का करो','hi'],500],[['1000 नहीं 500 का करो','hi'],500],[['एक हज़ार नहीं पाँच सौ का करो','hi'],500],[['1000 ki jagah 500','hi'],500],[['வேண்டாம், 500 ரூபாய்','ta'],500],[['না, 500 টাকা দিন','bn'],500],[['500 din','bn'],500],[['500 nahi','hi'],null],[['mujhe 500 ka nahi chahiye','hi'],null],[['10 din baad','hi'],null],[['10 दिन में','hi'],null],[['10 din','hi'],null],[['500 ya 600','hi'],null],[['haan','hi'],null]]);
 cases('asking for less, more or something else is not consent',detectYesNo,[[['thoda kam wala kar dijiye na mujhe','hi'],null],[['थोड़ा कम कर दो','hi'],null],[['ज़्यादा का कर दो','hi'],null],[['रकम बदल दो, ठीक है','hi'],null],[['ok make it less','hi'],null],[['சரி, குறைவாக பண்ணுங்க','ta'],null],[['আচ্ছা, কমিয়ে দিন','bn'],null],[['हाँ कर दीजिए','hi'],'yes']]);
+cases('Tamil and Bengali: a doubt or delay is not consent',detectYesNo,[[['சரி, ஆனா ரொம்ப அதிகம்','ta'],null],[['சரி ஆனால் கம்மியா','ta'],null],[['seri aana romba','ta'],null],[['நாளைக்கு கட்டலாம்','ta'],'no'],[['ঠিক আছে, তবে অনেক','bn'],null],[['ठीक है पर बहुत है','hi'],null],[['ஆமா, பண்ணுங்க','ta'],'yes'],[['சரி பண்ணுங்க','ta'],'yes'],[['ঠিক আছে, দিন','bn'],'yes'],[['ठीक है, भर दो','hi'],'yes']]);
+cases('Tamil and Bengali amounts with endings',chosenAmount,[[['வேண்டாம், ஐநூறுக்கு போடுங்க','ta'],500],[['ஆயிரம் வேண்டாம், ஐநூறு போடுங்க','ta'],500],[['ஆயிரத்துக்கு பண்ணுங்க','ta'],1000],[['நூறுக்கு போடுங்க','ta'],100],[['இருநூற்று ஐம்பதுக்கு','ta'],250],[['ஐநூறு போதும்','ta'],500],[['না, পাঁচশোর রিচার্জ','bn'],500],[['হাজারের রিচার্জ','bn'],1000]]);
+cases('Tamil speech-to-text spelling',detectIntent,[['மீன்சாரம்','electricity']]);
 cases('numbers that could be an amount',mentionsAmount,[['500 karo',true],['पाँच सौ',true],['haan bhar do',false],['haan ek baar kar do',false]]);
 cases('possible PINs are kept from the AI, but amounts are not',mayHoldPin,[['1000 रुपये का रिचार्ज',false],['₹1,000 recharge',false],['1000 ka recharge karo',false],[['1000 nahi 500 karo',1000],false],['500 karo',false],['1234',true],['1234 daal do',true],['mera pin 1234 hai',true],['मेरा पिन 1234 रुपये',true],['ek do teen char',true],['1000 rupaye aur 4321',true],[['1000 4321',1000],true]]);
 const facts = {item:'Gas',amount:2950,lastMonthAmount:980,dueDate:'9 दिसंबर',paid:false};
@@ -42,6 +45,9 @@ cases('AI replies are checked before they are spoken',cleanReply,[
   [['बिल ₹2,950 का है।','hi',facts],'बिल ₹2,950 का है।'],
   [['চিন্তা করবেন না, আমি সাহায্য করছি।','bn',facts],'চিন্তা করবেন না, আমি সাহায্য করছি।'],
   [['बिल 500 रुपये का है।','hi',facts],''],
+  [['எந்த நம்பருக்குன்னு சொல்லுங்க.','ta',facts],''],
+  [['अपना मोबाइल नंबर बताइए।','hi',facts],''],
+  [['क्या मैं भर दूँ?','hi',facts],''],
   [['बिल पाँच सौ रुपये का है।','hi',facts],''],
   [['मैंने बिल भर दिया।','hi',facts],''],
   [['জল বিল দেওয়া হয়েছে।','bn',facts],''],
