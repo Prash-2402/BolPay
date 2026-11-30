@@ -5,7 +5,7 @@ import { BILLERS } from '../public/js/billers.js';
 const OFF_TOPIC_LIMIT = 5;
 const PAUSE_MS = 2 * 60 * 1000;
 const MAX_REMEMBERED = 1000;
-const PICKER_LINES = { hi: 'भाषा चुनिए', ta: 'மொழியைத் தேர்ந்தெடுக்கவும்', bn: 'ভাষা বেছে নিন' };
+const PICKER_LINES = { hi: 'भाषा चुनिए', ta: 'மொழியைத் தேர்ந்தெடுக்கவும்', bn: 'ভাষা বেছে নিন', en: 'Choose a language' };
 
 const DATE = '[\\p{L}\\p{M}\\p{N} ]{3,25}';
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

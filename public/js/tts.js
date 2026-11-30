@@ -97,7 +97,10 @@ function speakPart(text, lang, rate) {
   return new Promise(resolve => {
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = LOCALES[lang];
-    const matches = voices.filter(v => v.lang.toLowerCase().startsWith(lang));
+    // Prefer the Indian accent where there is one, such as en-IN.
+    const all = voices.filter(v => v.lang.toLowerCase().startsWith(lang));
+    const local = all.filter(v => v.lang.replace('_','-').toLowerCase() === LOCALES[lang].toLowerCase());
+    const matches = local.length ? local : all;
     // Prefer the most natural installed voice: Edge "Natural" voices, then Google's.
     utterance.voice = matches.find(v => /natural/i.test(v.name)) || matches.find(v => /google/i.test(v.name)) || matches[0] || null;
     utterance.rate = rate;

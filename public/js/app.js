@@ -8,7 +8,7 @@ import * as assistant from './assistant.js';
 import { initIntro, lineIcon } from './intro.js';
 
 const $ = id => document.getElementById(id);
-const pickerLine = 'भाषा चुनिए · மொழியைத் தேர்ந்தெடுக்கவும் · ভাষা বেছে নিন';
+const pickerLine = 'भाषा चुनिए · மொழியைத் தேர்ந்தெடுக்கவும் · ভাষা বেছে নিন · Choose a language';
 const fresh = () => ({ intent:null, biller:null, amount:null, confirmedAmount:null, amountConfirmed:false, wantedAmount:null, failCount:0, receipt:null });
 const ctx = { ...fresh(), state:'LANG_SELECT', lang:'hi', lastSpoken:'', ttsRate:0.95, familyNumber:'', forceFail:false };
 let generation = 0, mode = 'idle', typed = false, pin = '', micBlocked = false;
@@ -266,7 +266,8 @@ async function onHeard(id,result) {
     text = result.alternatives?.find(alt => detectIntent(alt)) || text;
   }
   const named = tokens(text).length <= 3 && detectLanguageName(text);
-  const lang = named || detectScript(text) || (Object.hasOwn(LOCALES,result.detectedLang) && result.detectedLang) || romanHint(text);
+  // Words like "OK" and "recharge" are common in every language, so English is only used when chosen.
+  const lang = named || detectScript(text) || (['hi','ta','bn'].includes(result.detectedLang) && result.detectedLang) || romanHint(text);
   if (lang && lang !== ctx.lang) {
     ctx.lang = lang; render(); await say(id,'langSet');
   }
@@ -495,7 +496,7 @@ $('mic').onclick = () => {
     if (ctx.state === 'LANG_SELECT') {
       if (previous !== 'speaking') {
         const parts = pickerLine.split(' · ');
-        for (const [i,lang] of ['hi','ta','bn'].entries()) await utter(id,parts[i],lang);
+        for (const [i,lang] of ['hi','ta','bn','en'].entries()) await utter(id,parts[i],lang);
       }
       return listen(id);
     }

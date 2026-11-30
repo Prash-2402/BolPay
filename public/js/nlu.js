@@ -27,13 +27,14 @@ export const synonyms = {
   electricity: 'bijli bijlee bijili biji bijly bijalee light lite electricity electric current karent power vidyut bidyut biddut eb tneb minsaram minsaaram மீன்சாரம் बिजली बिजलि लाइट करंट विद्युत மின்சாரம் மின் கரண்ட் கரெண்ட் லைட் ইলেকট্রিক বিদ্যুৎ বিদ্যুত কারেন্ট লাইট'.split(' ').concat('बिजली का'),
   water: 'paani pani panee water jal jol thanni tanni thanneer kudineer पानी जल வாட்டர் தண்ணீர் தண்ணி குடிநீர் জল জলের জলটা পানি ওয়াটার'.split(' '),
   gas: 'gas gais cylinder silinder lpg गैस सिलेंडर सिलिंडर கேஸ் காஸ் சிலிண்டர் গ্যাস সিলিন্ডার'.split(' '),
-  mobile: 'mobile mobail recharge richarge richaarj recharj phone fone sim talktime prepaid मोबाइल रिचार्ज रीचार्ज फ़ोन फोन सिम மொபைல் ரீசார்ஜ் ரிசார்ஜ் போன் சிம் মোবাইল রিচার্জ ফোন সিম সিমের'.split(' ')
+  mobile: 'mobile mobail recharge richarge richaarj recharj phone fone sim talktime topup prepaid मोबाइल रिचार्ज रीचार्ज फ़ोन फोन सिम மொபைல் ரீசார்ஜ் ரிசார்ஜ் போன் சிம் মোবাইল রিচার্জ ফোন সিম সিমের'.split(' ')
 };
 // These look like everyday words ("liye", "later", "जल्दी"), so only an exact match counts.
 const exactOnly = new Set(['light','water','power','phone','जल','জল','सिम','সিম']);
 function matchesKeyword(word, key) {
   if (word === key) return true;
-  if (exactOnly.has(key)) return false;
+  // "charge" is an everyday word, not a misspelling of "recharge".
+  if (exactOnly.has(key) || /^charge[sd]?$/.test(word)) return false;
   return /^[a-z]+$/.test(key) ? key.length > 4 && fuzzyEq(word, key) : word.includes(key);
 }
 export function detectIntent(value) {
@@ -61,7 +62,7 @@ export function detectIntent(value) {
   return best;
 }
 const wordsOf = s => tokens(s);
-const negative = wordsOf(`nahi nahin nahee nai no nope not dont don never wrong wait later mat ruko ruk rukiye cancel stop band rehne rehnedo baad galat kal
+const negative = wordsOf(`t cannot cant wont hold hang tomorrow nahi nahin nahee nai no nope not dont don never wrong wait later mat ruko ruk rukiye cancel stop band rehne rehnedo baad galat kal
   illa illai vendam vendaam venam venaam kattadinga pannadinga appuram naalai naalaikku thappu niruthu thak pore bhul bondho
   नहीं नही मत रुको रुकिए रहने कैंसल बंद बाद गलत ग़लत कल
   இல்லை இல்ல வேண்டாம் வேணாம் நிறுத்து கேன்சல் கட்டாதீங்க பண்ணாதீங்க செய்யாதீங்க அப்புறம் அப்பறம் பிறகு நாளை நாளைக்கு தப்பு
@@ -74,6 +75,10 @@ const doubt = wordsOf(`kitna kitne kitni kya kyun kyon kaun kab kaise what why h
   kam kum zyada jyada change badal badlo dusra doosra alag less more lower higher different another कम ज़्यादा ज्यादा बदल बदलो बदलकर दूसरा अलग
   kammi kuraiva maathu par magar पर मगर aana aanal romba ஆனா ஆனால் ரொம்ப அதிகம் அதிகமா கம்மி கம்மியா குறைவு குறைங்க তবে অনেক குறைவாக குறைந்த குறைத்து குறைச்சு அதிகமாக மாற்று மாத்து மாற்றி வேறு kom beshi onno কম কমিয়ে বেশি বদলে বদলান অন্য
   koto keno kokhon কি কী কত কেন কখন কিন্তু যদি`);
+// English approval uses whole phrases. Single words such as "correct" sound too much like "current".
+const englishYes = /(?:^| )(?:go ahead|do it|pay it|pay now|pay the bill|please pay|make the payment|thats right|that s right|proceed|confirm|confirmed|correct|yup|absolutely|definitely)(?= |$)/;
+// Questions, and plans for the user or someone else to pay, are not approval: "I'll pay it myself".
+const englishDoubt = /^(?:(?:ok|okay|yes|so|well) )*(?:is|are|am|was|were|does|did|has|have|can|could|should|would|will|shall|do (?:i|you|we|they)) |(?:^| )i (?:ll|will|can|could|might|may|have|ve|am|m|already|paid)(?= |$)|(?:^| )(?:myself|himself|herself|son|daughter|wife|husband|father|mother|family|someone|somebody|else|he|she|they|him|her|them|let|ask|tell|show|explain|already|paid|too|much|many|expensive|unless|whether|should|think|after|before|until|next|week|month|days)(?= |$)/;
 const isDoubtful = text => /[?？]\s*["'”’]*\s*$/u.test(text) || tokens(text).some(word => doubt.includes(word));
 const someWords = wordsOf('kichu কিছু কয়েক');
 // Refusal always wins. Questions, conditions and requests for something different are never consent, so the app asks again.
@@ -83,10 +88,12 @@ export function detectYesNo(text, lang) {
   const bengali = lang === 'bn' || /[ঀ-৿]/u.test(text);
   if (matches(negative) || (bengali && matches(['na','naa','না'])) || (words.length && words.every(word => word === 'ना'))) return 'no';
   if (isDoubtful(text)) return null;
+  const joined = words.join(' '), saysYesInEnglish = englishYes.test(joined);
+  if ((lang === 'en' || saysYesInEnglish) && englishDoubt.test(joined)) return null;
   // Bengali "din" is "please give", but after a number or "some" it means "days".
   const givesDin = words.some((word, i) => (word === 'দিন' || (word === 'din' && lang === 'bn')) &&
     !(i && (isNumeric(words[i - 1]) || someWords.includes(words[i - 1]))));
-  return matches(affirmative) || payPhrase.test(words.join(' ')) || givesDin ? 'yes' : null;
+  return matches(affirmative) || saysYesInEnglish || payPhrase.test(joined) || givesDin ? 'yes' : null;
 }
 const tryWords = wordsOf('try koshish कोशिश muyarchi முயற்சி cheshta চেষ্টা');
 const speakAgain = /(?:^| )(?:bol|suna|say|बोल|सुना|சொல்|বল|শোনা)/u;
@@ -102,7 +109,7 @@ export function detectScript(text) {
   const [lang, count] = Object.entries(counts).sort((a,b) => b[1]-a[1])[0];
   return count ? lang : null;
 }
-const names = {hi:wordsOf('hindi हिंदी हिन्दी ஹிந்தி இந்தி হিন্দি'), ta:wordsOf('tamil tamizh तमिल தமிழ் তামিল'), bn:wordsOf('bangla bengali bangali बांग्ला बंगाली பெங்காலி বাংলা')};
+const names = {en:wordsOf('english angrezi अंग्रेज़ी अंग्रेजी इंग्लिश ஆங்கிலம் இங்கிலீஷ் ইংরেজি ইংলিশ'), hi:wordsOf('hindi हिंदी हिन्दी ஹிந்தி இந்தி হিন্দি'), ta:wordsOf('tamil tamizh तमिल தமிழ் তামিল'), bn:wordsOf('bangla bengali bangali बांग्ला बंगाली பெங்காலி বাংলা')};
 export function detectLanguageName(text) {
   return Object.keys(names).find(lang => tokens(text).some(word => names[lang].includes(word))) || null;
 }
@@ -178,6 +185,7 @@ const isMultiplier = word => hundreds.includes(word) || thousands.includes(word)
 const isNumeric = word => /^\d+$/.test(word) || numbers.has(word) || fractions.has(word) || isMultiplier(word);
 // Words that may sit beside an amount. Anything else there could be a number word we do not know.
 const amountFiller = new Set([...tokens(`
+  to it now today instead i want need worth my with
   rupaye rupaiye rupaiya rupay rupaya rupee rupees rs taka takar ka ke ki mein me se tak wala waala wali plan pack of a for only please
   kar karo kardo karna karke karein bhar bharo bhardo do de dena dijiye ji hai chahiye bas sirf hi na mujhe mera mere apna haan yes ok koro korun dao din chai debo
   venum vendum pannunga kattunga podunga podhum
@@ -188,7 +196,9 @@ export const hasAmountWord = text => tokens(text).some(word => isMultiplier(word
 const giveStems = tokens('kar bhar de kara karwa karva dila daal dal rehne rahne jaane jane chhod chod कर भर दे करा करवा दिला डाल रहने जाने छोड़');
 const isDo = word => word === 'do' || word === 'दो';
 // "do" means both "two" and "give". After a verb ("kar do", "rehne do") it is never a number.
-const isGiveDo = (words, i) => isDo(words[i]) && giveStems.includes(words[i - 1]);
+// The English verb in "do it for 500" is not a number either.
+const afterEnglishDo = tokens('it this that the a my not for i we you');
+const isGiveDo = (words, i) => isDo(words[i]) && (giveStems.includes(words[i - 1]) || (words[i] === 'do' && afterEnglishDo.includes(words[i + 1])));
 
 // Reads one unbroken run of number words. Returns null when they do not form a single number.
 function readRun(run) {
@@ -228,13 +238,14 @@ export function parseAmount(value) {
     !(word === 'and' && isNumeric(all[i - 1] ?? '') && isNumeric(all[i + 1] ?? '')));
   let runs = [];
   for (let i = 0; i < words.length; i++) {
+    if (words[i] === 'do' && /^\d+$/.test(words[i + 1] ?? '')) continue; // "do 500"
     if (isGiveDo(words, i)) {
       if (isMultiplier(words[i + 1] ?? '')) return null; // "kar do sau": 100 or 200?
       continue;
     }
     if (!isNumeric(words[i])) continue;
     const start = i;
-    while (i + 1 < words.length && isNumeric(words[i + 1])) i++;
+    while (i + 1 < words.length && isNumeric(words[i + 1]) && !isGiveDo(words, i + 1)) i++;
     runs.push({ start, end:i, words:words.slice(start, i + 1) });
   }
   if (runs.length > 1) {
@@ -254,9 +265,22 @@ export function parseAmount(value) {
 }
 // The part after the last "no" or "instead of": "1000 nahi, 500 ka karo" leaves "500 ka karo".
 // The user's final choice comes last. If nothing follows ("500 nahi"), there is no new choice.
-const replaces = new Set([...negative, ...tokens('jagah bajay badle instead जगह बजाय बदले பதிலாக বদলে না')]);
+const replaces = new Set([...negative, ...tokens('jagah bajay badle जगह बजाय बदले பதிலாக বদলে না')]);
+// English can put the choice first, as in "500 instead of 1000" or "gas, not water".
 export function afterCorrection(value) {
-  const parts = String(value ?? '').split(/\s+/u);
+  const text = String(value ?? '').trim().replace(/[\s,]+instead[.!]*$/i, '');
+  const swap = text.match(/^(.*?\S)[,\s]+(?:instead of|rather than|not)\s+(.+)$/i);
+  if (swap) {
+    const [, before, after] = swap;
+    const rejected = after.split(/\s+/).slice(0, 2).join(' ');
+    if ((mentionsAmount(before) && mentionsAmount(rejected)) || (detectIntent(before) && detectIntent(rejected))) return afterCorrection(before);
+  }
+  const change = text.match(/^.*\b(?:make|change)\b(.+)$/i);
+  if (change && mentionsAmount(change[1])) return afterCorrection(change[1]);
+  // English "not X" rejects what follows it, so only words after a comma or "but" can be the new choice.
+  const refused = text.match(/^(?:.*?\b)?(?:not|don['’]?t)\s+([^,]+?)(?:(?:,|\s+but)\s+(.+))?$/i);
+  if (refused && (mentionsAmount(refused[1]) || detectIntent(refused[1]))) return refused[2] ? afterCorrection(refused[2]) : '';
+  const parts = text.split(/\s+/u);
   const last = parts.findLastIndex(part => tokens(part).some(word => replaces.has(word)));
   return parts.slice(last + 1).join(' ');
 }
@@ -297,7 +321,7 @@ export function parsePin(value) {
 const commands = {
   repeat:'phir se|fir se|dobara|dubara|repeat|again|फिर से|दोबारा|marupadi|thirumba|மறுபடி|திரும்ப|abar|aabar|আবার',
   help:'madad|help|sahayata|मदद|உதவி|udhavi|সাহায্য|shahajjo',
-  slower:'dheere|dhire|slow|slowly|धीरे|மெதுவா|மெதுவாக|methuva|aste|আস্তে',
+  slower:'slower|dheere|dhire|slow|slowly|धीरे|மெதுவா|மெதுவாக|methuva|aste|আস্তে',
   stop:'band karo|बंद करो|niruthu|நிறுத்து|bondho|বন্ধ'
 };
 export function detectCommand(value) {

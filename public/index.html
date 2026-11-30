@@ -26,7 +26,7 @@
       <div>
         <div class="hero-brand"><span class="logo" aria-hidden="true"></span><h1 id="landingTitle">BolPay</h1></div>
         <p class="tagline">Pay your bills by speaking.</p>
-        <p class="hero-note">Available in Hindi, Tamil and Bengali.</p>
+        <p class="hero-note">Available in English, Hindi, Tamil and Bengali.</p>
         <button id="coverBegin" class="open-app" type="button">Open BolPay</button>
       </div>
       <div class="sample" role="group" aria-label="Sample conversation">
@@ -86,20 +86,20 @@
 </section>
 <main class="shell" inert>
 <header><div class="brand"><span class="logo" aria-hidden="true"></span>BolPay</div>
-<div id="tools" hidden><nav aria-label="Language"><button data-lang="hi" aria-label="हिन्दी">हि</button><button data-lang="ta" aria-label="தமிழ்">த</button><button data-lang="bn" aria-label="বাংলা">বা</button></nav><button id="settingsToggle" class="icon-btn" aria-label="Settings" aria-expanded="false"><svg aria-hidden="true"><use href="#i-settings"/></svg></button></div></header>
+<div id="tools" hidden><nav aria-label="Language"><button data-lang="hi" aria-label="हिन्दी">हि</button><button data-lang="ta" aria-label="தமிழ்">த</button><button data-lang="bn" aria-label="বাংলা">বা</button><button data-lang="en" aria-label="English">En</button></nav><button id="settingsToggle" class="icon-btn" aria-label="Settings" aria-expanded="false"><svg aria-hidden="true"><use href="#i-settings"/></svg></button></div></header>
 <div class="workspace">
 <section id="settings" class="panel" hidden><form id="accessForm" hidden><label for="accessCode">Access code for AI features</label><div class="input-row"><input id="accessCode" type="password" required maxlength="200" autocomplete="off"><button>Unlock</button></div></form><output id="accessStatus" for="accessCode"></output><form id="contactForm"><label for="phone">Family mobile number (+91)</label><div class="input-row"><input id="phone" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required placeholder="10 digits" autocomplete="off"><button>Save</button></div><output id="saved"></output></form><label for="speed">Voice speed</label><select id="speed"><option value="0.95">Normal</option><option value="0.75">Slow</option></select></section>
 <section id="picker">
   <div class="intro">
-  <h1>भाषा चुनिए</h1><p><span lang="ta">மொழியைத் தேர்ந்தெடுக்கவும்</span><br><span lang="bn">ভাষা বেছে নিন</span></p></div>
-  <div class="languages"><button data-intro-lang="hi" lang="hi">हिन्दी<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button data-intro-lang="ta" lang="ta">தமிழ்<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button data-intro-lang="bn" lang="bn">বাংলা<svg aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+  <h1>भाषा चुनिए</h1><p><span lang="ta">மொழியைத் தேர்ந்தெடுக்கவும்</span><br><span lang="bn">ভাষা বেছে নিন</span><br><span lang="en">Choose a language</span></p></div>
+  <div class="languages"><button data-intro-lang="hi" lang="hi">हिन्दी<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button data-intro-lang="ta" lang="ta">தமிழ்<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button data-intro-lang="bn" lang="bn">বাংলা<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button data-intro-lang="en" lang="en">English<svg aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
 </section>
 <section class="voice-area" id="voiceArea">
   <div class="scripts" aria-hidden="true"></div>
-  <button class="mic" id="mic" aria-label="भाषा चुनिए · மொழியைத் தேர்ந்தெடுக்கவும் · ভাষা বেছে নিন"><svg aria-hidden="true"><use id="micUse" href="#i-mic"/></svg></button>
+  <button class="mic" id="mic" aria-label="भाषा चुनिए · மொழியைத் தேர்ந்தெடுக்கவும் · ভাষা বেছে নিন · Choose a language"><svg aria-hidden="true"><use id="micUse" href="#i-mic"/></svg></button>
   <div id="level" role="meter" aria-label="Microphone level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><i></i></div>
   <div id="micLabel" class="mic-label"></div>
-  <p id="said" aria-live="polite">भाषा चुनिए · மொழியைத் தேர்ந்தெடுக்கவும் · ভাষা বেছে নিন</p>
+  <p id="said" aria-live="polite">भाषा चुनिए · மொழியைத் தேர்ந்தெடுக்கவும் · ভাষা বেছে নিন · Choose a language</p>
 </section>
 <div class="desk">
 <section id="home" hidden></section>
