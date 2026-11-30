@@ -349,6 +349,8 @@ async function handle(id,text) {
   let yesNo = detectYesNo(text,ctx.lang), intent = detectIntent(finalWords) ?? detectIntent(text);
   const paying = ['CONFIRM_PAY','SHOCK_CONFIRM'].includes(ctx.state);
   const ai = await understand(id,text,yesNo);
+  // Off-topic questions always get the same short line, which also reuses its saved audio.
+  if (ai?.offTopic) ai.reply = tr('unknown');
   // The AI may suggest a new amount only if the user said a number.
   const said = mentionsAmount(text);
   const newAmount = said ? chosenAmount(text,ctx.lang) ?? ai?.amount ?? null : null;

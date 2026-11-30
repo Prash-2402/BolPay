@@ -55,7 +55,7 @@ cases('AI replies are checked before they are spoken',cleanReply,[
 ]);
 test('a paid receipt may be described as paid',() => assert.notEqual(cleanReply('जी, बिल भर दिया गया है।','hi',{...facts,paid:true}),''));
 test('unexpected AI fields are ignored',() => {
-  assert.deepEqual(cleanResult({intent:'loan',answer:'pay',amount:-5,reply:7},'hi',facts),{intent:null,answer:'unclear',amount:null,reply:''});
+  assert.deepEqual(cleanResult({intent:'loan',answer:'pay',amount:-5,reply:7},'hi',facts),{intent:null,answer:'unclear',amount:null,reply:'',offTopic:false});
   assert.equal(cleanResult({amount:12.5},'hi',facts).amount,null);
   assert.equal(cleanResult(null,'hi',facts),null);
 });

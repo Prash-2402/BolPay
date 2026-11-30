@@ -98,12 +98,19 @@ AI only suggests what the user meant. The app's own code decides everything abou
 
 These limits apply only when an API key is set. The rest of BolPay stays open to everyone.
 
-- **Access code:** set `DEMO_ACCESS_CODE` to at least 12 random characters. Visitors enter it in **Settings**, or open a private link ending in `#code=YOUR_CODE`. It lasts 12 hours. Anyone with that link can use your AI quota, so never post it publicly. Render sets `RENDER`, so AI stays off there until a valid code is set. **Set a code on any other public host too, because BolPay cannot detect those.** Changing the code signs everyone out.
-- **Per visitor:** `AI_REQUESTS_PER_MINUTE` (default 30) applies to each unlocked session. Without a code, it applies to each network address. Someone with the code can start more sessions, so the daily cap is the overall limit.
+- **Access code:** set `DEMO_ACCESS_CODE` to at least 12 random characters. Visitors enter it in **Settings**, or open a private link ending in `#code=YOUR_CODE`. It lasts 12 hours. Anyone with that link can use your AI quota, so never post it publicly. Render sets `RENDER`, so AI stays off there until a valid code is set. To skip the code there, leave it empty and set `AI_WITHOUT_CODE=true`. **Anyone who finds the site can then use your AI quota, up to the limits below.** **Set a code on any other public host too, because BolPay cannot detect those.** Changing the code signs everyone out.
+- **Per visitor:** `AI_REQUESTS_PER_MINUTE` (default 30) applies to each unlocked session. Without a code, it applies to each network address. Behind a proxy such as Render’s, visitors may share one address and one limit. Someone with the code can start more sessions, so the daily cap is the overall limit.
 - **Daily cap:** `AI_DAILY_LIMIT` (default 500) counts every Gemini and Wispr call by all visitors, including retries. It resets at midnight in India.
 - **Wrong codes:** after 60 wrong codes in a minute across all visitors, unlocking pauses until that minute ends.
 
 When AI is locked or a limit is reached, BolPay uses its built-in replies and browser voice. Counts are kept in memory, so **they reset when the server restarts, including after Render's free plan goes to sleep**. With more than one server, each keeps its own counts. Also set quotas and budget alerts with the API provider. Alerts alone may not stop charges.
+
+### Keeping AI on topic
+
+- **Questions:** Gemini marks each message as related to BolPay or not. For off-topic messages, the server throws away Gemini's answer, and the app says it only helps with bills and recharges. Each check still uses one small request, and Gemini can sometimes get this wrong.
+- **Repeated questions:** after five off-topic messages in a row, AI conversation pauses for two minutes for that visitor. One related message resets the count. Speech recognition and spoken replies can still use AI during the pause.
+- **Voice:** the server only speaks BolPay's own lines and AI replies that passed its checks.
+- **Size:** messages sent to the AI are limited to 300 characters, AI text output to 500 tokens and audio uploads to 1 MB. Only known bill details are sent as facts. Speech recognition only transcribes, but it can still transcribe off-topic speech.
 
 ### Changing your mind
 
@@ -150,6 +157,7 @@ These features are not part of this demo:
 | `public/js/stt*.js`, `tts.js` | Speech input providers and spoken output |
 | `public/family.html`, `public/js/family.js`, `bus.js` | Family activity feed and cross-tab events |
 | `server/limits.js` | Access code, visitor limit and daily AI cap |
+| `server/scope.js` | Keeps AI requests about BolPay |
 | `tests/*.test.js` | Unit tests |
 | `Dockerfile`, `docker-compose.yml`, `.env.example` | Container startup and optional configuration |
 
@@ -161,7 +169,7 @@ These features are not part of this demo:
 
 | Check | Result |
 | --- | --- |
-| Run `npm test` | Passed all 271 tests, including the exact-amount payment guard. |
+| Run `npm test` | Passed all 278 tests, including the exact-amount payment guard. |
 | Start without secrets | Node started without `.env`. The HTTP server returned the app HTML, healthy status, no cloud voice engine and a 503 `key_not_set` for a valid transcription request. |
 | Launch via Docker on port 3000 | Compose validated with no `.env`. Container startup and direct localhost HTTP remain unverified here. Docker Desktop’s Linux engine was unavailable and the test environment blocked loopback HTTP. |
 | Complete the Hindi flow | Passed in headless Chrome using typed turns, including the ₹840 read-back, receipt, farewell and return to idle. |
