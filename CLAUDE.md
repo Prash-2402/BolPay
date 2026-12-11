@@ -1,0 +1,4 @@
+- Before any work, read `PRODUCTION_README.md`. It holds the product, current state, safety rules and production plan.
+- Put keys in `.env` copied from `.env.example`, then run `docker compose up --build` again.
+- Do not add npm dependencies or a frontend build step.
+- Run tests with `npm test`.
