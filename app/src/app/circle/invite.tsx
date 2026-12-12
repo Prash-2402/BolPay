@@ -7,6 +7,7 @@ import { BigButton, Body, Notice, Screen, Title, useL } from '../../components/u
 import { useAction } from '../../components/use-action';
 import { api } from '../../api/client';
 import { colors, space } from '../../theme';
+import { inviteLink } from '../../../../shared/invites.js';
 
 export default function Invite() {
   const { circleId, name, from } = useLocalSearchParams<{ circleId: string; name: string; from?: string }>();
@@ -18,7 +19,7 @@ export default function Invite() {
     <Screen back title={L('Invite friends to {name}', { name })} footer={<BigButton label="Done" onPress={() => from ? router.back() : router.replace({ pathname: '/circle/[circleId]', params: { circleId, name, role: 'organiser' } })} />}>
       {invite ? <>
         <Body>Ask them to scan this, or tell them the code below.</Body>
-        <View style={{ alignItems: 'center', padding: space.m }}><QRCode value={'bolpay://circle/' + invite.qr_token} size={220} color={colors.maroon} backgroundColor={colors.ivory} /></View>
+        <View style={{ alignItems: 'center', padding: space.m }}><QRCode value={inviteLink('circle', invite.qr_token)} size={220} color={colors.maroon} backgroundColor={colors.ivory} /></View>
         <Title center>{invite.code.slice(0, 4) + ' ' + invite.code.slice(4)}</Title>
         <Body muted>Only invite people you know. The code works for 14 days.</Body>
       </> : message ? null : <ActivityIndicator size="large" color={colors.maroon} />}

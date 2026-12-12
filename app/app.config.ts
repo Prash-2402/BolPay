@@ -25,6 +25,7 @@ const config: ExpoConfig = {
     'expo-notifications',
     'expo-local-authentication',
     ['expo-audio', { recordAudioAndroid: true, microphonePermission: 'BolPay listens only while you hold the mic.' }],
+    ['expo-camera', { recordAudioAndroid: false }], // scanning invites only
     ['expo-speech-recognition', { androidSpeechServicePackages: ['com.google.android.googlequicksearchbox', 'com.google.android.tts'] }],
     ['./plugins/with-upi-queries.js', { cleartext: dev }]
   ],

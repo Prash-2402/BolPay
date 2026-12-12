@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { inviteLink, readInvite } from '../shared/invites.js';
 import { SCREEN_LINES, screenText } from '../shared/screens.js';
 
 const slots = s => (s.match(/\{\w+\}/g) ?? []).sort().join();
@@ -49,4 +50,14 @@ test('screenText fills values and leaves names alone', () => {
   assert.equal(screenText('en', 'Due {date}', { date: '5 Dec' }), 'Due 5 Dec');
   assert.ok(screenText('hi', 'Due {date}', { date: '5' }).includes('5'));
   assert.equal(screenText('ta', 'Kamala'), 'Kamala');
+});
+
+test('scanning reads only BolPay invites, never payment codes or websites', () => {
+  const token = 'AbC_-123AbC_-123AbC_-123';
+  for (const kind of ['family', 'circle']) assert.deepEqual(readInvite(inviteLink(kind, token)), { kind, token });
+  for (const other of ['upi://pay?pa=someone@okbank&am=500', 'https://example.com/family/' + token, 'bolpay://pay/' + token, 'bolpay://family/short', 'bolpay://circle/' + token + '?x=1', '', null]) assert.equal(readInvite(other), null);
+});
+
+test('native parts added after the first APK are loaded only when the phone has them', () => {
+  for (const [file, text] of sources) for (const name of ['expo-camera', 'expo-speech-recognition']) assert.doesNotMatch(text, new RegExp("(^|\\n)import (?!type)[^\\n]*from '" + name + "'"), file);
 });

@@ -1,14 +1,19 @@
-import { Tabs } from 'expo-router';
+import { View } from 'react-native';
+import { Redirect, Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon, IconName } from '../../components/brand';
+import { Icon, IconName, Logo } from '../../components/brand';
 import { useL } from '../../components/ui';
+import { useSession } from '../../state/session';
 import { colors, fonts } from '../../theme';
 
 const TABS: [string, string, IconName][] = [['home', 'Home', 'home'], ['pay', 'Pay', 'receipt'], ['family', 'Family', 'family'], ['circle', 'Circle', 'circle'], ['money', 'Money', 'money']];
 
 // Five tabs, each with an icon and a word. The shield for Help & Safety sits at the top of each screen.
 export default function TabsLayout() {
-  const L = useL(), inset = useSafeAreaInsets();
+  const L = useL(), inset = useSafeAreaInsets(), { ready, me } = useSession();
+  // An invite link can open the app here before the saved sign-in has been read.
+  if (!ready) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.maroon }}><Logo height={120} color={colors.cream} /></View>;
+  if (!me) return <Redirect href="/" />;
   return (
     <Tabs screenOptions={{
       headerShown: false, tabBarActiveTintColor: colors.maroon, tabBarInactiveTintColor: colors.muted, tabBarHideOnKeyboard: true,

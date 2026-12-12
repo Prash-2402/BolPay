@@ -6,6 +6,7 @@ import { BigButton, Body, Choice, Notice, Screen, Section } from '../../componen
 import { useAction } from '../../components/use-action';
 import { api } from '../../api/client';
 import { colors, space } from '../../theme';
+import { inviteLink } from '../../../../shared/invites.js';
 
 export const ROLES = [
   ['viewer', 'Sees receipts', 'Is told when a bill is paid. Cannot pay or change anything.'],
@@ -19,7 +20,7 @@ export default function Invite() {
   if (token) return (
     <Screen back title="Invite a family member">
       <Body>Ask them to scan this, or share the code below.</Body>
-      <View style={{ alignItems: 'center', padding: space.m }}><QRCode value={'bolpay://family/' + token} size={220} color={colors.maroon} backgroundColor={colors.ivory} /></View>
+      <View style={{ alignItems: 'center', padding: space.m }}><QRCode value={inviteLink('family', token)} size={220} color={colors.maroon} backgroundColor={colors.ivory} /></View>
       <Body center>{token}</Body>
       <Body muted>After they join, open Family and say yes to them. It works for 7 days, once.</Body>
     </Screen>
