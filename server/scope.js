@@ -1,6 +1,6 @@
 // Keeps paid AI requests about BolPay: which facts are sent, what may be spoken, and off-topic chat.
-import { STRINGS, VARIANTS, ITEM_NAMES, ENGLISH, labels } from '../public/js/strings.js';
-import { BILLERS } from '../public/js/billers.js';
+import { STRINGS, VARIANTS, ITEM_NAMES, ENGLISH, labels } from '../shared/strings.js';
+import { BILLERS } from '../shared/billers.js';
 
 const OFF_TOPIC_LIMIT = 5;
 const PAUSE_MS = 2 * 60 * 1000;

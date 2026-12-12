@@ -1,5 +1,5 @@
-import { synonyms } from './nlu.js';
-import { BILLERS } from './billers.js';
+import { synonyms } from '../../shared/nlu.js';
+import { BILLERS } from '../../shared/billers.js';
 const vocabulary = [...new Set([...Object.values(synonyms).flat().filter(w => /^[a-z ]+$/.test(w)), ...Object.values(BILLERS).map(b => b.name), 'BolPay','UPI','recharge'])];
 const Audio = window.AudioContext || window.webkitAudioContext;
 export const available = Boolean(Audio && navigator.mediaDevices?.getUserMedia);

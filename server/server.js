@@ -5,8 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { createLimits, readLimit, COOKIE, MIN_CODE_LENGTH, SESSION_MS } from './limits.js';
 import { createScope, cleanFacts } from './scope.js';
 import { cleanResult } from '../public/js/assistant.js';
+import { handleApi } from './routes.js';
+import { createSarvam, preferred } from './voice/sarvam.js';
+import { startScheduler } from './reminders/scheduler.js';
+const scheduler = startScheduler();
 
-const root = fileURLToPath(new URL('../public/', import.meta.url));
+const publicRoot = fileURLToPath(new URL('../public/', import.meta.url));
+const sharedRoot = fileURLToPath(new URL('../shared/', import.meta.url));
 // A missing value or the .env.example placeholder both count as "no key".
 const readKey = (name, placeholder) => {
   const value = process.env[name]?.trim();
@@ -19,6 +24,7 @@ const accessCode = process.env.DEMO_ACCESS_CODE?.trim() ?? '';
 const isPublic = Boolean(process.env.RENDER);
 const aiAllowed = accessCode ? accessCode.length >= MIN_CODE_LENGTH : !isPublic || process.env.AI_WITHOUT_CODE?.trim() === 'true';
 const geminiKey = aiAllowed ? readKey('GEMINI_API_KEY', 'your_gemini_api_key_here') : '';
+const sarvamKey = aiAllowed ? readKey('SARVAM_API_KEY', '') : '';
 const wisprKey = aiAllowed ? readKey('WISPR_API_KEY', 'your_wispr_api_key_here') : '';
 if (!aiAllowed) console.warn('AI features are off. Set DEMO_ACCESS_CODE to at least ' + MIN_CODE_LENGTH + ' characters, or leave it empty and set AI_WITHOUT_CODE=true.');
 const scope = createScope();
@@ -46,16 +52,18 @@ class UpstreamError extends Error {
   constructor(status) { super('upstream'); this.status = status; }
 }
 
-async function postJson(url, headers, body, signal) {
-  // Every real AI call passes through here, so retries and the Wispr backup count too.
+async function send(url, options) {
+  // Every real AI call passes through here, so retries and backups count too.
   if (!limits.takeDaily()) throw new UpstreamError(429);
-  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal });
+  const response = await fetch(url, options);
   if (!response.ok) {
     await response.body?.cancel();
     throw new UpstreamError(response.status);
   }
   return response.json();
 }
+const postJson = (url, headers, body, signal) =>
+  send(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal });
 
 const askInteractions = (body, signal) => postJson(geminiEndpoint,
   { 'x-goog-api-key': geminiKey, 'Api-Revision': '2026-05-20' }, { store: false, ...body }, signal);
@@ -63,7 +71,7 @@ const outputParts = (result, type) => (result.steps ?? []).filter(step => step.t
   .flatMap(step => step.content ?? []).filter(part => part.type === type);
 const outputJson = result => JSON.parse(outputParts(result, 'text').map(part => part.text).join(''));
 
-async function askGemini({ audio, languages, dictionary }, signal) {
+async function askGemini({ audio, mime, languages, dictionary }, signal) {
   const expected = languages.length <= 2 ? languageNames[languages[0]] : null;
   const prompt = [
     'Transcribe this recording word for word. The speaker uses Indian English, Hindi, Tamil or Bengali, often mixed together.',
@@ -75,7 +83,7 @@ async function askGemini({ audio, languages, dictionary }, signal) {
   ].filter(Boolean).join('\n');
   const result = await askInteractions({
     model: geminiModel,
-    input: [{ type: 'text', text: prompt }, { type: 'audio', data: audio, mime_type: 'audio/wav' }],
+    input: [{ type: 'text', text: prompt }, { type: 'audio', data: audio, mime_type: mime || 'audio/wav' }],
     generation_config: { thinking_level: 'minimal', max_output_tokens: 500 },
     response_format: {
       type: 'text',
@@ -95,7 +103,8 @@ async function askGemini({ audio, languages, dictionary }, signal) {
   return { text, detectedLanguage: Object.hasOwn(languageNames, language) ? language : null };
 }
 
-async function askWispr({ audio, languages, dictionary }, signal) {
+async function askWispr({ audio, mime, languages, dictionary }, signal) {
+  if (mime === 'audio/mp4') throw new Error('wispr needs wav'); // only tested with WAV
   const single = process.env.WISPR_LANG_MODE === 'single' && languages.length === 2;
   const payload = { audio, language: single ? languages.slice(0, 1) : languages };
   if (dictionary.length) payload.context = { dictionary_context: dictionary };
@@ -110,11 +119,18 @@ async function askWispr({ audio, languages, dictionary }, signal) {
   return { text: result.text ?? '', detectedLanguage: result.detected_language ?? null };
 }
 
-// Tried in order: Gemini first, then Wispr as the backup. Engines without a key are left out.
-const engines = [
+const sarvam = createSarvam({ key: sarvamKey, send, model: process.env.SARVAM_TTS_MODEL?.trim() || undefined, speaker: process.env.SARVAM_SPEAKER?.trim() || undefined });
+// Tried in order; the rest are backups. Engines without a key are left out.
+// STT_PROVIDER and TTS_PROVIDER (sarvam or gemini) move that engine to the front.
+const engines = preferred([
+  { name: 'sarvam', key: sarvamKey, ask: sarvam.ask },
   { name: 'gemini', key: geminiKey, ask: askGemini },
   { name: 'wispr', key: wisprKey, ask: askWispr }
-].filter(engine => engine.key);
+].filter(engine => engine.key), process.env.STT_PROVIDER?.trim());
+const voices = preferred([
+  { name: 'sarvam', key: sarvamKey, speak: sarvam.speak },
+  { name: 'gemini', key: geminiKey, speak: speakGemini }
+].filter(voice => voice.key), process.env.TTS_PROVIDER?.trim());
 
 // Returns the parsed body, or sends an error response and returns undefined.
 async function readJson(req, res, maxBytes) {
@@ -209,25 +225,37 @@ async function speakText(req, res) {
   if (!data) return;
   const text = cleanText(data.text, 700);
   if (!text || !spokenLanguages.includes(data.lang)) return json(res, 400, { error: 'invalid_request' });
-  if (!geminiKey) return json(res, 503, { error: 'key_not_set' });
+  if (!voices.length) return json(res, 503, { error: 'key_not_set' });
   // Only the app's own lines and checked replies can be spoken, so this is not a general voice service.
   if (!scope.maySpeak(data.lang, text)) return json(res, 400, { error: 'not_app_text' });
-  const signal = AbortSignal.timeout(9500);
-  try {
-    const result = await askInteractions({
-      model: geminiTtsModel,
-      input: [{ type: 'user_input', content: [{ type: 'text', text, annotations: [{
-        type: 'speech_metadata',
-        style: 'warm, patient and natural, speaking clearly in everyday ' + languageNames[data.lang] + ' to an older family member'
-      }] }] }],
-      response_format: { type: 'audio' },
-      generation_config: { speech_config: [{ voice: 'Kore' }] }
-    }, signal);
-    const audio = Buffer.from(outputParts(result, 'audio').at(-1)?.data ?? '', 'base64');
-    if (audio.toString('latin1', 0, 4) !== 'RIFF') throw new Error('unexpected audio');
-    res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': audio.length, 'Cache-Control': 'no-store' });
-    return res.end(audio);
-  } catch (error) { return upstreamFailed(res, 'voice', error, signal); }
+  let failure;
+  for (const [index, voice] of voices.entries()) {
+    const signal = AbortSignal.timeout(index < voices.length - 1 ? 6000 : 9500);
+    try {
+      const audio = await voice.speak(text, data.lang, signal);
+      if (audio.toString('latin1', 0, 4) !== 'RIFF') throw new Error('unexpected audio');
+      res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': audio.length, 'Cache-Control': 'no-store', 'X-Voice-Engine': voice.name });
+      return res.end(audio);
+    } catch (error) {
+      const status = error instanceof UpstreamError ? error.status : signal.aborted ? 504 : 502;
+      console.warn('Voice engine failed:', voice.name, status);
+      failure = { error: voice.name + '_error', status };
+    }
+  }
+  return json(res, 502, failure);
+}
+
+async function speakGemini(text, lang, signal) {
+  const result = await askInteractions({
+    model: geminiTtsModel,
+    input: [{ type: 'user_input', content: [{ type: 'text', text, annotations: [{
+      type: 'speech_metadata',
+      style: 'warm, patient and natural, speaking clearly in everyday ' + languageNames[lang] + ' to an older family member'
+    }] }] }],
+    response_format: { type: 'audio' },
+    generation_config: { speech_config: [{ voice: 'Kore' }] }
+  }, signal);
+  return Buffer.from(outputParts(result, 'audio').at(-1)?.data ?? '', 'base64');
 }
 
 function upstreamFailed(res, feature, error, signal) {
@@ -241,11 +269,12 @@ async function transcribe(req, res) {
   if (!data) return;
   if (typeof data.audio !== 'string' || !data.audio.trim()) return json(res, 400, { error: 'missing_audio' });
   if (!engines.length) return json(res, 503, { error: 'key_not_set' });
-  // Base64 for "RIFF", which starts every WAV file.
-  if (!data.audio.startsWith('UklGR')) return json(res, 400, { error: 'invalid_audio' });
+  // WAV (web demo) starts with "RIFF"; the phone app sends AAC in an MP4 (.m4a) box with "ftyp" at byte 4.
+  const mp4 = data.mime === 'audio/mp4';
+  if (mp4 ? Buffer.from(data.audio.slice(0, 16), 'base64').subarray(4, 8).toString('latin1') !== 'ftyp' : !data.audio.startsWith('UklGR')) return json(res, 400, { error: 'invalid_audio' });
 
   const request = {
-    audio: data.audio,
+    audio: data.audio, mime: mp4 ? 'audio/mp4' : 'audio/wav',
     languages: Array.isArray(data.languages) ? data.languages.filter(code => Object.hasOwn(languageNames, code)) : [],
     dictionary: Array.isArray(data.dictionary) ? data.dictionary.filter(word => typeof word === 'string').slice(0, 128) : []
   };
@@ -253,7 +282,7 @@ async function transcribe(req, res) {
   for (const [index, engine] of engines.entries()) {
     const started = Date.now();
     // Leave an earlier engine sooner when there is a backup, so the user is not kept waiting.
-    const signal = AbortSignal.timeout(index < engines.length - 1 ? 8000 : 15000);
+    const signal = AbortSignal.timeout(index < engines.length - 1 ? 8000 : 30000);
     try {
       const result = await engine.ask(request, signal);
       return json(res, 200, { ...result, ms: Date.now() - started, engine: engine.name });
@@ -274,7 +303,7 @@ const unlocked = req => !limits.needsCode || Boolean(limits.sessionId(req.header
 // Checked before the request body is read. Sends an error and returns false if the request is not allowed.
 function mayUseAi(req, res) {
   // Without keys there is nothing to protect. Each route explains that the key is not set.
-  if (!engines.length) return true;
+  if (!engines.length && !voices.length) return true;
   const refuse = (status, error) => {
     res.setHeader('Connection', 'close');
     if (status === 429) res.setHeader('Retry-After', '60');
@@ -314,13 +343,16 @@ const server = http.createServer(async (req, res) => {
         engine: open ? engines[0]?.name ?? null : null, locked: !open && engines.length > 0
       });
     }
+    if (route.startsWith('/api/') && await handleApi(req, res, route, req.socket.remoteAddress || '')) return;
     if (req.method === 'POST' && route === '/api/unlock') return await unlock(req, res);
     if (req.method === 'POST' && ['/api/stt', '/api/assistant', '/api/tts'].includes(route) && !mayUseAi(req, res)) return;
     if (req.method === 'POST' && route === '/api/stt') return await transcribe(req, res);
     if (req.method === 'POST' && route === '/api/assistant') return await converse(req, res);
     if (req.method === 'POST' && route === '/api/tts') return await speakText(req, res);
     if (!['GET', 'HEAD'].includes(req.method)) return json(res, 405, { error: 'method' });
-    const name = route === '/' ? '/index.html' : route === '/family' ? '/family.html' : route;
+    const isShared = route.startsWith('/shared/');
+    const root = isShared ? sharedRoot : publicRoot;
+    const name = isShared ? route.slice('/shared'.length) : route === '/' ? '/index.html' : route === '/family' ? '/family.html' : route;
     const file = path.resolve(root, '.' + name);
     const relative = path.relative(root, file);
     if (!relative || relative.startsWith('..') || path.isAbsolute(relative) || /[\\:\x00]/.test(name)) return json(res, 404, { error: 'not_found' });
@@ -335,6 +367,7 @@ const server = http.createServer(async (req, res) => {
 
 // Node runs as PID 1 in Docker, so it must handle stop signals itself to exit promptly.
 for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => {
+  if (scheduler) clearInterval(scheduler);
   server.close(() => process.exit(0));
   server.closeAllConnections();
 });

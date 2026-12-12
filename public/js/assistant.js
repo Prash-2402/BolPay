@@ -1,6 +1,6 @@
 // Optional AI understanding. It suggests what the user meant and offers a short, natural reply.
 // It never approves a payment: app.js decides that from the user's own words.
-import { normalize, detectScript, hasAmountWord } from './nlu.js';
+import { normalize, detectScript, hasAmountWord } from '../../shared/nlu.js';
 
 const INTENTS = ['electricity', 'water', 'gas', 'mobile'];
 const asksForSecret = /\b(u?pin|otp|cvv|password)\b|पिन|ओटीपी|पासवर्ड|பின்|ஓடிபி|கடவுச்சொல்|পিন|ওটিপি|পাসওয়ার্ড/iu;

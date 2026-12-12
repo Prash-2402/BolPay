@@ -1,0 +1,150 @@
+// Family links, invites, payees, second approvals and "ask Beta to pay" (IMPLEMENTATION.md 7.4, 10.5; rules 14, 15).
+import { randomBytes } from 'node:crypto';
+import { query, tx } from '../db/pool.js';
+import { HttpError } from '../http/errors.js';
+import { hashToken } from '../auth/tokens.js';
+import { normalizePhone } from '../auth/otp.js';
+import { seal, open, mask } from '../crypto.js';
+import { audit } from '../audit/audit.js';
+import { transition } from '../payments/state.js';
+import { notify } from '../notify/notify.js';
+import { fetchSavedBill } from '../bills/saved-bills.js';
+
+const ROLES = ['viewer', 'helper', 'approver'];
+const INVITE_MS = 7 * 86400000;
+export const COOLING_OFF_MS = 24 * 3600000; // Default
+
+export async function listFamily(userId) {
+  const { rows } = await query(`SELECT l.id, l.elder_id, l.member_id, l.role, l.relation, l.consent_at,
+      pe.name AS elder_name, pm.name AS member_name
+    FROM family_links l JOIN profiles pe ON pe.user_id = l.elder_id JOIN profiles pm ON pm.user_id = l.member_id
+    WHERE (l.elder_id = $1 OR l.member_id = $1) AND l.revoked_at IS NULL ORDER BY l.id`, [userId]);
+  return rows.map(r => ({ id: String(r.id), role: r.role, relation: r.relation, confirmed: Boolean(r.consent_at),
+    iAmElder: String(r.elder_id) === String(userId), elderName: r.elder_name, memberName: r.member_name,
+    elderId: String(r.elder_id), memberId: String(r.member_id) }));
+}
+
+// The elder invites a relative (by number, or a QR showing the token).
+export async function createInvite(elderId, { phone, role, relation }) {
+  if (!ROLES.includes(role)) throw new HttpError(400, 'bad_role');
+  const token = randomBytes(18).toString('base64url');
+  await query('INSERT INTO family_invites (elder_id, phone, role, token_hash, expires_at) VALUES ($1,$2,$3,$4,$5)', [elderId, phone ? normalizePhone(phone) : null, role, hashToken(token), new Date(Date.now() + INVITE_MS)]);
+  return { qr_token: token, relation: relation || null, expires_at: new Date(Date.now() + INVITE_MS) };
+}
+
+// The relative accepts; the link is not active until the elder confirms.
+export async function acceptInvite(memberId, token) {
+  return tx(async c => {
+    const inv = (await c.query('SELECT * FROM family_invites WHERE token_hash = $1 AND accepted_at IS NULL AND expires_at > now() FOR UPDATE', [hashToken(String(token || ''))])).rows[0];
+    if (!inv) throw new HttpError(404, 'invite_invalid', 'This invite has expired.');
+    if (String(inv.elder_id) === String(memberId)) throw new HttpError(400, 'self_invite');
+    if (inv.phone) {
+      const me = (await c.query('SELECT phone FROM users WHERE id = $1', [memberId])).rows[0];
+      if (me.phone !== inv.phone) throw new HttpError(403, 'invite_other_number', 'This invite is for a different number.');
+    }
+    await c.query('UPDATE family_invites SET accepted_at = now() WHERE id = $1', [inv.id]);
+    const link = (await c.query('INSERT INTO family_links (elder_id, member_id, role, invited_by) VALUES ($1,$2,$3,$1) RETURNING id', [inv.elder_id, memberId, inv.role])).rows[0];
+    await audit(c, memberId, 'family.accepted', 'link:' + link.id, { role: inv.role });
+    return { linkId: String(link.id), elderId: String(inv.elder_id) };
+  });
+}
+
+async function ownLink(c, linkId, elderId) {
+  const l = (await c.query('SELECT * FROM family_links WHERE id = $1 AND revoked_at IS NULL FOR UPDATE', [linkId])).rows[0];
+  if (!l || String(l.elder_id) !== String(elderId)) throw new HttpError(404, 'not_found');
+  return l;
+}
+
+export async function confirmLink(elderId, linkId) {
+  await tx(async c => {
+    await ownLink(c, linkId, elderId);
+    await c.query('UPDATE family_links SET consent_at = now() WHERE id = $1', [linkId]);
+    await c.query("INSERT INTO consents (user_id, kind) VALUES ($1, 'family_sharing')", [elderId]);
+    await audit(c, elderId, 'family.confirmed', 'link:' + linkId, {});
+  });
+  return listFamily(elderId);
+}
+
+export async function setRole(elderId, linkId, role) {
+  if (!ROLES.includes(role)) throw new HttpError(400, 'bad_role');
+  await tx(async c => { await ownLink(c, linkId, elderId); await c.query('UPDATE family_links SET role = $1 WHERE id = $2', [role, linkId]); await audit(c, elderId, 'family.role', 'link:' + linkId, { role }); });
+  return listFamily(elderId);
+}
+
+// The elder or the member can always remove a link.
+export async function removeLink(userId, linkId) {
+  await tx(async c => {
+    const l = (await c.query('SELECT * FROM family_links WHERE id = $1 AND revoked_at IS NULL FOR UPDATE', [linkId])).rows[0];
+    if (!l || ![String(l.elder_id), String(l.member_id)].includes(String(userId))) throw new HttpError(404, 'not_found');
+    await c.query('UPDATE family_links SET revoked_at = now() WHERE id = $1', [linkId]);
+    await audit(c, userId, 'family.removed', 'link:' + linkId, {});
+  });
+  return { ok: true };
+}
+
+export async function listPayees(userId) {
+  const { rows } = await query('SELECT id, name, vpa, usable_after FROM payees WHERE user_id = $1 ORDER BY id', [userId]);
+  return rows.map(r => ({ id: String(r.id), name: r.name, vpa: mask(open(r.vpa)), usableAfter: r.usable_after }));
+}
+
+// Rule 14: a new payee can be paid only after the cooling-off period. Name comes from the server.
+export async function addPayee(elderId, { family_link_id, vpa, name }) {
+  const v = String(vpa || '').trim().toLowerCase();
+  if (!/^[a-z0-9.\-_]{2,64}@[a-z0-9]{2,64}$/.test(v)) throw new HttpError(400, 'bad_vpa', 'That UPI ID does not look right.');
+  return tx(async c => {
+    const l = await ownLink(c, family_link_id, elderId);
+    if (!l.consent_at) throw new HttpError(409, 'not_confirmed');
+    const usable = new Date(Date.now() + COOLING_OFF_MS);
+    const p = (await c.query('INSERT INTO payees (user_id, family_link_id, name, vpa, usable_after) VALUES ($1,$2,$3,$4,$5) RETURNING id', [elderId, l.id, String(name || '').slice(0, 40), seal(v), usable])).rows[0];
+    await audit(c, elderId, 'payee.added', 'payee:' + p.id, {});
+    return { id: String(p.id), usable_after: usable };
+  });
+}
+
+// Rule 15: an approver can only add a second yes or say no; never approve for the elder alone.
+export async function decideApproval(approverId, orderId, decision) {
+  if (!['yes', 'no'].includes(decision)) throw new HttpError(400, 'bad_decision');
+  return tx(async c => {
+    const o = (await c.query("SELECT * FROM orders WHERE id = $1 AND state = 'AWAITING_SECOND_APPROVAL' FOR UPDATE", [orderId])).rows[0];
+    if (!o) throw new HttpError(404, 'not_found');
+    const ok = (await c.query("SELECT 1 FROM family_links WHERE elder_id = $1 AND member_id = $2 AND role = 'approver' AND consent_at IS NOT NULL AND revoked_at IS NULL", [o.user_id, approverId])).rows.length;
+    if (!ok) throw new HttpError(403, 'not_allowed');
+    await c.query('INSERT INTO approvals (order_id, approver_id, decision) VALUES ($1,$2,$3)', [o.id, approverId, decision]);
+    const r = await transition(c, o.id, decision === 'yes' ? 'APPROVED' : 'CANCELLED', 'app');
+    await audit(c, approverId, 'order.second_approval', 'order:' + o.id, { decision });
+    return r;
+  });
+}
+
+// "Ask Beta to pay this bill": the elder asks; the helper pays from their own phone.
+export async function createPayRequest(elderId, { saved_bill_id, helper_id }) {
+  const ok = (await query("SELECT 1 FROM family_links WHERE elder_id = $1 AND member_id = $2 AND role IN ('helper','approver') AND consent_at IS NOT NULL AND revoked_at IS NULL", [elderId, helper_id])).rows.length;
+  const bill = (await query('SELECT 1 FROM saved_bills WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL', [saved_bill_id, elderId])).rows.length;
+  if (!ok || !bill) throw new HttpError(404, 'not_found');
+  const r = (await query('INSERT INTO pay_requests (elder_id, helper_id, saved_bill_id) VALUES ($1,$2,$3) RETURNING id', [elderId, helper_id, saved_bill_id])).rows[0];
+  await notify(helper_id, 'pay_request', 'Bill payment request', 'Your family member asked you to pay a bill.', { requestId: String(r.id) });
+  return { id: String(r.id) };
+}
+
+export async function listPayRequests(helperId) {
+  const { rows } = await query(`SELECT r.id, r.state, r.created_at, b.name AS biller, p.name AS elder_name FROM pay_requests r
+    JOIN saved_bills s ON s.id = r.saved_bill_id JOIN billers b ON b.id = s.biller_id JOIN profiles p ON p.user_id = r.elder_id
+    WHERE r.helper_id = $1 ORDER BY r.id DESC LIMIT 50`, [helperId]);
+  return rows.map(r => ({ ...r, id: String(r.id) }));
+}
+
+// The helper's own tap is their consent to pay with their own UPI app.
+export async function acceptPayRequest(helperId, requestId, idempotencyKey) {
+  const req = (await query("SELECT * FROM pay_requests WHERE id = $1 AND helper_id = $2 AND state = 'open'", [requestId, helperId])).rows[0];
+  if (!req) throw new HttpError(404, 'not_found');
+  const bill = await fetchSavedBill(req.elder_id, req.saved_bill_id);
+  return tx(async c => {
+    const o = (await c.query("INSERT INTO orders (user_id, kind, saved_bill_id, amount_paise, state, idempotency_key, paid_by_user_id) VALUES ($1,'bill',$2,$3,'CREATED',$4,$5) RETURNING id",
+      [req.elder_id, req.saved_bill_id, bill.amountPaise, 'req-' + requestId + '-' + String(idempotencyKey || '').slice(0, 40), helperId])).rows[0];
+    await c.query("INSERT INTO payment_events (order_id, from_state, to_state, source) VALUES ($1, NULL, 'CREATED', 'app')", [o.id]);
+    await transition(c, o.id, 'APPROVED', 'app');
+    await c.query("UPDATE pay_requests SET state = 'accepted', order_id = $1 WHERE id = $2", [o.id, requestId]);
+    await audit(c, helperId, 'pay_request.accepted', 'order:' + o.id, { amountPaise: bill.amountPaise });
+    return { orderId: String(o.id), amountPaise: bill.amountPaise, biller: bill.biller };
+  });
+}

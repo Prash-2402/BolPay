@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createScope, cleanFacts } from '../server/scope.js';
-import { STRINGS, VARIANTS, ITEM_NAMES, labels, t, formatDate } from '../public/js/strings.js';
-import { BILLERS, getBill } from '../public/js/billers.js';
+import { STRINGS, VARIANTS, ITEM_NAMES, labels, t, formatDate } from '../shared/strings.js';
+import { BILLERS, getBill } from '../shared/billers.js';
 import { cleanResult } from '../public/js/assistant.js';
 
 const values = lang => ({ item:ITEM_NAMES[lang].gas, amt:2950, last:980, date:formatDate(lang,getBill('gas').due), num:'+91 98xxx xx210' });

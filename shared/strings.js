@@ -249,3 +249,24 @@ function fill(text, vars = {}) {
 export function formatDate(lang, date) {
   return new Intl.DateTimeFormat(LOCALES[lang], { day:'numeric', month:'long' }).format(date);
 }
+
+// Lines for the mobile app (shared/dialogue.js and order states). Same keys in all four languages.
+const APP_LINES = {
+  en: { checkingBill:'Let me check your bill.', billUnavailable:'I could not get this bill right now. Please try again later.',
+    'state.upiPending':'Still checking. Please don’t pay again.', 'state.upiFailed':'The payment did not go through.',
+    'state.billPending':'Your money was received; the bill is not confirmed yet.', 'state.billFailed':'The bill payment failed. A refund has been started.',
+    'state.billConfirmed':'Your bill is paid.', 'state.sentUnverified':'Sent. Waiting for your family member to confirm they received it.', 'state.received':'Your family member received the money.' },
+  hi: { checkingBill:'मैं आपका बिल देख रही हूँ।', billUnavailable:'अभी यह बिल नहीं मिल पाया। कृपया थोड़ी देर बाद फिर कोशिश करें।',
+    'state.upiPending':'अभी जाँच हो रही है। कृपया दोबारा भुगतान न करें।', 'state.upiFailed':'भुगतान नहीं हो पाया।',
+    'state.billPending':'आपका पैसा मिल गया है; बिल की पुष्टि अभी बाकी है।', 'state.billFailed':'बिल का भुगतान नहीं हुआ। पैसे वापस करने की प्रक्रिया शुरू हो गई है।',
+    'state.billConfirmed':'आपका बिल भर दिया गया है।', 'state.sentUnverified':'भेज दिया। परिवार वाले के पुष्टि करने का इंतज़ार है।', 'state.received':'परिवार वाले को पैसे मिल गए।' },
+  ta: { checkingBill:'உங்கள் பில்லைப் பார்க்கிறேன்.', billUnavailable:'இப்போது இந்த பில்லைப் பெற முடியவில்லை. சிறிது நேரம் கழித்து மீண்டும் முயலுங்கள்.',
+    'state.upiPending':'இன்னும் சரிபார்க்கிறேன். மீண்டும் பணம் கட்ட வேண்டாம்.', 'state.upiFailed':'கட்டணம் செல்லவில்லை.',
+    'state.billPending':'உங்கள் பணம் கிடைத்தது; பில் இன்னும் உறுதியாகவில்லை.', 'state.billFailed':'பில் கட்டணம் தோல்வியடைந்தது. பணத்தைத் திருப்பித் தரும் செயல் தொடங்கியது.',
+    'state.billConfirmed':'உங்கள் பில் கட்டப்பட்டது.', 'state.sentUnverified':'அனுப்பப்பட்டது. குடும்பத்தினர் உறுதிசெய்யக் காத்திருக்கிறேன்.', 'state.received':'குடும்பத்தினருக்குப் பணம் கிடைத்தது.' },
+  bn: { checkingBill:'আপনার বিলটা দেখছি।', billUnavailable:'এখন এই বিলটা পাওয়া গেল না। একটু পরে আবার চেষ্টা করুন।',
+    'state.upiPending':'এখনও যাচাই করছি। দয়া করে আবার টাকা দেবেন না।', 'state.upiFailed':'পেমেন্ট হয়নি।',
+    'state.billPending':'আপনার টাকা পাওয়া গেছে; বিল এখনও নিশ্চিত হয়নি।', 'state.billFailed':'বিল পেমেন্ট হয়নি। টাকা ফেরতের প্রক্রিয়া শুরু হয়েছে।',
+    'state.billConfirmed':'আপনার বিল দেওয়া হয়েছে।', 'state.sentUnverified':'পাঠানো হয়েছে। পরিবারের সদস্যের নিশ্চিত করার অপেক্ষায়।', 'state.received':'পরিবারের সদস্য টাকা পেয়েছেন।' }
+};
+for (const lang of Object.keys(APP_LINES)) Object.assign(labels[lang], APP_LINES[lang]);

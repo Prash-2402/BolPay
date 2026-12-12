@@ -1,0 +1,121 @@
+// App API (IMPLEMENTATION.md 9.3). Every handler gets ctx = { params, ip }.
+import { createRouter } from './http/router.js';
+import { readBody, send } from './http/json.js';
+import { HttpError } from './http/errors.js';
+import { requireAuth } from './http/auth-middleware.js';
+import { hasDb } from './db/pool.js';
+import { startOtp, verifyOtp } from './auth/otp.js';
+import { signIn, refreshSession, signOut, signOutEverywhere } from './auth/sessions.js';
+import { getMe, updateProfile, setPushToken } from './users/profiles.js';
+import { seedDemoBills, listBillersFor, listBills, addBill, fetchSavedBill } from './bills/saved-bills.js';
+import { createOrder, getOrder, startUpi, cancelOrder, demoComplete, history, confirmReceived, raiseComplaint, listComplaints } from './payments/orders.js';
+import { listPlans } from './bills/recharge.js';
+import { cashfreePg } from './payments/webhooks.js';
+import { stopAll, getSafety, setLimits, unlock } from './safety/safety.js';
+import { listFamily, createInvite, acceptInvite, confirmLink, setRole, removeLink, listPayees, addPayee, decideApproval, createPayRequest, listPayRequests, acceptPayRequest } from './family/family.js';
+import { listNotifications } from './notify/notify.js';
+import { saveMedia, readMedia } from './media/store.js';
+import { listCircles, createCircle, createCircleInvite, joinCircle, listPosts, addPost, react, report, block, checkin } from './circle/circle.js';
+
+export const router = createRouter();
+const auth = fn => async (req, res, ctx) => fn(req, res, { ...ctx, who: requireAuth(req) });
+
+router.post('/api/auth/otp/start', async (req, res, ctx) => send(res, 200, await startOtp((await readBody(req)).phone, ctx.ip)));
+router.post('/api/auth/otp/verify', async (req, res) => {
+  const b = await readBody(req);
+  const phone = await verifyOtp(b.phone, b.code);
+  const s = await signIn(phone, b.device);
+  await seedDemoBills(s.userId);
+  send(res, 200, { access: s.access, refresh: s.refresh, isNew: s.isNew, ...(await getMe(s.userId)) });
+});
+router.post('/api/auth/refresh', async (req, res) => send(res, 200, await refreshSession((await readBody(req)).refresh)));
+router.post('/api/auth/logout', auth(async (req, res, { who }) => { await signOut(who.deviceId); send(res, 200, { ok: true }); }));
+router.post('/api/auth/logout-all', auth(async (req, res, { who }) => { await signOutEverywhere(who.userId); send(res, 200, { ok: true }); }));
+
+router.get('/api/me', auth(async (req, res, { who }) => send(res, 200, await getMe(who.userId))));
+router.patch('/api/me/profile', auth(async (req, res, { who }) => send(res, 200, await updateProfile(who.userId, await readBody(req)))));
+router.post('/api/me/push-token', auth(async (req, res, { who }) => { await setPushToken(who.deviceId, (await readBody(req)).token); send(res, 200, { ok: true }); }));
+
+router.get('/api/billers', auth(async (req, res, { query }) => send(res, 200, { billers: await listBillersFor(query.get('category'), query.get('q')) })));
+router.get('/api/bills', auth(async (req, res, { who }) => send(res, 200, { bills: await listBills(who.userId) })));
+router.post('/api/bills', auth(async (req, res, { who }) => {
+  const b = await readBody(req);
+  send(res, 201, await addBill(who.userId, b.for_user_id || who.userId, { billerId: b.biller_id, consumerRef: b.consumer_ref, nickname: b.nickname }));
+}));
+router.post('/api/bills/:id/fetch', auth(async (req, res, { who, params }) => send(res, 200, await fetchSavedBill(who.userId, params.id))));
+
+router.post('/api/orders', auth(async (req, res, { who }) => send(res, 201, await createOrder(who.userId, who.deviceId, await readBody(req)))));
+router.get('/api/orders/:id', auth(async (req, res, { who, params }) => send(res, 200, await getOrder(who.userId, params.id))));
+router.post('/api/orders/:id/upi', auth(async (req, res, { who, params }) => send(res, 200, await startUpi(who.userId, params.id))));
+router.post('/api/orders/:id/cancel', auth(async (req, res, { who, params }) => send(res, 200, await cancelOrder(who.userId, params.id))));
+router.post('/api/demo/orders/:id/complete', auth(async (req, res, { who, params }) => {
+  const { result } = await readBody(req);
+  if (!['success', 'fail'].includes(result)) throw new HttpError(400, 'bad_result');
+  send(res, 200, await demoComplete(who.userId, params.id, result));
+}));
+router.get('/api/history', auth(async (req, res, { who, query }) => send(res, 200, await history(who.userId, query.get('month')))));
+
+router.get('/api/safety', auth(async (req, res, { who }) => send(res, 200, await getSafety(who.userId))));
+router.post('/api/safety/stop', auth(async (req, res, { who }) => send(res, 200, await stopAll(who.userId))));
+router.patch('/api/safety', auth(async (req, res, { who }) => send(res, 200, await setLimits(who.userId, await readBody(req)))));
+router.post('/api/safety/unlock', auth(async (req, res, { who }) => {
+  const b = await readBody(req);
+  const me = await getMe(who.userId);
+  await verifyOtp(me.user.phone, b.code);
+  send(res, 200, await unlock(who.userId));
+}));
+
+router.get('/api/family', auth(async (req, res, { who }) => send(res, 200, { links: await listFamily(who.userId) })));
+router.post('/api/family/invites', auth(async (req, res, { who }) => send(res, 201, await createInvite(who.userId, await readBody(req)))));
+router.post('/api/family/invites/accept', auth(async (req, res, { who }) => send(res, 200, await acceptInvite(who.userId, (await readBody(req)).token))));
+router.post('/api/family/links/:id/confirm', auth(async (req, res, { who, params }) => send(res, 200, { links: await confirmLink(who.userId, params.id) })));
+router.patch('/api/family/links/:id', auth(async (req, res, { who, params }) => send(res, 200, { links: await setRole(who.userId, params.id, (await readBody(req)).role) })));
+router.delete('/api/family/links/:id', auth(async (req, res, { who, params }) => send(res, 200, await removeLink(who.userId, params.id))));
+router.get('/api/family/payees', auth(async (req, res, { who }) => send(res, 200, { payees: await listPayees(who.userId) })));
+router.post('/api/family/payees', auth(async (req, res, { who }) => send(res, 201, await addPayee(who.userId, await readBody(req)))));
+router.post('/api/approvals/:orderId', auth(async (req, res, { who, params }) => send(res, 200, await decideApproval(who.userId, params.orderId, (await readBody(req)).decision))));
+router.get('/api/pay-requests', auth(async (req, res, { who }) => send(res, 200, { requests: await listPayRequests(who.userId) })));
+router.post('/api/pay-requests', auth(async (req, res, { who }) => send(res, 201, await createPayRequest(who.userId, await readBody(req)))));
+router.post('/api/pay-requests/:id/accept', auth(async (req, res, { who, params }) => send(res, 200, await acceptPayRequest(who.userId, params.id, (await readBody(req)).idempotency_key))));
+router.get('/api/notifications', auth(async (req, res, { who }) => send(res, 200, { notifications: await listNotifications(who.userId) })));
+
+router.get('/api/circles', auth(async (req, res, { who }) => send(res, 200, { circles: await listCircles(who.userId) })));
+router.post('/api/circles', auth(async (req, res, { who }) => send(res, 201, await createCircle(who.userId, await readBody(req)))));
+router.post('/api/circles/join', auth(async (req, res, { who }) => send(res, 200, await joinCircle(who.userId, await readBody(req)))));
+router.post('/api/circles/:id/invites', auth(async (req, res, { who, params }) => send(res, 201, await createCircleInvite(who.userId, params.id))));
+router.get('/api/circles/:id/posts', auth(async (req, res, { who, params, query }) => send(res, 200, { posts: await listPosts(who.userId, params.id, query.get('before')) })));
+router.post('/api/circles/:id/posts', auth(async (req, res, { who, params }) => send(res, 201, await addPost(who.userId, params.id, await readBody(req)))));
+router.post('/api/posts/:id/react', auth(async (req, res, { who, params }) => send(res, 200, await react(who.userId, params.id, (await readBody(req)).emoji))));
+router.post('/api/posts/:id/report', auth(async (req, res, { who, params }) => send(res, 200, await report(who.userId, params.id, (await readBody(req)).reason))));
+router.post('/api/users/:id/block', auth(async (req, res, { who, params }) => send(res, 200, await block(who.userId, params.id))));
+router.post('/api/checkins', auth(async (req, res, { who }) => send(res, 200, await checkin(who.userId))));
+
+router.post('/api/media', auth(async (req, res, { who }) => send(res, 201, await saveMedia(who.userId, await readBody(req, 3 * 1024 * 1024)))));
+router.get('/api/media/:key', auth(async (req, res, { who, params }) => {
+  const m = await readMedia(who.userId, params.key);
+  res.writeHead(200, { 'Content-Type': m.mime, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
+  res.end(m.bytes);
+}));
+
+router.get('/api/recharge/plans', auth(async (req, res) => send(res, 200, { plans: listPlans() })));
+router.post('/api/family/transfers/:orderId/received', auth(async (req, res, { who, params }) => send(res, 200, await confirmReceived(who.userId, params.orderId, (await readBody(req)).received))));
+router.post('/api/complaints', auth(async (req, res, { who }) => { const b = await readBody(req); send(res, 201, await raiseComplaint(who.userId, b.order_id, b.reason)); }));
+router.get('/api/complaints', auth(async (req, res, { who }) => send(res, 200, { complaints: await listComplaints(who.userId) })));
+
+router.post('/api/webhooks/cashfree/pg', cashfreePg);
+
+// Returns true when the request was handled here.
+export async function handleApi(req, res, path, ip) {
+  const m = router.match(req.method, path);
+  if (!m) return false;
+  try {
+    if (!hasDb()) throw new HttpError(503, 'db_not_set', 'Accounts need a database.');
+    const query = new URL(req.url, 'http://x').searchParams;
+    await m.handler(req, res, { params: m.params, ip, query });
+  } catch (error) {
+    if (res.headersSent) return true;
+    if (error instanceof HttpError) send(res, error.status, { error: error.code, message: error.message });
+    else { console.error('api error:', error.code || error.name); send(res, 500, { error: 'server_error' }); }
+  }
+  return true;
+}

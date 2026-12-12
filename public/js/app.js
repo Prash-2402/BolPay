@@ -1,6 +1,6 @@
-import { LOCALES, ITEM_NAMES, ENGLISH, t, varied, formatDate } from './strings.js';
-import { detectIntent, detectLanguageName, detectScript, romanHint, tokens, detectYesNo, detectCommand, detectRetry, parsePin, pinDigits, hasAmountWord, afterCorrection, chosenAmount, mentionsAmount, mayHoldPin } from './nlu.js';
-import { getBill, unusual, mockPay } from './billers.js';
+import { LOCALES, ITEM_NAMES, ENGLISH, t, varied, formatDate } from '../../shared/strings.js';
+import { detectIntent, detectLanguageName, detectScript, romanHint, tokens, detectYesNo, detectCommand, detectRetry, parsePin, pinDigits, hasAmountWord, afterCorrection, chosenAmount, mentionsAmount, mayHoldPin } from '../../shared/nlu.js';
+import { getBill, unusual, mockPay } from '../../shared/billers.js';
 import { publish } from './bus.js';
 import { speak, stopSpeaking, canSpeak, setCloud } from './tts.js';
 import * as stt from './stt.js';

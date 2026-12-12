@@ -1,0 +1,159 @@
+// Shared building blocks. Plain text passed to Title, Body, BigButton, Row and Field is translated automatically
+// when shared/screens.js has it; use useL() for lines with values.
+import { createContext, ReactNode, useContext } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, TextInputProps, TextStyle, View } from 'react-native';
+import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, fonts, space, type } from '../theme';
+import { t as tr, ITEM_NAMES, ENGLISH } from '../../../shared/strings.js';
+import { screenText } from '../../../shared/screens.js';
+import { useSession } from '../state/session';
+import { Icon, IconName, Logo, ScriptWall } from './brand';
+
+const Dark = createContext(false); // true on maroon screens
+export const useType = () => type((useSession(s => s.me?.profile.textSize) ?? 1) as 1 | 2 | 3);
+export function useL() {
+  const lang = useSession(s => s.lang);
+  return (english: string, vars?: Record<string, unknown>) => screenText(lang, english, vars) as string;
+}
+// Spoken lines from shared/strings.js in the user's language.
+export function useT() {
+  const lang = useSession(s => s.lang);
+  return (key: string, vars?: Record<string, unknown>) => tr(lang, key, vars);
+}
+// 'Electricity' rather than the mid-sentence 'electricity' used in spoken lines.
+export const billName = (lang: string, category: string): string => (lang === 'en' ? (ENGLISH as any)[category] : (ITEM_NAMES as any)[lang]?.[category]) ?? category;
+export const rupees = (paise: number) => '₹' + (paise / 100).toLocaleString('en-IN');
+
+type ScreenProps = { children?: ReactNode; title?: string; back?: boolean; dark?: boolean; center?: boolean; footer?: ReactNode; right?: ReactNode; tab?: boolean };
+// One layout for every screen: optional back arrow and title, scrolling content, buttons fixed at the bottom.
+export function Screen({ children, title, back, dark = false, center, footer, right, tab }: ScreenProps) {
+  const inset = useSafeAreaInsets();
+  const fg = dark ? colors.cream : colors.maroon;
+  return (
+    <Dark.Provider value={dark}>
+      <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
+      <View style={{ flex: 1, backgroundColor: dark ? colors.maroon : colors.ivory }}>
+        {dark ? <ScriptWall dim /> : null}
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+          <View style={[s.top, { paddingTop: inset.top + space.s }]}>
+            {back ? <IconButton name="back" label="Back" color={fg} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} /> : null}
+            {tab ? <View style={s.brand}><Logo height={34} color={fg} /></View> : null}
+            <View style={{ flex: 1 }} />
+            {right}
+            {tab ? <IconButton name="shield" label="Help and safety" color={fg} onPress={() => router.push('/safety')} /> : null}
+          </View>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, center && s.center]}>
+            {title ? <Title>{title}</Title> : null}
+            {children}
+          </ScrollView>
+          {footer ? <View style={[s.footer, { backgroundColor: dark ? colors.maroon : colors.ivory, paddingBottom: (tab ? 0 : inset.bottom) + space.m }]}>{footer}</View> : null}
+        </KeyboardAvoidingView>
+      </View>
+    </Dark.Provider>
+  );
+}
+
+const translated = (c: ReactNode, L: (k: string) => string) => (typeof c === 'string' ? L(c) : c);
+export function Title({ children, center }: { children: ReactNode; center?: boolean }) {
+  const L = useL(), ty = useType(), dark = useContext(Dark);
+  return <Text accessibilityRole="header" style={{ fontFamily: fonts.serif, fontSize: ty.title, lineHeight: ty.title * 1.35, color: dark ? colors.cream : colors.maroon, textAlign: center ? 'center' : 'auto' }}>{translated(children, L)}</Text>;
+}
+export function Body({ children, muted, center, style }: { children: ReactNode; muted?: boolean; center?: boolean; style?: TextStyle }) {
+  const L = useL(), ty = useType(), dark = useContext(Dark);
+  return <Text style={[{ fontFamily: fonts.sans, fontSize: ty.body, lineHeight: ty.body * 1.5, color: dark ? (muted ? colors.creamSoft : colors.cream) : muted ? colors.muted : colors.ink, textAlign: center ? 'center' : 'auto' }, style]}>{translated(children, L)}</Text>;
+}
+export function Section({ children }: { children: string }) {
+  const L = useL(), ty = useType(), dark = useContext(Dark);
+  return <Text accessibilityRole="header" style={{ fontFamily: fonts.medium, fontSize: ty.small, lineHeight: ty.small * 1.5, marginTop: space.m, color: dark ? colors.creamSoft : colors.muted }}>{L(children)}</Text>;
+}
+export function Amount({ paise, color }: { paise: number; color?: string }) {
+  const ty = useType(), dark = useContext(Dark);
+  return <Text adjustsFontSizeToFit numberOfLines={1} style={{ fontFamily: fonts.serif, fontSize: ty.amount, lineHeight: ty.amount * 1.3, color: color ?? (dark ? colors.cream : colors.ink), textAlign: 'center' }}>{rupees(paise)}</Text>;
+}
+
+type Kind = 'primary' | 'secondary' | 'danger' | 'quiet';
+export function BigButton({ label, onPress, kind = 'primary', disabled, icon, busy }: { label: string; onPress: () => void; kind?: Kind; disabled?: boolean; icon?: IconName; busy?: boolean }) {
+  const L = useL(), ty = useType(), dark = useContext(Dark);
+  const strong = dark ? colors.cream : colors.maroon, onStrong = dark ? colors.maroon : colors.cream;
+  const fill = kind === 'primary' ? strong : kind === 'danger' ? colors.danger : 'transparent';
+  const fg = kind === 'primary' ? onStrong : kind === 'danger' ? colors.white : strong;
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled, busy }} disabled={disabled || busy} onPress={onPress}
+      style={({ pressed }) => [s.button, { backgroundColor: fill, borderColor: kind === 'secondary' ? strong : 'transparent', opacity: disabled ? .4 : pressed ? .75 : 1 }]}>
+      {busy ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} color={fg} /> : null}
+      <Text style={{ fontFamily: fonts.medium, fontSize: ty.body, lineHeight: ty.body * 1.5, color: fg, textAlign: 'center', flexShrink: 1 }}>{L(label)}</Text>
+    </Pressable>
+  );
+}
+export function IconButton({ name, label, onPress, color = colors.maroon }: { name: IconName; label: string; onPress: () => void; color?: string }) {
+  const L = useL();
+  return <Pressable accessibilityRole="button" accessibilityLabel={L(label)} onPress={onPress} style={({ pressed }) => [s.iconButton, pressed && { opacity: .5 }]}><Icon name={name} size={28} color={color} /></Pressable>;
+}
+export function Field({ label, style, ...props }: TextInputProps & { label?: string }) {
+  const L = useL(), ty = useType(), dark = useContext(Dark);
+  const fg = dark ? colors.cream : colors.ink;
+  return (
+    <View style={{ gap: space.xs }}>
+      {label ? <Body muted>{label}</Body> : null}
+      <TextInput {...props} accessibilityLabel={L(label ?? props.accessibilityLabel ?? '')} placeholder={props.placeholder ? L(props.placeholder) : undefined}
+        placeholderTextColor={dark ? colors.creamLine : colors.muted} selectionColor={dark ? colors.creamSoft : colors.maroon}
+        style={[{ fontFamily: fonts.sans, fontSize: ty.lead, color: fg, minHeight: 60, paddingVertical: space.s, borderBottomWidth: 2, borderColor: fg }, style]} />
+    </View>
+  );
+}
+// A line in a list: icon, name, small detail, and an amount or word on the right. Hairlines instead of boxes.
+export function Row({ icon, title, detail, right, rightDetail, onPress }: { icon?: IconName; title: string; detail?: string; right?: string; rightDetail?: string; onPress?: () => void }) {
+  const L = useL(), ty = useType(), dark = useContext(Dark);
+  const line = dark ? colors.creamLine : colors.line;
+  return (
+    <Pressable accessible={Boolean(onPress)} accessibilityRole={onPress ? 'button' : undefined} disabled={!onPress} onPress={onPress} style={({ pressed }) => [s.row, { borderColor: line, opacity: pressed ? .6 : 1 }]}>
+      {icon ? <Icon name={icon} size={30} color={dark ? colors.cream : colors.maroon} /> : null}
+      <View style={{ flex: 1 }}>
+        <Body>{title}</Body>
+        {detail ? <Body muted style={{ fontSize: ty.small, lineHeight: ty.small * 1.45 }}>{detail}</Body> : null}
+      </View>
+      {right ? (
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text style={{ fontFamily: fonts.serif, fontSize: ty.lead, lineHeight: ty.lead * 1.35, color: dark ? colors.cream : colors.ink }}>{L(right)}</Text>
+          {rightDetail ? <Body muted style={{ fontSize: ty.small, lineHeight: ty.small * 1.45 }}>{rightDetail}</Body> : null}
+        </View>
+      ) : onPress ? <Icon name="next" size={22} color={dark ? colors.creamSoft : colors.muted} /> : null}
+    </Pressable>
+  );
+}
+export function Card({ children }: { children: ReactNode }) {
+  return <View style={s.card}>{children}</View>;
+}
+export function Notice({ children, icon = 'alert' }: { children: string; icon?: IconName }) {
+  const dark = useContext(Dark);
+  if (!children) return null;
+  return <View accessibilityLiveRegion="polite" style={[s.notice, { borderColor: dark ? colors.cream : colors.maroon }]}><Icon name={icon} color={dark ? colors.cream : colors.maroon} /><View style={{ flex: 1 }}><Body>{children}</Body></View></View>;
+}
+export function PracticeBanner() {
+  const demo = useSession(s => s.me?.serverMode.payments === 'demo'), ty = useType();
+  return demo ? <Body muted center style={{ fontSize: ty.small }}>Practice mode. No real money moves.</Body> : null;
+}
+// Rule 17, shared by bills, recharges and family payments. The server decides when it is needed.
+export function ScamQuestion({ onSafe, onUnsure }: { onSafe: () => void; onUnsure: () => void }) {
+  return (
+    <Screen dark center footer={<><BigButton label="No, nobody" onPress={onSafe} /><BigButton label="Yes, or not sure" kind="secondary" onPress={onUnsure} /></>}>
+      <View style={{ alignItems: 'center' }}><Icon name="phone" size={56} color={colors.cream} /></View>
+      <Title center>Is anyone on a call telling you to make this payment?</Title>
+    </Screen>
+  );
+}
+export const PAUSED = 'Payment paused. Please talk to your family first. BolPay never calls you.';
+
+const s = StyleSheet.create({
+  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.m, minHeight: 56 },
+  brand: { paddingHorizontal: space.s },
+  content: { paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: space.xl, gap: space.m, flexGrow: 1 },
+  center: { justifyContent: 'center' },
+  footer: { paddingHorizontal: space.l, paddingTop: space.m, gap: space.s + 4 },
+  button: { minHeight: 64, borderRadius: 8, borderWidth: 1.5, paddingHorizontal: space.l, paddingVertical: space.s, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s + 4 },
+  iconButton: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
+  row: { minHeight: 80, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s + 4, borderBottomWidth: 1 },
+  card: { borderWidth: 1, borderColor: colors.line, borderRadius: 8, padding: space.m, gap: space.s + 4 },
+  notice: { flexDirection: 'row', gap: space.m, alignItems: 'center', borderLeftWidth: 4, paddingLeft: space.m, paddingVertical: space.s }
+});

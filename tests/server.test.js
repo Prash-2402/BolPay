@@ -1,0 +1,253 @@
+// Server safety rules against a real Postgres (DATABASE_URL_TEST). The test database is wiped first.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const url = process.env.DATABASE_URL_TEST;
+const skip = url ? false : 'DATABASE_URL_TEST not set';
+let m = {};
+
+async function rejects(p, code) {
+  await assert.rejects(p, e => { assert.equal(e.code, code); return true; });
+}
+
+test.before(async () => {
+  if (!url) return;
+  process.env.DATABASE_URL = url;
+  process.env.PAYMENT_PROVIDER = 'demo'; process.env.BILL_PROVIDER = 'demo';
+  const pool = await import('../server/db/pool.js');
+  await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await (await import('../server/db/migrate.js')).migrate(() => {});
+  m = {
+    pool,
+    sessions: await import('../server/auth/sessions.js'),
+    bills: await import('../server/bills/saved-bills.js'),
+    orders: await import('../server/payments/orders.js'),
+    state: await import('../server/payments/state.js'),
+    safety: await import('../server/safety/safety.js'),
+    family: await import('../server/family/family.js'),
+    circle: await import('../server/circle/circle.js'),
+    tokens: await import('../server/auth/tokens.js')
+  };
+});
+test.after(async () => { if (m.pool) await m.pool.closePool(); });
+
+let n = 0;
+async function user(phone) {
+  const s = await m.sessions.signIn(phone, 'test');
+  await m.bills.seedDemoBills(s.userId);
+  const dev = (await m.pool.query('SELECT id FROM devices WHERE user_id = $1 ORDER BY id LIMIT 1', [s.userId])).rows[0].id;
+  return { id: s.userId, dev: String(dev) };
+}
+async function billOf(u, category) {
+  const b = (await m.bills.listBills(u.id)).find(x => x.category === category);
+  return m.bills.fetchSavedBill(u.id, b.id);
+}
+const order = (f, extra = {}) => ({ kind: 'bill', saved_bill_id: f.savedBillId, amount_paise: f.amountPaise, idempotency_key: 'key-' + (++n) + '-xxxx',
+  consent: { utterance: 'haan', lang: 'hi', amount_paise: f.amountPaise, scam_answer: 'no', ...(extra.consent || {}) }, ...extra.body });
+
+test('access tokens: valid, tampered and expired', { skip }, () => {
+  const t = m.tokens.signAccess(1, 2);
+  assert.deepEqual(m.tokens.verifyAccess(t), { userId: '1', deviceId: '2' });
+  assert.equal(m.tokens.verifyAccess(t.slice(0, -2) + 'xx'), null);
+  assert.equal(m.tokens.verifyAccess(m.tokens.signAccess(1, 2, Date.now() - 16 * 60000)), null);
+});
+
+test('refresh tokens rotate and old ones stop working', { skip }, async () => {
+  const s = await m.sessions.signIn('9000000001', 'test');
+  const next = await m.sessions.refreshSession(s.refresh);
+  await rejects(m.sessions.refreshSession(s.refresh), 'signed_out');
+  assert.ok(next.access);
+});
+
+test('rule 1: no clear yes, no order', { skip }, async () => {
+  const u = await user('9000000002'); const f = await billOf(u, 'electricity');
+  await rejects(m.orders.createOrder(u.id, u.dev, order(f, { consent: { utterance: 'kal karenge' } })), 'no_consent');
+  await rejects(m.orders.createOrder(u.id, u.dev, order(f, { consent: { utterance: 'haan nahi' } })), 'no_consent');
+});
+
+test('rule 2: amount must equal the latest server fetch and the read-back', { skip }, async () => {
+  const u = await user('9000000003'); const f = await billOf(u, 'electricity');
+  await rejects(m.orders.createOrder(u.id, u.dev, order({ ...f, amountPaise: f.amountPaise - 100 })), 'amount_changed');
+  await rejects(m.orders.createOrder(u.id, u.dev, order(f, { consent: { amount_paise: 100 } })), 'amount_mismatch');
+});
+
+test('rule 17: scam question before the first payment', { skip }, async () => {
+  const u = await user('9000000004'); const f = await billOf(u, 'electricity');
+  await rejects(m.orders.createOrder(u.id, u.dev, order(f, { consent: { scam_answer: undefined } })), 'scam_question');
+  await rejects(m.orders.createOrder(u.id, u.dev, order(f, { consent: { scam_answer: 'yes' } })), 'scam_question');
+});
+
+test('idempotency: the same key never makes a second order', { skip }, async () => {
+  const u = await user('9000000005'); const f = await billOf(u, 'electricity');
+  const body = order(f);
+  const a = await m.orders.createOrder(u.id, u.dev, body);
+  const b = await m.orders.createOrder(u.id, u.dev, body);
+  assert.equal(a.id, b.id); assert.equal(b.duplicate, true);
+});
+
+test('rule 20: receipt only after BILL_CONFIRMED; failed UPI has no receipt', { skip }, async () => {
+  const u = await user('9000000006'); const f = await billOf(u, 'electricity');
+  const o = await m.orders.createOrder(u.id, u.dev, order(f));
+  await m.orders.startUpi(u.id, o.id);
+  const before = await m.orders.getOrder(u.id, o.id);
+  assert.equal(before.state, 'UPI_PENDING'); assert.equal(before.receipt, null);
+  const done = await m.orders.demoComplete(u.id, o.id, 'success');
+  assert.equal(done.state, 'BILL_CONFIRMED'); assert.ok(done.receipt.reference);
+  const f2 = await billOf(u, 'water');
+  const o2 = await m.orders.createOrder(u.id, u.dev, order(f2));
+  await m.orders.startUpi(u.id, o2.id);
+  const failed = await m.orders.demoComplete(u.id, o2.id, 'fail');
+  assert.equal(failed.state, 'UPI_FAILED'); assert.equal(failed.receipt, null);
+});
+
+test('state machine refuses illegal moves and ignores duplicate provider events', { skip }, async () => {
+  assert.equal(m.state.canMove('CREATED', 'BILL_CONFIRMED'), false);
+  assert.equal(m.state.canMove('UPI_FAILED', 'UPI_PAID'), false);
+  const u = await user('9000000007'); const f = await billOf(u, 'electricity');
+  const o = await m.orders.createOrder(u.id, u.dev, order(f));
+  await m.orders.startUpi(u.id, o.id);
+  const first = await m.pool.tx(c => m.state.transition(c, o.id, 'UPI_PAID', 'webhook', 'evt-1'));
+  const again = await m.pool.tx(c => m.state.transition(c, o.id, 'UPI_PAID', 'webhook', 'evt-1'));
+  assert.equal(first.duplicate, false); assert.equal(again.duplicate, true);
+  await rejects(m.pool.tx(c => m.state.transition(c, o.id, 'CANCELLED', 'app')), 'bad_transition');
+});
+
+test('UPI link only from APPROVED', { skip }, async () => {
+  const u = await user('9000000008'); const f = await billOf(u, 'electricity');
+  const o = await m.orders.createOrder(u.id, u.dev, order(f));
+  await m.orders.startUpi(u.id, o.id);
+  await rejects(m.orders.startUpi(u.id, o.id), 'not_approved');
+});
+
+test('rule 16: stop all payments blocks new orders and UPI; unlock waits', { skip }, async () => {
+  const u = await user('9000000009'); const f = await billOf(u, 'electricity');
+  const o = await m.orders.createOrder(u.id, u.dev, order(f));
+  await m.safety.stopAll(u.id);
+  await rejects(m.orders.createOrder(u.id, u.dev, order(await billOf(u, 'water'))), 'payments_stopped');
+  await rejects(m.orders.startUpi(u.id, o.id), 'payments_stopped');
+  await rejects(m.safety.unlock(u.id), 'unlock_wait');
+});
+
+test('limits: per payment and daily', { skip }, async () => {
+  const u = await user('9000000010'); const f = await billOf(u, 'electricity');
+  await m.safety.setLimits(u.id, { perPaymentLimitPaise: f.amountPaise - 1 });
+  await rejects(m.orders.createOrder(u.id, u.dev, order(f)), 'limit_reached');
+  await m.safety.setLimits(u.id, { dailyLimitPaise: f.amountPaise + 100 });
+  await m.orders.createOrder(u.id, u.dev, order(f));
+  await rejects(m.orders.createOrder(u.id, u.dev, order(await billOf(u, 'water'))), 'limit_reached');
+});
+
+test('rule 18: a new phone waits 24 hours', { skip }, async () => {
+  const u = await user('9000000011');
+  const s2 = await m.sessions.signIn('9000000011', 'second phone');
+  const dev2 = String((await m.pool.query('SELECT max(id) AS id FROM devices WHERE user_id = $1', [u.id])).rows[0].id);
+  await rejects(m.orders.createOrder(u.id, dev2, order(await billOf(u, 'electricity'))), 'new_device_hold');
+  assert.ok(s2.access);
+});
+
+async function linked(elder, phone, role) {
+  const mem = await user(phone);
+  const inv = await m.family.createInvite(elder.id, { role });
+  const { linkId } = await m.family.acceptInvite(mem.id, inv.qr_token);
+  return { mem, linkId };
+}
+
+test('family link needs the elder to confirm; elder can remove', { skip }, async () => {
+  const elder = await user('9000000012');
+  const { mem, linkId } = await linked(elder, '9000000013', 'helper');
+  assert.equal(await m.bills.canManage(mem.id, elder.id), false);
+  await m.family.confirmLink(elder.id, linkId);
+  assert.equal(await m.bills.canManage(mem.id, elder.id), true);
+  await rejects(m.family.confirmLink(mem.id, linkId), 'not_found');
+  await m.family.removeLink(elder.id, linkId);
+  assert.equal(await m.bills.canManage(mem.id, elder.id), false);
+});
+
+test('rule 15: approver adds a second yes; a helper cannot approve', { skip }, async () => {
+  const elder = await user('9000000014');
+  const ap = await linked(elder, '9000000015', 'approver'); await m.family.confirmLink(elder.id, ap.linkId);
+  const he = await linked(elder, '9000000016', 'helper'); await m.family.confirmLink(elder.id, he.linkId);
+  await m.safety.setLimits(elder.id, { approverLimitPaise: 100 });
+  const o = await m.orders.createOrder(elder.id, elder.dev, order(await billOf(elder, 'electricity')));
+  assert.equal(o.state, 'AWAITING_SECOND_APPROVAL');
+  await rejects(m.family.decideApproval(he.mem.id, o.id, 'yes'), 'not_allowed');
+  assert.equal((await m.family.decideApproval(ap.mem.id, o.id, 'yes')).state, 'APPROVED');
+});
+
+test('rule 14: new family payee waits for cooling-off', { skip }, async () => {
+  const elder = await user('9000000017');
+  const { linkId } = await linked(elder, '9000000018', 'viewer');
+  await rejects(m.family.addPayee(elder.id, { family_link_id: linkId, vpa: 'beta@okbank', name: 'Beta' }), 'not_confirmed');
+  await m.family.confirmLink(elder.id, linkId);
+  const p = await m.family.addPayee(elder.id, { family_link_id: linkId, vpa: 'beta@okbank', name: 'Beta' });
+  await rejects(m.orders.createOrder(elder.id, elder.dev, { kind: 'family', payee_id: p.id, amount_paise: 50000, idempotency_key: 'fam-key-1',
+    consent: { utterance: 'haan', lang: 'hi', amount_paise: 50000, scam_answer: 'no' } }), 'cooling_off');
+  assert.ok((await m.family.listPayees(elder.id))[0].vpa.endsWith('bank'));
+});
+
+test('rule 13: no money, links or numbers in circles', { skip }, async () => {
+  for (const s of ['pay me 500', 'visit www.x.com', 'call 9876543210', 'beta@okbank', 'UPI bhejo', 'send money', 'tell me OTP']) assert.ok(m.circle.blockedText(s), s);
+  assert.equal(m.circle.blockedText('Good morning, see you at the park'), false);
+});
+
+test('audit log is a hash chain', { skip }, async () => {
+  const rows = (await m.pool.query('SELECT prev_hash, hash FROM audit_log ORDER BY id')).rows;
+  assert.ok(rows.length > 3);
+  for (let i = 1; i < rows.length; i++) assert.equal(rows[i].prev_hash, rows[i - 1].hash);
+});
+
+test('recharge: amount must be the plan price', { skip }, async () => {
+  const u = await user('9000000019');
+  const base = { kind: 'recharge', plan_id: 'demo-199', idempotency_key: 'rc-key-1', consent: { utterance: 'haan', lang: 'hi', scam_answer: 'no' } };
+  await rejects(m.orders.createOrder(u.id, u.dev, { ...base, amount_paise: 29900, consent: { ...base.consent, amount_paise: 29900 } }), 'amount_changed');
+  const o = await m.orders.createOrder(u.id, u.dev, { ...base, amount_paise: 19900, consent: { ...base.consent, amount_paise: 19900 } });
+  await m.orders.startUpi(u.id, o.id);
+  assert.equal((await m.orders.demoComplete(u.id, o.id, 'success')).state, 'BILL_CONFIRMED');
+});
+
+test('family send: never "paid" until the family member confirms', { skip }, async () => {
+  const elder = await user('9000000020');
+  const { mem, linkId } = await linked(elder, '9000000021', 'viewer');
+  await m.family.confirmLink(elder.id, linkId);
+  const p = await m.family.addPayee(elder.id, { family_link_id: linkId, vpa: 'son@okbank', name: 'Son' });
+  await m.pool.query("UPDATE payees SET usable_after = now() - interval '1 minute' WHERE id = $1", [p.id]);
+  const o = await m.orders.createOrder(elder.id, elder.dev, { kind: 'family', payee_id: p.id, amount_paise: 50000, idempotency_key: 'fam-key-2',
+    consent: { utterance: 'haan', lang: 'hi', amount_paise: 50000, scam_answer: 'no' } });
+  await m.orders.startUpi(elder.id, o.id);
+  assert.equal((await m.orders.demoComplete(elder.id, o.id, 'success')).state, 'SENT_UNVERIFIED');
+  await rejects(m.orders.confirmReceived(elder.id, o.id, true), 'not_found');
+  assert.equal((await m.orders.confirmReceived(mem.id, o.id, true)).state, 'RECEIVED_CONFIRMED');
+});
+
+test('complaints: only where money may have moved, one open per order', { skip }, async () => {
+  const u = await user('9000000022'); const f = await billOf(u, 'electricity');
+  const o = await m.orders.createOrder(u.id, u.dev, order(f));
+  await rejects(m.orders.raiseComplaint(u.id, o.id, 'x'), 'nothing_to_complain');
+  await m.orders.startUpi(u.id, o.id);
+  const a = await m.orders.raiseComplaint(u.id, o.id, 'stuck');
+  const b = await m.orders.raiseComplaint(u.id, o.id, 'still stuck');
+  assert.equal(a.id, b.id);
+});
+
+test('cashfree webhook: signature, age and tampering', { skip }, async () => {
+  const { verifyWebhook } = await import('../server/payments/providers/cashfree.js');
+  const { createHmac } = await import('node:crypto');
+  process.env.CASHFREE_PG_SECRET = 'test-secret';
+  const body = '{"type":"PAYMENT_SUCCESS_WEBHOOK"}', ts = String(Math.floor(Date.now() / 1000));
+  const sig = createHmac('sha256', 'test-secret').update(ts + body).digest('base64');
+  assert.equal(verifyWebhook(body, sig, ts), true);
+  assert.equal(verifyWebhook(body + ' ', sig, ts), false);
+  assert.equal(verifyWebhook(body, sig, String(Number(ts) - 600)), false);
+  assert.equal(verifyWebhook(body, 'x' + sig.slice(1), ts), false);
+  delete process.env.CASHFREE_PG_SECRET;
+});
+
+test('webhook replay of the same payment event is ignored', { skip }, async () => {
+  const u = await user('9000000023'); const f = await billOf(u, 'electricity');
+  const o = await m.orders.createOrder(u.id, u.dev, order(f));
+  await m.orders.startUpi(u.id, o.id);
+  await m.orders.afterUpiPaid(o.id, 'webhook', 'cf_1_SUCCESS');
+  await assert.rejects(m.orders.afterUpiPaid(o.id, 'webhook', 'cf_1_SUCCESS').then(() => { throw Object.assign(new Error('x'), { code: 'ok_ignored' }); }), e => ['ok_ignored', 'bad_transition'].includes(e.code));
+  const events = (await m.pool.query("SELECT count(*)::int AS n FROM payment_events WHERE order_id = $1 AND to_state = 'BILL_CONFIRMED'", [o.id])).rows[0].n;
+  assert.equal(events, 1);
+});

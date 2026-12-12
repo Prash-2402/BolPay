@@ -736,3 +736,58 @@ The existing `DEMO_ACCESS_CODE` / `AI_WITHOUT_CODE` gate stays for the web demo;
 
 ## Progress log
 (Add one short entry per finished phase: date, what works, what was tested on the phone, known issues.)
+
+### 2026-12-11: Phase 0 (most) and Phase 1–2 server core, untested
+Written without running anything (user asked for code only, no tests, to save tokens).
+- `nlu.js`, `strings.js`, `billers.js` moved to `shared/`; web demo, server and tests import from there; server serves `/shared/`. Dockerfile on Node 22, copies `shared/`, installs `pg`, runs migrations on start.
+- Postgres: `docker-compose.yml` adds `postgres`; `server/db/` pool, migration runner (`npm run migrate`), `001_init.sql`, Postgres rate limits.
+- `server/http/` router, JSON helpers, errors, auth middleware; `server/routes.js` wired into `server.js` for `/api/auth/*`, `/api/me*`, `/api/billers`, `/api/bills*`, `/api/orders*`, `/api/demo/orders/:id/complete`, `/api/history`, `/api/safety*`.
+- OTP (dev provider, test numbers), HMAC access tokens, hashed rotating refresh tokens, devices, hash-chained audit log, AES-GCM for consumer numbers.
+- Orders: state machine with `payment_events`, guards from 10.3 (stop-all, latest-fetch amount, server re-check of the yes, limits, approver limit, cooling-off, scam question, new-device hold, idempotency), demo UPI completion, receipts only after `BILL_CONFIRMED`, history.
+- Expo app skeleton in `app/` (config, EAS profiles, metro watching `../shared`, UPI `<queries>` plugin, theme, API client, "Connected" check screen).
+Not done yet: dialogue extraction into `shared/dialogue.js` (Phase 0 step 3), line ids in `strings.js`, `state.*` strings referenced by `server/payments/state.js`, server folder reorganisation of existing `limits.js`/`scope.js`, all tests for new code, every app screen after the check screen.
+Known: `npm install` is now needed before `npm start`/`npm test` because `server/routes.js` loads `pg`.
+
+### 2026-12-11 (later): dialogue, app screens, family, scheduler, circle, media, untested
+Still written without running anything.
+- `shared/dialogue.js`: pure state machine ported from `handle()`/`onHeard()` (events heard/tap/silence/bill/paid/lang; effects fetchBill, createOrder, familyAlert, repeatLast; `needsAi`, `lineText`). Payment goes to `createOrder` instead of a PIN state. The web demo still uses its own `app.js` (not yet switched to the adapter).
+- `shared/strings.js`: `aiReply`, `checkingBill`, `billUnavailable` and `state.*` lines in four languages (needs native-speaker review).
+- App screens: language, phone, otp, name+mode; tabs Home (typed stand-in for the mic using `shared/dialogue.js`), Pay list, bill confirm with scam question, UPI waiting with practice buttons, receipt, Money history, Family (invite QR, accept, confirm, remove), Circle (check-in, join by code with preview, feed with reactions/report), Safety (stop all).
+- Server: family links/invites/roles/payees (24 h cooling-off), second approvals, "ask to pay", notifications (log push), scheduler (9:00 IST reminders, 20:00 missed check-in, order expiry, purge) with advisory locks, circles (organisers from `ORGANISER_PHONES` until an admin page exists, QR token + 8-digit code, text filter for rule 13), media upload/read with membership check.
+Not done: Cashfree PG/BBPS providers and webhooks (need current docs: Verify), voice loop with `expo-audio`/STT/TTS, voice catalog and packs, recharge plans, family send-money flow screens, complaints, unlock screen, FLAG_SECURE, app lock, games, tests for all new code, web demo adapter.
+App packages used so far: expo-router, expo-secure-store, zustand, react-native-qrcode-svg + react-native-svg (all in section 6).
+
+### 2026-12-11 (checks)
+- `npm test`: 375/375 pass (moved the `{text}` AI-reply line out of `strings.js`; it is spoken as the checked AI text).
+- Postgres in Docker, `001_init.sql` applied. API run-through on the laptop passed: OTP sign-in with a test number, demo bills seeded, fetch, no-consent / wrong amount / scam question / duplicate refused correctly, practice payment to `BILL_CONFIRMED` with receipt and history, stop-all blocks orders, circle text filter, check-in, invites.
+- `npx expo export --platform android` bundles the app (1,469 modules), so imports including `../shared` resolve. No TypeScript type-check yet (`typescript` not installed; needs approval).
+- `.env` created locally with generated `APP_SECRET`/`DATA_KEY` (not committed). `npm start`/`npm run migrate` read `.env`. Compose now always uses the internal Postgres URL.
+
+### 2026-12-11 (round 3)
+- Tests: `tests/dialogue.test.js` (17) and `tests/server.test.js` (rules 1, 2, 13–18, 20, idempotency, state machine, tokens, family permissions, recharge, family send, complaints, webhook signature and replay, audit chain) against `DATABASE_URL_TEST`. `npm test`: 414/414 pass.
+- Server: recharge plans (demo), family send with `SENT_UNVERIFIED` → member confirms, complaints, approver notifications, Expo push provider (`PUSH_PROVIDER=expo`), Cashfree PG provider (create order, Order Pay UPI `link` → `data.payload.default`, Get Order polling every minute, signed webhook with amount/currency match and replay protection), `/api/stt` accepts m4a from the phone (`mime: 'audio/mp4'`, Gemini only).
+- App: voice loop on Home (tap mic → expo-audio m4a → `/api/stt` → `shared/dialogue.js` → `/api/tts` or phone voice), recharge, send to family, requests to pay, second approval, safety (limits, unlock with fingerprint + code, lessons, complaints, sign out), notifications and helper home, fingerprint before paying, push registration.
+- Docs checked for: Expo audio, file system, push sending/setup, local authentication; Cashfree PG orders, Order Pay, Get Order, webhooks.
+Still open (Verify or user action):
+- Cashfree webhook signing string: samples sign `timestamp + rawBody`, one page shows `timestamp.rawBody`; both accepted. Confirm with a real sandbox webhook.
+- Cashfree Order Pay needs the S2S flag enabled by Cashfree support. Sandbox UPI intent on a real phone is not documented.
+- Gemini accepting `audio/mp4` (m4a) for speech-to-text: test on the phone.
+- Cashfree BBPS provider (bills stay on the demo provider), voice catalog/packs and provider listening test (Phase 8), FLAG_SECURE, games, hidden developer menu, web demo switched to `shared/dialogue.js`, accessibility pass, elder testing.
+- Push on Android needs Firebase: `app/google-services.json` and an FCM V1 key uploaded with `eas credentials`.
+- App packages added: expo-audio, expo-file-system, expo-speech, expo-notifications, expo-local-authentication (all in section 6). Installed with `--legacy-peer-deps` because of a react-dom peer conflict.
+- Cashfree BBPS (docs read 2026-12-11, not built): base `https://sandbox.cashfree.com` / `https://api.cashfree.com`, paths under `/bbps/cou/v1/` (billers/categories, billers/info, billers/request/bill-fetch + billers/response/bill-fetch polling by `ref_id`, billers/request/bill-payment + billers/response/bill-payment polling by `transaction_ref_id`), headers `x-client-id`, `x-client-secret`, `x-api-version` (2025-01-01; 2026-01-01 for some responses). Needs: onboarding as an Agent Institution via the Cashfree account manager (sandbox agent ids exist), a funding model (prefunded wallet or postfunding escrow), a PG order with a `bbps` block whose `cf_payment_id` goes into `head.pg_reference_id`. Webhooks: hex HMAC-SHA256 of `timestamp + "." + rawBody`, dedupe on `webhook_id`; the HMAC key is not named in the docs. Before coding: read the bill-fetch request/response, biller info, Create Order `bbps` block and error-code pages, and ask Cashfree which key signs BBPS webhooks.
+
+### 2026-12-12: first run on a phone, and the new look
+- Phone: development APK built with EAS; the app loads on the user's Android phone over their hotspot (college Wi-Fi blocks phone-to-laptop traffic). Start with `npm start` and `node scripts/start-app.js` (offline mode, finds the laptop's address itself). Sign-in and payment on the phone: not confirmed yet.
+- Look: the web version's maroon/cream palette, serif type, logo, line icons and "speak" word wall, in `app/src/theme`, `components/brand.tsx` and `components/ui.tsx`. All screens restyled, no emoji. System serif/sans fonts are used, so no font package.
+- All screen text and server messages in four languages in `shared/screens.js`; `tests/screens.test.js` fails when a screen line is missing a translation. Needs native-speaker review.
+- Behaviour: bill and recharge amounts are spoken on the confirm screen; unusual bills need a second yes (rule 6) in the app; one shared payment step (`components/pay.tsx`); rotated refresh tokens are saved, so people are not signed out after the first refresh.
+- Screens were checked in a browser copy with sample data at phone size, not on the phone.
+- Known: signing in again on the same phone counts as a new phone (24 h hold). App icon and splash still need images and a new APK.
+
+### 2026-12-12 (voice)
+- `server/voice/sarvam.js`: Sarvam listening (saaras:v4) and speaking (bulbul:v3 default; `SARVAM_TTS_MODEL`, `SARVAM_SPEAKER`). Order: Sarvam, then Gemini, then Wispr; `STT_PROVIDER` / `TTS_PROVIDER` (sarvam or gemini) choose which goes first. Docs read 2026-12-12; tests in `tests/sarvam.test.js` use a fake service.
+- Not compared yet: the Sarvam account has no credits (HTTP 402). Gemini understands the phone's m4a but took 13 to 40+ s per short clip on 2026-12-12, so the last listening engine now gets 30 s.
+- Before real users: set Sarvam data retention to none and turn off training (docs: data is kept until the owner sets a period).
+- Phone speech recognition: `expo-speech-recognition` 58.x (`app/src/voice/phone-ear.ts`) listens first; if the phone cannot do that language, the mic records and the server listens. Needs the APK built on or after 2026-12-12; older APKs go straight to the server. The README does not list Hindi, Tamil or Bengali, so check each on real phones. Audio may go to Google's speech service unless on-device recognition is required.
+- App icon from `public/logo.svg` in `app/assets/`.

@@ -2,3 +2,7 @@ node_modules
 .git
 .env
 tests
+app
+**/node_modules
+docs
+*.pdf

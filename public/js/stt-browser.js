@@ -1,4 +1,4 @@
-import { LOCALES } from './strings.js';
+import { LOCALES } from '../../shared/strings.js';
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const available = Boolean(Recognition);
 let end;

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalize,tokens,levenshtein,fuzzyEq,detectIntent,detectYesNo,detectScript,detectLanguageName,romanHint,parseAmount,parsePin,detectCommand,detectRetry,pinDigits,afterCorrection,chosenAmount,mentionsAmount,mayHoldPin } from '../public/js/nlu.js';
-import { mockPay,getBill,unusual } from '../public/js/billers.js';
-import { t,STRINGS,VARIANTS,varied,splitSpeech } from '../public/js/strings.js';
+import { normalize,tokens,levenshtein,fuzzyEq,detectIntent,detectYesNo,detectScript,detectLanguageName,romanHint,parseAmount,parsePin,detectCommand,detectRetry,pinDigits,afterCorrection,chosenAmount,mentionsAmount,mayHoldPin } from '../shared/nlu.js';
+import { mockPay,getBill,unusual } from '../shared/billers.js';
+import { t,STRINGS,VARIANTS,varied,splitSpeech } from '../shared/strings.js';
 import { cleanReply,cleanResult } from '../public/js/assistant.js';
 
 function cases(name,fn,rows) {

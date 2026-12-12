@@ -4,9 +4,23 @@ services:
     container_name: bolpay
     ports:
       - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment:
       PORT: 3000
+      DATABASE_URL: postgres://bolpay:bolpay@postgres:5432/bolpay
+      APP_SECRET: ${APP_SECRET:-}
+      DATA_KEY: ${DATA_KEY:-}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-demo}
+      BILL_PROVIDER: ${BILL_PROVIDER:-demo}
+      OTP_PROVIDER: ${OTP_PROVIDER:-dev}
+      OTP_TEST_NUMBERS: ${OTP_TEST_NUMBERS:-}
+      ORGANISER_PHONES: ${ORGANISER_PHONES:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      STT_PROVIDER: ${STT_PROVIDER:-}
+      TTS_PROVIDER: ${TTS_PROVIDER:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
       GEMINI_TTS_MODEL: ${GEMINI_TTS_MODEL:-}
       DEMO_ACCESS_CODE: ${DEMO_ACCESS_CODE:-}
@@ -21,3 +35,23 @@ services:
       interval: 15s
       timeout: 3s
       retries: 3
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: bolpay-postgres
+    environment:
+      POSTGRES_USER: bolpay
+      POSTGRES_PASSWORD: bolpay
+      POSTGRES_DB: bolpay
+    ports:
+      - "5432:5432"
+    volumes:
+      - bolpay-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "bolpay"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  bolpay-pg:

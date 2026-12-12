@@ -1,4 +1,4 @@
-import { LOCALES, splitSpeech } from './strings.js';
+import { LOCALES, splitSpeech } from '../../shared/strings.js';
 const synth = window.speechSynthesis;
 let voices = [];
 let finish;

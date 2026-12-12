@@ -4,11 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server/server.js",
-    "test": "node --test tests/nlu.test.js tests/limits.test.js tests/scope.test.js"
+    "start": "node --env-file-if-exists=.env server/server.js",
+    "test": "node --env-file-if-exists=.env --test tests/nlu.test.js tests/limits.test.js tests/scope.test.js tests/dialogue.test.js tests/screens.test.js tests/sarvam.test.js tests/server.test.js",
+    "migrate": "node --env-file-if-exists=.env server/db/migrate.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "pg": "^8.13.0"
+  }
 }

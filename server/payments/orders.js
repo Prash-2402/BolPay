@@ -1,0 +1,217 @@
+// Orders with the server-side guards from IMPLEMENTATION.md 10.3.
+import { createHash, randomBytes } from 'node:crypto';
+import { query, tx } from '../db/pool.js';
+import { HttpError } from '../http/errors.js';
+import { transition, MESSAGE } from './state.js';
+import { detectYesNo } from '../../shared/nlu.js';
+import { audit } from '../audit/audit.js';
+import { billProvider } from '../bills/saved-bills.js';
+import { planById } from '../bills/recharge.js';
+import * as demoPay from './providers/demo.js';
+import * as cashfreePay from './providers/cashfree.js';
+import { notifyFamily, notify } from '../notify/notify.js';
+
+export const SCAM_QUESTION_PAISE = 500000;      // ₹5,000 (Default)
+export const NEW_DEVICE_HOLD_MS = 24 * 3600000; // Default
+
+export function paymentProvider() {
+  const name = process.env.PAYMENT_PROVIDER || 'demo';
+  if (name === 'demo') return demoPay;
+  if (name === 'cashfree') return cashfreePay;
+  throw new HttpError(503, 'key_not_set', 'Payment provider ' + name + ' is not set up.');
+}
+
+const LIVE = ['CREATED', 'AWAITING_SECOND_APPROVAL', 'APPROVED', 'UPI_PENDING', 'UPI_PAID', 'BILL_PENDING', 'BILL_CONFIRMED', 'SENT_UNVERIFIED', 'RECEIVED_CONFIRMED'];
+
+function istDayStart(now = new Date()) {
+  const ist = new Date(now.getTime() + 5.5 * 3600000);
+  ist.setUTCHours(0, 0, 0, 0);
+  return new Date(ist.getTime() - 5.5 * 3600000);
+}
+
+export async function createOrder(userId, deviceId, body) {
+  const kind = body.kind;
+  if (!['bill', 'family', 'recharge'].includes(kind)) throw new HttpError(400, 'bad_kind');
+  const amountPaise = Number(body.amount_paise);
+  if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) throw new HttpError(400, 'bad_amount');
+  const key = String(body.idempotency_key || '');
+  if (key.length < 8 || key.length > 80) throw new HttpError(400, 'bad_idempotency_key');
+  const consent = body.consent || {};
+
+  // Rule 1: only the user's own clear yes. Re-check the utterance on the server; store only its hash.
+  if (typeof consent.utterance !== 'string' || detectYesNo(consent.utterance, consent.lang) !== 'yes') throw new HttpError(400, 'no_consent', 'A clear yes is needed.');
+  if (Number(consent.amount_paise) !== amountPaise) throw new HttpError(400, 'amount_mismatch', 'The amount read back is different.');
+
+  return tx(async c => {
+    const dup = (await c.query('SELECT id, state FROM orders WHERE user_id = $1 AND idempotency_key = $2', [userId, key])).rows[0];
+    if (dup) return { id: String(dup.id), state: dup.state, duplicate: true };
+
+    const p = (await c.query('SELECT * FROM profiles WHERE user_id = $1 FOR UPDATE', [userId])).rows[0];
+    if (p.payments_stopped_at) throw new HttpError(403, 'payments_stopped', 'Payments are stopped.');
+
+    // Rule 18: new device hold (not for the first device).
+    const devices = (await c.query('SELECT id, created_at FROM devices WHERE user_id = $1 AND revoked_at IS NULL ORDER BY id', [userId])).rows;
+    const dev = devices.find(d => String(d.id) === String(deviceId));
+    if (devices.length > 1 && dev && String(devices[0].id) !== String(deviceId) && Date.now() - new Date(dev.created_at).getTime() < NEW_DEVICE_HOLD_MS) throw new HttpError(403, 'new_device_hold', 'Payments from a new phone start after 24 hours.');
+
+    let savedBillId = null, payeeId = null, firstTime = false;
+    if (kind === 'bill') {
+      savedBillId = body.saved_bill_id;
+      const s = (await c.query('SELECT id FROM saved_bills WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL', [savedBillId, userId])).rows[0];
+      if (!s) throw new HttpError(404, 'not_found');
+      // Rule 2: amount must equal the latest server fetch (fresh within 30 minutes).
+      const f = (await c.query("SELECT amount_paise FROM bill_fetches WHERE saved_bill_id = $1 AND fetched_at > now() - interval '30 minutes' ORDER BY id DESC LIMIT 1", [savedBillId])).rows[0];
+      if (!f) throw new HttpError(409, 'refetch_needed', 'Please check the bill again.');
+      if (Number(f.amount_paise) !== amountPaise) throw new HttpError(409, 'amount_changed', 'The bill amount changed. Please hear it again.');
+      firstTime = !(await c.query("SELECT 1 FROM orders WHERE saved_bill_id = $1 AND state = 'BILL_CONFIRMED' LIMIT 1", [savedBillId])).rows.length;
+    } else if (kind === 'recharge') {
+      // Rule 2 for recharges: the amount must be the plan's price.
+      const plan = planById(String(body.plan_id || ''));
+      if (!plan) throw new HttpError(404, 'not_found');
+      if (plan.pricePaise !== amountPaise) throw new HttpError(409, 'amount_changed', 'The plan price changed. Please hear it again.');
+    } else {
+      payeeId = body.payee_id;
+      const payee = (await c.query('SELECT id, usable_after FROM payees WHERE id = $1 AND user_id = $2', [payeeId, userId])).rows[0];
+      if (!payee) throw new HttpError(404, 'not_found');
+      // Rule 14: cooling-off for new payees.
+      if (new Date(payee.usable_after) > new Date()) throw new HttpError(403, 'cooling_off', 'This person can be paid after the waiting time.');
+      firstTime = !(await c.query("SELECT 1 FROM orders WHERE payee_id = $1 AND state IN ('SENT_UNVERIFIED','RECEIVED_CONFIRMED') LIMIT 1", [payeeId])).rows.length;
+    }
+
+    // Rule 17: scam question before first payments and large ones.
+    if ((firstTime || amountPaise >= SCAM_QUESTION_PAISE) && consent.scam_answer !== 'no') throw new HttpError(409, 'scam_question', 'Is anyone on a call telling you to make this payment?');
+
+    // Limits.
+    if (p.per_payment_limit_paise && amountPaise > Number(p.per_payment_limit_paise)) throw new HttpError(403, 'limit_reached', 'This is above your limit for one payment.');
+    if (p.daily_limit_paise) {
+      const today = (await c.query('SELECT COALESCE(SUM(amount_paise),0) AS s FROM orders WHERE user_id = $1 AND created_at >= $2 AND state = ANY($3)', [userId, istDayStart(), LIVE])).rows[0];
+      if (Number(today.s) + amountPaise > Number(p.daily_limit_paise)) throw new HttpError(403, 'limit_reached', 'This is above your limit for today.');
+    }
+
+    const needsApproval = p.approver_limit_paise != null && amountPaise > Number(p.approver_limit_paise);
+    const consentHash = createHash('sha256').update(consent.utterance + '|' + consent.lang + '|' + amountPaise).digest('hex');
+    const o = (await c.query('INSERT INTO orders (user_id, kind, saved_bill_id, payee_id, amount_paise, state, idempotency_key, plan_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [userId, kind, savedBillId, payeeId, amountPaise, 'CREATED', key, kind === 'recharge' ? String(body.plan_id) : null])).rows[0];
+    await c.query("INSERT INTO payment_events (order_id, from_state, to_state, source, payload) VALUES ($1, NULL, 'CREATED', 'app', $2)", [o.id, { consentHash, lang: consent.lang, at: consent.at || null }]);
+    const { state } = await transition(c, o.id, needsApproval ? 'AWAITING_SECOND_APPROVAL' : 'APPROVED', 'app');
+    await audit(c, userId, 'order.created', 'order:' + o.id, { kind, amountPaise, needsApproval });
+    if (needsApproval) {
+      const approvers = (await c.query("SELECT member_id FROM family_links WHERE elder_id = $1 AND role = 'approver' AND consent_at IS NOT NULL AND revoked_at IS NULL", [userId])).rows;
+      for (const a of approvers) await c.query("INSERT INTO notifications (user_id, kind, title, body, data, sent_at) VALUES ($1, 'approval', 'Second approval needed', 'Your family member wants to make a payment above their limit.', $2, now())", [a.member_id, { orderId: String(o.id) }]);
+    }
+    return { id: String(o.id), state, needsApproval };
+  });
+}
+
+export async function getOrder(userId, orderId) {
+  const o = (await query(`SELECT o.*, b.name AS biller FROM orders o LEFT JOIN saved_bills s ON s.id = o.saved_bill_id LEFT JOIN billers b ON b.id = s.biller_id
+    WHERE o.id = $1 AND (o.user_id = $2 OR o.paid_by_user_id = $2)`, [orderId, userId])).rows[0];
+  if (!o) throw new HttpError(404, 'not_found');
+  const events = (await query('SELECT to_state, source, created_at FROM payment_events WHERE order_id = $1 ORDER BY id', [o.id])).rows;
+  const receipt = (await query('SELECT id, reference, biller_ref, created_at FROM receipts WHERE order_id = $1', [o.id])).rows[0] || null;
+  return { id: String(o.id), kind: o.kind, biller: o.biller, amountPaise: Number(o.amount_paise), state: o.state, message: MESSAGE[o.state] || null,
+    createdAt: o.created_at, timeline: events, receipt: receipt && { ...receipt, id: String(receipt.id) } };
+}
+
+// Only from APPROVED. Returns the provider's link; the app never builds UPI links.
+export async function startUpi(userId, orderId) {
+  return tx(async c => {
+    const o = (await c.query('SELECT * FROM orders WHERE id = $1 AND (user_id = $2 OR paid_by_user_id = $2) FOR UPDATE', [orderId, userId])).rows[0];
+    if (!o) throw new HttpError(404, 'not_found');
+    if (o.state !== 'APPROVED') throw new HttpError(409, 'not_approved');
+    const p = (await c.query('SELECT payments_stopped_at FROM profiles WHERE user_id = $1', [o.user_id])).rows[0];
+    if (p.payments_stopped_at) throw new HttpError(403, 'payments_stopped');
+    const customer = (await c.query('SELECT id, phone FROM users WHERE id = $1', [o.paid_by_user_id || o.user_id])).rows[0];
+    const up = await paymentProvider().createUpi(o, customer);
+    await c.query('UPDATE orders SET provider_order_id = $1 WHERE id = $2', [up.providerOrderId, o.id]);
+    await transition(c, o.id, 'UPI_PENDING', 'app');
+    return { intentLink: up.intentLink, practice: Boolean(up.practice) };
+  });
+}
+
+export async function cancelOrder(userId, orderId) {
+  return tx(async c => {
+    const o = (await c.query('SELECT id FROM orders WHERE id = $1 AND user_id = $2', [orderId, userId])).rows[0];
+    if (!o) throw new HttpError(404, 'not_found');
+    return transition(c, o.id, 'CANCELLED', 'app');
+  });
+}
+
+// UPI money received: pay the biller, receipt only after the biller confirms (rule 20).
+export async function afterUpiPaid(orderId, source, eventId) {
+  const first = await tx(c => transition(c, orderId, 'UPI_PAID', source, eventId));
+  if (first.duplicate) return; // replayed provider event
+  const o = (await query('SELECT o.*, b.provider_biller_id FROM orders o LEFT JOIN saved_bills s ON s.id = o.saved_bill_id LEFT JOIN billers b ON b.id = s.biller_id WHERE o.id = $1', [orderId])).rows[0];
+  if (o.kind === 'family') return;
+  await tx(c => transition(c, orderId, 'BILL_PENDING', source));
+  const r = await billProvider().payBill(o);
+  await tx(async c => {
+    if (!r.ok) { await transition(c, orderId, 'BILL_FAILED', source); await transition(c, orderId, 'REFUND_PENDING', source); return; }
+    await transition(c, orderId, 'BILL_CONFIRMED', source);
+    await c.query('INSERT INTO receipts (order_id, reference, biller_ref) VALUES ($1,$2,$3) ON CONFLICT (order_id) DO NOTHING', [orderId, 'BP' + randomBytes(5).toString('hex').toUpperCase(), r.billerRef]);
+    await audit(c, o.user_id, 'bill.confirmed', 'order:' + orderId, { amountPaise: Number(o.amount_paise) });
+  });
+  if (r.ok) await notifyFamily(o.user_id, 'receipt', 'Bill paid', 'A bill was paid: ₹' + (Number(o.amount_paise) / 100).toLocaleString('en-IN'), { orderId: String(orderId) }).catch(() => {});
+}
+
+// Demo provider only: the practice UPI screen reports success or failure.
+export async function demoComplete(userId, orderId, result) {
+  if (paymentProvider().name !== 'demo') throw new HttpError(404, 'not_found');
+  const o = (await query("SELECT id, kind FROM orders WHERE id = $1 AND (user_id = $2 OR paid_by_user_id = $2) AND state = 'UPI_PENDING'", [orderId, userId])).rows[0];
+  if (!o) throw new HttpError(409, 'not_pending');
+  // Family transfers: BolPay cannot see the result, so the family member must confirm (10.5).
+  if (result === 'success' && o.kind === 'family') await tx(c => transition(c, o.id, 'SENT_UNVERIFIED', 'app'));
+  else if (result === 'success') await afterUpiPaid(o.id, 'app', null);
+  else await tx(c => transition(c, o.id, 'UPI_FAILED', 'app'));
+  return getOrder(userId, orderId);
+}
+
+export async function history(userId, month) {
+  const m = /^\d{4}-\d{2}$/.test(month || '') ? month : null;
+  const { rows } = await query(`SELECT o.id, o.kind, o.amount_paise, o.state, o.created_at, b.name AS biller, b.category
+    FROM orders o LEFT JOIN saved_bills s ON s.id = o.saved_bill_id LEFT JOIN billers b ON b.id = s.biller_id
+    WHERE o.user_id = $1 AND o.state <> 'CANCELLED'
+      AND ($2::text IS NULL OR to_char(o.created_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM') = $2)
+    ORDER BY o.id DESC LIMIT 200`, [userId, m]);
+  const items = rows.map(r => ({ id: String(r.id), kind: r.kind, amountPaise: Number(r.amount_paise), state: r.state, createdAt: r.created_at, biller: r.biller, category: r.category }));
+  const paidPaise = items.filter(i => ['BILL_CONFIRMED', 'RECEIVED_CONFIRMED'].includes(i.state)).reduce((s, i) => s + i.amountPaise, 0);
+  return { month: m, paidPaise, items };
+}
+
+// The family member confirms the money arrived (or says it did not).
+export async function confirmReceived(memberId, orderId, received) {
+  return tx(async c => {
+    const o = (await c.query(`SELECT o.id FROM orders o JOIN payees p ON p.id = o.payee_id JOIN family_links l ON l.id = p.family_link_id
+      WHERE o.id = $1 AND o.state = 'SENT_UNVERIFIED' AND l.member_id = $2`, [orderId, memberId])).rows[0];
+    if (!o) throw new HttpError(404, 'not_found');
+    const r = await transition(c, o.id, received === false ? 'DISPUTED' : 'RECEIVED_CONFIRMED', 'app');
+    await audit(c, memberId, 'family.transfer_' + (received === false ? 'disputed' : 'received'), 'order:' + o.id, {});
+    return r;
+  });
+}
+
+// Complaints for failed or stuck payments; one open complaint per order.
+export async function raiseComplaint(userId, orderId, reason) {
+  const o = (await query("SELECT id, state, provider_order_id FROM orders WHERE id = $1 AND user_id = $2", [orderId, userId])).rows[0];
+  if (!o) throw new HttpError(404, 'not_found');
+  if (['CREATED', 'APPROVED', 'AWAITING_SECOND_APPROVAL', 'CANCELLED'].includes(o.state)) throw new HttpError(409, 'nothing_to_complain', 'No money moved for this payment.');
+  const r = await query(`INSERT INTO complaints (order_id, user_id, provider_ref, reason) VALUES ($1,$2,$3,$4)
+    ON CONFLICT (order_id) WHERE state = 'open' DO UPDATE SET updated_at = now() RETURNING id, state`, [o.id, userId, o.provider_order_id, String(reason || '').slice(0, 300)]);
+  return { id: String(r.rows[0].id), state: r.rows[0].state, reference: 'C' + String(r.rows[0].id).padStart(6, '0') };
+}
+
+export async function listComplaints(userId) {
+  const { rows } = await query('SELECT id, order_id, state, created_at, updated_at FROM complaints WHERE user_id = $1 ORDER BY id DESC', [userId]);
+  return rows.map(r => ({ id: String(r.id), orderId: String(r.order_id), state: r.state, reference: 'C' + String(r.id).padStart(6, '0'), createdAt: r.created_at }));
+}
+
+// Polling for orders stuck in UPI_PENDING (the scheduler calls this; webhooks may be late or lost).
+export async function pollPending(limit = 20) {
+  const p = paymentProvider();
+  if (!p.orderStatus) return;
+  const { rows } = await query("SELECT id, provider_order_id FROM orders WHERE state = 'UPI_PENDING' AND provider_order_id IS NOT NULL AND created_at > now() - interval '24 hours' ORDER BY id LIMIT $1", [limit]);
+  for (const o of rows) {
+    const st = await p.orderStatus(o.provider_order_id).catch(() => null);
+    if (st?.status === 'paid') await afterUpiPaid(o.id, 'poll', null).catch(() => {});
+    else if (st?.status === 'failed' || st?.status === 'expired') await tx(c => transition(c, o.id, st.status === 'expired' ? 'EXPIRED' : 'UPI_FAILED', 'poll')).catch(() => {});
+  }
+}

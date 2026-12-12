@@ -1,5 +1,5 @@
 import { subscribe } from './bus.js';
-import { ENGLISH } from './strings.js';
+import { ENGLISH } from '../../shared/strings.js';
 import { lineIcon } from './intro.js';
 const money = n => '₹' + Number(n).toLocaleString('en-IN');
 subscribe(event => {
