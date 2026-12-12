@@ -1,18 +1,18 @@
-// Voice loop helpers: record (expo-audio, m4a) -> POST /api/stt; speak via /api/tts (WAV) with a phone-voice fallback.
+// Recording for the server to understand, and BolPay's voice.
 import { AudioModule, setAudioModeAsync, createAudioPlayer, RecordingPresets } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
 import * as Speech from 'expo-speech';
 import { API_URL, ApiError, api } from '../api/client';
 
 export const RECORDING = RecordingPresets.HIGH_QUALITY; // .m4a (AAC)
-const LOCALES: Record<string, string> = { hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', en: 'en-IN' };
+// Development only: what the talking is doing, never what was said.
+export const trace = (...parts: unknown[]) => { if (__DEV__) console.log('[talk]', ...parts); };
 
 export async function micAllowed() {
   const p = await AudioModule.requestRecordingPermissionsAsync();
   if (p.granted) await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
   return p.granted;
 }
-
 // Thrown when the server cannot turn speech into text (no key, or the speech service is down).
 export class SpeechUnavailable extends Error {}
 
@@ -28,25 +28,83 @@ export async function transcribe(uri: string, lang: string): Promise<string | nu
   }
 }
 
-let player: ReturnType<typeof createAudioPlayer> | null = null;
-export function stopSpeaking() { player?.pause(); player?.remove(); player = null; Speech.stop(); }
-
-// Server voice first (only the app's own lines are allowed there), then the phone's voice.
-export async function speak(text: string, lang: string, slow = false): Promise<void> {
-  stopSpeaking();
-  try {
+// Spoken lines are kept on the phone, so a line it has said before starts at once.
+const loading = new Map<string, Promise<string>>();
+function fileFor(text: string, lang: string) {
+  let a = 5381, b = 52711;
+  for (const ch of lang + '|' + text) { const c = ch.codePointAt(0)!; a = (a * 33 + c) >>> 0; b = (b * 31 + c) >>> 0; }
+  return new File(Paths.cache, 'say1-' + a.toString(36) + b.toString(36) + '.wav');
+}
+function clip(text: string, lang: string): Promise<string> {
+  const file = fileFor(text, lang);
+  const busy = loading.get(file.uri);
+  if (busy) return busy;
+  if (file.exists) return Promise.resolve(file.uri);
+  const work = (async () => {
     const res = await fetch(API_URL + '/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang }) });
     if (!res.ok) throw new Error('tts ' + res.status);
     const bytes = new Uint8Array(await res.arrayBuffer());
-    const file = new File(Paths.cache, 'reply-' + Date.now() + '.wav');
-    file.create(); await file.write(bytes);
-    player = createAudioPlayer(file.uri);
-    if (slow) player.setPlaybackRate(0.8);
-    await new Promise<void>(resolve => {
-      const sub = player!.addListener('playbackStatusUpdate', s => { if (s.didJustFinish) { sub.remove(); resolve(); } });
-      player!.play();
-    });
-  } catch {
-    await new Promise<void>(resolve => Speech.speak(text, { language: LOCALES[lang] || 'en-IN', rate: slow ? 0.75 : 0.95, onDone: resolve, onStopped: resolve, onError: () => resolve() }));
-  }
+    file.create({ overwrite: true }); await file.write(bytes);
+    return file.uri;
+  })().finally(() => loading.delete(file.uri));
+  loading.set(file.uri, work);
+  return work;
+}
+// Whether the server should speak. If it is off or fails, the phone's own voice speaks at once for a while,
+// so one conversation does not keep changing voices or waiting.
+let off = { until: 0 }, asked: Promise<boolean> | null = null;
+const serverSpeaks = () => {
+  if (Date.now() < off.until) return Promise.resolve(false);
+  asked ??= api('/api/config').then(c => c.voice === true, () => false).then(yes => { if (!yes) useOwnVoice(); asked = null; return yes; });
+  return asked;
+};
+const useOwnVoice = () => { off.until = Date.now() + 10 * 60000; };
+
+// Fetches likely next lines in the background, one at a time.
+export async function prepare(lines: string[], lang: string) {
+  if (!(await serverSpeaks())) return;
+  for (const line of lines) { try { await clip(line, lang); } catch { useOwnVoice(); return; } }
+}
+
+const WAIT_MS = 1500; // after this the phone's own voice speaks instead, so nobody waits in silence
+let current: { stop: () => void } | null = null;
+export function stopSpeaking() { current?.stop(); current = null; }
+
+// True when the whole line was spoken, false when it was interrupted.
+export async function speak(text: string, lang: string, slow = false): Promise<boolean> {
+  stopSpeaking();
+  let stopped = false, end = () => {}, cleanup = () => {};
+  const me = { stop() { stopped = true; cleanup(); end(); } };
+  current = me;
+  const ready = Date.now() < off.until ? null : serverSpeaks().then(yes => (yes ? clip(text, lang) : null)).catch(() => { useOwnVoice(); return null; });
+  const uri = ready && await Promise.race([ready, new Promise<null>(r => setTimeout(() => r(null), WAIT_MS))]);
+  if (stopped) return false;
+  trace('say:', uri ? 'server voice' : 'phone voice', lang);
+  await new Promise<void>(resolve => {
+    end = resolve;
+    const guard = setTimeout(() => { trace('say: gave up waiting'); resolve(); }, 5000 + text.length * 160); // never hang
+    const byPhone = () => {
+      // Android does not always report the end of a line, so also ask whether it is still speaking.
+      const started = Date.now();
+      let spoke = false, quiet = 0;
+      const poll = setInterval(async () => {
+        const speaking = await Speech.isSpeakingAsync().catch(() => false);
+        if (speaking) { spoke = true; quiet = 0; } else if ((spoke || Date.now() - started > 2500) && ++quiet >= 2) { clearInterval(poll); trace('say: finished (asked)'); resolve(); }
+      }, 150);
+      cleanup = () => { clearTimeout(guard); clearInterval(poll); Speech.stop(); };
+      // expo-speech on Android takes only the language part; 'hi-IN' would silently use the default voice.
+      Speech.speak(text, { language: lang, rate: slow ? 0.75 : 0.95, onDone: () => { trace('say: finished (told)'); resolve(); }, onError: () => { trace('say: voice error'); resolve(); } });
+    };
+    if (!uri) return byPhone();
+    try {
+      const player = createAudioPlayer(uri);
+      cleanup = () => { clearTimeout(guard); player.pause(); player.remove(); };
+      if (slow) player.setPlaybackRate(0.8);
+      player.addListener('playbackStatusUpdate', s => { if (s.didJustFinish) resolve(); });
+      player.play();
+    } catch { byPhone(); }
+  });
+  if (stopped) trace('say: interrupted');
+  if (!stopped) { cleanup(); if (current === me) current = null; }
+  return !stopped;
 }

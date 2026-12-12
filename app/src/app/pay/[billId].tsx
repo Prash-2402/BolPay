@@ -1,40 +1,59 @@
-// Fresh fetch, exact read-back (shown and spoken), then the person's own Yes. An unusual bill needs a second Yes (rule 6).
+// Fresh fetch, exact read-back (shown and spoken), then the person's own yes, spoken or tapped.
+// An unusual bill needs a second yes (rule 6).
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Amount, BigButton, Body, Notice, PracticeBanner, Screen, billName, rupees, useL, useT } from '../../components/ui';
 import { Icon, IconName } from '../../components/brand';
-import { usePayment } from '../../components/pay';
+import { PaymentBlocked, usePayment } from '../../components/pay';
+import { useConfirmTalk } from '../../components/confirm-talk';
+import { TalkBar } from '../../components/talk-bar';
 import { api, ApiError } from '../../api/client';
+import { loadBills } from '../../api/bills';
 import { useSession } from '../../state/session';
 import { colors, space } from '../../theme';
-import { speak, stopSpeaking } from '../../voice/voice';
-import { ITEM_NAMES, formatDate } from '../../../../shared/strings.js';
+import { formatDate } from '../../../../shared/strings.js';
+import { initial, step } from '../../../../shared/dialogue.js';
+
+const leave = () => (router.canGoBack() ? router.back() : router.replace('/home'));
 
 export default function Confirm() {
   const { billId } = useLocalSearchParams<{ billId: string }>();
   const lang = useSession(s => s.lang), L = useL(), t = useT();
-  const [bill, setBill] = useState<any>(null); const [failed, setFailed] = useState(''); const [second, setSecond] = useState(false);
+  const [bill, setBill] = useState<any>(null); const [failed, setFailed] = useState('');
   const payment = usePayment({ kind: 'bill', saved_bill_id: billId }, bill?.amountPaise ?? 0);
+  const talk = useConfirmTalk(lang, {
+    onYes: (text, amount) => { if (amount * 100 === bill?.amountPaise) payment.pay(text); },
+    onNo: leave,
+    onOther: async category => {
+      if (category === 'mobile') return router.replace('/pay/recharge');
+      let other: any; await loadBills(list => { other = list.find(b => b.category === category); }).catch(() => {});
+      if (other) router.replace({ pathname: '/pay/[billId]', params: { billId: other.id } });
+    }
+  });
   useEffect(() => {
     let live = true;
-    api('/api/bills/' + billId + '/fetch', { method: 'POST' }).then(b => {
-      if (!live) return;
-      setBill(b);
-      const line = t('billRead', { item: (ITEM_NAMES as any)[lang][b.category], amt: b.amountPaise / 100, date: formatDate(lang, new Date(b.dueDate)) });
-      speak(line, lang).catch(() => {});
-    }).catch(e => { if (live) setFailed(e instanceof ApiError ? e.message : 'Could not reach BolPay. Please try again.'); });
-    return () => { live = false; stopSpeaking(); };
+    setBill(null); setFailed('');
+    (async () => {
+      try {
+        const [b, blocked] = await Promise.all([api('/api/bills/' + billId + '/fetch', { method: 'POST' }), payment.check()]);
+        if (!live) return;
+        setBill(b);
+        if (!blocked) talk.start(step({ ...initial(lang), state: 'FETCHING', intent: b.category }, { type: 'bill', bill: { name: b.biller, amount: b.amountPaise / 100, lastMonthAmount: b.lastMonthPaise == null ? null : b.lastMonthPaise / 100, due: b.dueDate } }));
+      } catch (e) { if (live) setFailed(e instanceof ApiError ? e.message : 'Could not reach BolPay. Please try again.'); }
+    })();
+    return () => { live = false; talk.stop(); };
   }, [billId]);
 
-  const shock = bill?.unusual ? t('billShock', { last: bill.lastMonthPaise / 100 }) : '';
-  const yes = () => { if (shock && !second) { setSecond(true); speak(shock, lang).catch(() => {}); } else payment.pay(); };
+  if (payment.blocked) return <PaymentBlocked blocked={payment.blocked} />;
   if (payment.question) return payment.question;
   if (!bill) return <Screen back center><Body center>{failed || t('checkingBill')}</Body></Screen>;
+  const last = bill.lastMonthPaise / 100, second = talk.state === 'SHOCK_CONFIRM';
   return (
-    <Screen back center footer={<>
-      {payment.paused ? null : <BigButton label="Yes, pay" busy={payment.busy} onPress={yes} />}
-      <BigButton label={payment.paused ? 'Back to home' : 'No'} kind="secondary" onPress={() => (payment.paused ? router.replace('/home') : router.back())} />
+    <Screen back center footer={payment.paused ? <BigButton label="Back to home" onPress={() => router.replace('/home')} /> : <>
+      <TalkBar mic={talk.mic} partial={talk.partial} onPress={talk.tapBar} />
+      <BigButton label="Yes, pay" busy={payment.busy} onPress={() => talk.tap('yes')} />
+      <BigButton label="No" kind="secondary" disabled={payment.busy} onPress={() => { talk.stop(); leave(); }} />
     </>}>
       <View style={{ alignItems: 'center', gap: space.s }}>
         <Icon name={bill.category as IconName} size={52} color={colors.maroon} weight={1.3} />
@@ -43,8 +62,7 @@ export default function Confirm() {
         <Body center muted>{bill.biller}</Body>
         <Body center muted>{L('Due {date}', { date: formatDate(lang, new Date(bill.dueDate)) })}</Body>
       </View>
-      {shock && second ? <Notice>{shock}</Notice> : shock ? <Notice>{L('Much higher than last month ({amount}). Please check before paying.', { amount: rupees(bill.lastMonthPaise) })}</Notice> : null}
-      <Notice>{payment.error}</Notice>
+      {payment.error ? <Notice>{payment.error}</Notice> : bill.unusual ? <Notice>{second ? t('billShock', { last }) : L('Much higher than last month ({amount}). Please check before paying.', { amount: rupees(bill.lastMonthPaise) })}</Notice> : null}
       <PracticeBanner />
     </Screen>
   );

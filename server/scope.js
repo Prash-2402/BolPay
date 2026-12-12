@@ -1,6 +1,7 @@
 // Keeps paid AI requests about BolPay: which facts are sent, what may be spoken, and off-topic chat.
 import { STRINGS, VARIANTS, ITEM_NAMES, ENGLISH, labels } from '../shared/strings.js';
 import { BILLERS } from '../shared/billers.js';
+import { SCREEN_LINES } from '../shared/screens.js';
 
 const OFF_TOPIC_LIMIT = 5;
 const PAUSE_MS = 2 * 60 * 1000;
@@ -17,7 +18,8 @@ const patterns = Object.fromEntries(Object.keys(STRINGS).map(lang => {
     amt: '[\\d,]{1,9}', last: '[\\d,]{1,9}', date: DATE, num: '\\+91 [\\dx ]{10,14}',
     item: '(?:' + Object.values(ITEM_NAMES[lang]).map(escape).join('|') + ')'
   };
-  const lines = [...Object.values(STRINGS[lang]), ...Object.values(labels[lang]), ...Object.values(VARIANTS[lang]).flat(), PICKER_LINES[lang]];
+  const lines = [...Object.values(STRINGS[lang]), ...Object.values(labels[lang]), ...Object.values(VARIANTS[lang]).flat(), PICKER_LINES[lang],
+    ...Object.entries(SCREEN_LINES).map(([en, lines]) => lang === 'en' ? en : lines[['hi', 'ta', 'bn'].indexOf(lang)])];
   return [lang, lines.map(line => new RegExp('^' + tidy(line).split(/(\{\w+\})/)
     .map(part => /^\{\w+\}$/.test(part) ? values[part.slice(1, -1)] ?? '(?!)' : escape(part)).join('') + '$', 'u'))];
 }));

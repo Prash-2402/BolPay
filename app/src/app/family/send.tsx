@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Amount, BigButton, Body, Field, Notice, PracticeBanner, Row, Screen, useL } from '../../components/ui';
-import { usePayment } from '../../components/pay';
+import { PaymentBlocked, usePayment } from '../../components/pay';
 import { api } from '../../api/client';
 import { useSession } from '../../state/session';
 import { space } from '../../theme';
@@ -13,6 +13,7 @@ export default function Send() {
   const paise = Math.round(Number(amount) * 100) || 0;
   const payment = usePayment({ kind: 'family', payee_id: payee?.id }, paise);
   useEffect(() => { api('/api/family/payees').then(r => setPayees(r.payees)).catch(() => setError('Could not reach BolPay. Please try again.')); }, []);
+  if (payment.blocked) return <PaymentBlocked blocked={payment.blocked} />;
   if (payment.question) return payment.question;
   if (!payee) return (
     <Screen back title="Send money to family">
@@ -30,7 +31,7 @@ export default function Send() {
     </Screen>
   );
   return (
-    <Screen back center footer={<>{payment.paused ? null : <BigButton label="Yes, send" busy={payment.busy} onPress={payment.pay} />}<BigButton label="No" kind="secondary" onPress={() => { setConfirm(false); setPayee(null); }} /></>}>
+    <Screen back center footer={<>{payment.paused ? null : <BigButton label="Yes, send" busy={payment.busy} onPress={() => payment.pay()} />}<BigButton label="No" kind="secondary" onPress={() => { setConfirm(false); setPayee(null); }} /></>}>
       <View style={{ alignItems: 'center', gap: space.s }}><Body center>{L('Send to {name}', { name: payee.name })}</Body><Amount paise={paise} /><Body center muted>{payee.vpa}</Body></View>
       <Notice>{payment.error}</Notice>
       <PracticeBanner />

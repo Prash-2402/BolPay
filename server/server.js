@@ -7,6 +7,7 @@ import { createScope, cleanFacts } from './scope.js';
 import { cleanResult } from '../public/js/assistant.js';
 import { handleApi } from './routes.js';
 import { createSarvam, preferred } from './voice/sarvam.js';
+import { cachedVoice, saveVoice, voiceKey } from './voice/cache.js';
 import { startScheduler } from './reminders/scheduler.js';
 const scheduler = startScheduler();
 
@@ -127,7 +128,8 @@ const engines = preferred([
   { name: 'gemini', key: geminiKey, ask: askGemini },
   { name: 'wispr', key: wisprKey, ask: askWispr }
 ].filter(engine => engine.key), process.env.STT_PROVIDER?.trim());
-const voices = preferred([
+// TTS_PROVIDER=device turns the server's voice off, so phones and browsers use their own.
+const voices = process.env.TTS_PROVIDER?.trim() === 'device' ? [] : preferred([
   { name: 'sarvam', key: sarvamKey, speak: sarvam.speak },
   { name: 'gemini', key: geminiKey, speak: speakGemini }
 ].filter(voice => voice.key), process.env.TTS_PROVIDER?.trim());
@@ -232,8 +234,11 @@ async function speakText(req, res) {
   for (const [index, voice] of voices.entries()) {
     const signal = AbortSignal.timeout(index < voices.length - 1 ? 6000 : 9500);
     try {
-      const audio = await voice.speak(text, data.lang, signal);
+      const key = voiceKey(voice.name, data.lang, text);
+      const saved = await cachedVoice(key);
+      const audio = saved ?? await voice.speak(text, data.lang, signal);
       if (audio.toString('latin1', 0, 4) !== 'RIFF') throw new Error('unexpected audio');
+      if (!saved) await saveVoice(key, voice.name, audio);
       res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': audio.length, 'Cache-Control': 'no-store', 'X-Voice-Engine': voice.name });
       return res.end(audio);
     } catch (error) {
@@ -340,7 +345,7 @@ const server = http.createServer(async (req, res) => {
       const open = unlocked(req);
       return json(res, 200, {
         wispr: open && Boolean(wisprKey), gemini: open && Boolean(geminiKey),
-        engine: open ? engines[0]?.name ?? null : null, locked: !open && engines.length > 0
+        engine: open ? engines[0]?.name ?? null : null, voice: open && voices.length > 0, locked: !open && engines.length > 0
       });
     }
     if (route.startsWith('/api/') && await handleApi(req, res, route, req.socket.remoteAddress || '')) return;

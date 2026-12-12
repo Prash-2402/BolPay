@@ -8,7 +8,7 @@ import { startOtp, verifyOtp } from './auth/otp.js';
 import { signIn, refreshSession, signOut, signOutEverywhere } from './auth/sessions.js';
 import { getMe, updateProfile, setPushToken } from './users/profiles.js';
 import { seedDemoBills, listBillersFor, listBills, addBill, fetchSavedBill } from './bills/saved-bills.js';
-import { createOrder, getOrder, startUpi, cancelOrder, demoComplete, history, confirmReceived, raiseComplaint, listComplaints } from './payments/orders.js';
+import { payReady, createOrder, getOrder, startUpi, cancelOrder, demoComplete, history, confirmReceived, raiseComplaint, listComplaints } from './payments/orders.js';
 import { listPlans } from './bills/recharge.js';
 import { cashfreePg } from './payments/webhooks.js';
 import { stopAll, getSafety, setLimits, unlock } from './safety/safety.js';
@@ -24,9 +24,9 @@ router.post('/api/auth/otp/start', async (req, res, ctx) => send(res, 200, await
 router.post('/api/auth/otp/verify', async (req, res) => {
   const b = await readBody(req);
   const phone = await verifyOtp(b.phone, b.code);
-  const s = await signIn(phone, b.device);
+  const s = await signIn(phone, b.device, b.device_key);
   await seedDemoBills(s.userId);
-  send(res, 200, { access: s.access, refresh: s.refresh, isNew: s.isNew, ...(await getMe(s.userId)) });
+  send(res, 200, { access: s.access, refresh: s.refresh, isNew: s.isNew, deviceKey: s.deviceKey, ...(await getMe(s.userId)) });
 });
 router.post('/api/auth/refresh', async (req, res) => send(res, 200, await refreshSession((await readBody(req)).refresh)));
 router.post('/api/auth/logout', auth(async (req, res, { who }) => { await signOut(who.deviceId); send(res, 200, { ok: true }); }));
@@ -44,6 +44,7 @@ router.post('/api/bills', auth(async (req, res, { who }) => {
 }));
 router.post('/api/bills/:id/fetch', auth(async (req, res, { who, params }) => send(res, 200, await fetchSavedBill(who.userId, params.id))));
 
+router.get('/api/pay/ready', auth(async (req, res, { who }) => send(res, 200, await payReady(who.userId, who.deviceId))));
 router.post('/api/orders', auth(async (req, res, { who }) => send(res, 201, await createOrder(who.userId, who.deviceId, await readBody(req)))));
 router.get('/api/orders/:id', auth(async (req, res, { who, params }) => send(res, 200, await getOrder(who.userId, params.id))));
 router.post('/api/orders/:id/upi', auth(async (req, res, { who, params }) => send(res, 200, await startUpi(who.userId, params.id))));

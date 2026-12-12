@@ -29,6 +29,18 @@ function istDayStart(now = new Date()) {
   return new Date(ist.getTime() - 5.5 * 3600000);
 }
 
+// Reasons this person cannot pay at all right now. The app asks before it takes a fingerprint (GET /api/pay/ready).
+export async function checkCanPay(c, userId, deviceId, lock = '') {
+  const p = (await c.query('SELECT * FROM profiles WHERE user_id = $1 ' + lock, [userId])).rows[0];
+  if (p.payments_stopped_at) throw new HttpError(403, 'payments_stopped', 'Payments are stopped.');
+  // Rule 18: new device hold (not for the first device).
+  const devices = (await c.query('SELECT id, created_at FROM devices WHERE user_id = $1 AND revoked_at IS NULL ORDER BY id', [userId])).rows;
+  const dev = devices.find(d => String(d.id) === String(deviceId));
+  if (devices.length > 1 && dev && String(devices[0].id) !== String(deviceId) && Date.now() - new Date(dev.created_at).getTime() < NEW_DEVICE_HOLD_MS) throw new HttpError(403, 'new_device_hold', 'Payments from a new phone start after 24 hours.');
+  return p;
+}
+export async function payReady(userId, deviceId) { await checkCanPay({ query }, userId, deviceId); return { ok: true }; }
+
 export async function createOrder(userId, deviceId, body) {
   const kind = body.kind;
   if (!['bill', 'family', 'recharge'].includes(kind)) throw new HttpError(400, 'bad_kind');
@@ -46,13 +58,7 @@ export async function createOrder(userId, deviceId, body) {
     const dup = (await c.query('SELECT id, state FROM orders WHERE user_id = $1 AND idempotency_key = $2', [userId, key])).rows[0];
     if (dup) return { id: String(dup.id), state: dup.state, duplicate: true };
 
-    const p = (await c.query('SELECT * FROM profiles WHERE user_id = $1 FOR UPDATE', [userId])).rows[0];
-    if (p.payments_stopped_at) throw new HttpError(403, 'payments_stopped', 'Payments are stopped.');
-
-    // Rule 18: new device hold (not for the first device).
-    const devices = (await c.query('SELECT id, created_at FROM devices WHERE user_id = $1 AND revoked_at IS NULL ORDER BY id', [userId])).rows;
-    const dev = devices.find(d => String(d.id) === String(deviceId));
-    if (devices.length > 1 && dev && String(devices[0].id) !== String(deviceId) && Date.now() - new Date(dev.created_at).getTime() < NEW_DEVICE_HOLD_MS) throw new HttpError(403, 'new_device_hold', 'Payments from a new phone start after 24 hours.');
+    const p = await checkCanPay(c, userId, deviceId, 'FOR UPDATE');
 
     let savedBillId = null, payeeId = null, firstTime = false;
     if (kind === 'bill') {

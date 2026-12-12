@@ -21,7 +21,7 @@ export default function Safety() {
       <Row icon="flag" title="My complaints" onPress={() => router.push('/safety/complaint')} />
       <Body muted>BolPay never calls you. Never share your PIN or code with anyone.</Body>
       {leaving ? <>
-        <Body>After you sign in again, payments may wait 24 hours. Sign out?</Body>
+        <Body>Sign out of this phone?</Body>
         <BigButton label="Yes, sign out" kind="secondary" onPress={async () => { await signOut(); router.dismissAll(); router.replace('/'); }} />
       </> : <BigButton label="Sign out" kind="quiet" onPress={() => setLeaving(true)} />}
     </Screen>

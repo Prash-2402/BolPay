@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Screen, Body, BigButton, Field, Notice, useL } from '../../components/ui';
 import { api, ApiError } from '../../api/client';
-import { useSession } from '../../state/session';
+import { getDeviceKey, useSession } from '../../state/session';
 
 export default function Otp() {
   const { phone } = useLocalSearchParams<{ phone: string }>();
@@ -13,8 +13,8 @@ export default function Otp() {
   const verify = async () => {
     setError(''); setBusy(true);
     try {
-      const r = await api('/api/auth/otp/verify', { method: 'POST', body: JSON.stringify({ phone, code, device: 'Android' }) });
-      await signedIn(r.access, r.refresh, r);
+      const r = await api('/api/auth/otp/verify', { method: 'POST', body: JSON.stringify({ phone, code, device: 'Android', device_key: await getDeviceKey(phone) }) });
+      await signedIn(r.access, r.refresh, r, r.deviceKey);
       if (r.profile.lang !== lang) await api('/api/me/profile', { method: 'PATCH', body: JSON.stringify({ lang }) });
       router.replace(r.profile.name ? '/home' : '/name');
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Could not reach BolPay. Please try again.'); }

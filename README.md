@@ -66,8 +66,8 @@ The full list is in [PRODUCTION_README.md](PRODUCTION_README.md) (section 8) and
 | Sign-in codes | Test numbers only. No SMS is sent |
 | UPI through Cashfree (sandbox) | Code written, not yet tested with a Cashfree account |
 | Real bills through Bharat Connect (BBPS) | Not built. It needs partner onboarding |
-| Listening | The phone's own speech recognition is being tested. Sarvam AI and Gemini are the server backups |
-| Speaking | Gemini or Sarvam AI, with the phone's own voice as the backup |
+| Listening | Hands-free after one tap, using the phone's own speech recognition. Confirmed on a phone in English; other languages are being tested. Sarvam AI and Gemini are the server backups |
+| Speaking | The phone's own voice, or Gemini or Sarvam AI when they are set up |
 | Notifications to family phones | Code written. It needs a Firebase setup |
 | Translations | In all four languages, waiting for a check by native speakers |
 | Games, voice choices, recording voice notes | Planned |
@@ -155,7 +155,7 @@ Everything in practice mode works without keys. Keys go only in `.env`, which is
 npm test
 ```
 
-There are 422 tests. They cover understanding speech in four languages, consent, payment rules, family permissions, webhooks and translations. The server tests need `DATABASE_URL_TEST`. They **wipe that database**, so use a separate one. Without it, they are skipped.
+There are 425 tests. They cover understanding speech in four languages, consent, payment rules, family permissions, webhooks and translations. The server tests need `DATABASE_URL_TEST`. They **wipe that database**, so use a separate one. Without it, they are skipped.
 
 ## Project layout
 

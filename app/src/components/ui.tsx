@@ -134,15 +134,6 @@ export function PracticeBanner() {
   const demo = useSession(s => s.me?.serverMode.payments === 'demo'), ty = useType();
   return demo ? <Body muted center style={{ fontSize: ty.small }}>Practice mode. No real money moves.</Body> : null;
 }
-// Rule 17, shared by bills, recharges and family payments. The server decides when it is needed.
-export function ScamQuestion({ onSafe, onUnsure }: { onSafe: () => void; onUnsure: () => void }) {
-  return (
-    <Screen dark center footer={<><BigButton label="No, nobody" onPress={onSafe} /><BigButton label="Yes, or not sure" kind="secondary" onPress={onUnsure} /></>}>
-      <View style={{ alignItems: 'center' }}><Icon name="phone" size={56} color={colors.cream} /></View>
-      <Title center>Is anyone on a call telling you to make this payment?</Title>
-    </Screen>
-  );
-}
 export const PAUSED = 'Payment paused. Please talk to your family first. BolPay never calls you.';
 
 const s = StyleSheet.create({

@@ -251,3 +251,27 @@ test('webhook replay of the same payment event is ignored', { skip }, async () =
   const events = (await m.pool.query("SELECT count(*)::int AS n FROM payment_events WHERE order_id = $1 AND to_state = 'BILL_CONFIRMED'", [o.id])).rows[0].n;
   assert.equal(events, 1);
 });
+
+test('rule 18: the same phone signing in again is not a new phone; a copied number is', { skip }, async () => {
+  const a = await m.sessions.signIn('9000000030', 'phone'); await m.bills.seedDemoBills(a.userId);
+  const dev = t => m.tokens.verifyAccess(t.access).deviceId;
+  await m.sessions.signOut(dev(a));
+  const b = await m.sessions.signIn('9000000030', 'phone', a.deviceKey);
+  assert.equal(dev(b), dev(a));
+  assert.deepEqual(await m.orders.payReady(b.userId, dev(b)), { ok: true });
+  const thief = await m.sessions.signIn('9000000030', 'phone', 'a-guessed-key');
+  assert.notEqual(dev(thief), dev(a));
+  await rejects(m.orders.payReady(thief.userId, dev(thief)), 'new_device_hold');
+});
+
+test('a device key from one account does nothing on another', { skip }, async () => {
+  const a = await m.sessions.signIn('9000000031', 'phone');
+  const b = await m.sessions.signIn('9000000032', 'phone', a.deviceKey);
+  assert.notEqual(m.tokens.verifyAccess(a.access).deviceId, m.tokens.verifyAccess(b.access).deviceId);
+});
+
+test('pay ready says why payments are blocked', { skip }, async () => {
+  const u = await user('9000000033');
+  await m.safety.stopAll(u.id);
+  await rejects(m.orders.payReady(u.id, u.dev), 'payments_stopped');
+});

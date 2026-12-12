@@ -791,3 +791,10 @@ Still open (Verify or user action):
 - Before real users: set Sarvam data retention to none and turn off training (docs: data is kept until the owner sets a period).
 - Phone speech recognition: `expo-speech-recognition` 58.x (`app/src/voice/phone-ear.ts`) listens first; if the phone cannot do that language, the mic records and the server listens. Needs the APK built on or after 2026-12-12; older APKs go straight to the server. The README does not list Hindi, Tamil or Bengali, so check each on real phones. Audio may go to Google's speech service unless on-device recognition is required.
 - App icon from `public/logo.svg` in `app/assets/`.
+
+### 2026-12-12 (hands-free talking, after the first spoken test on the phone)
+- One tap starts a conversation: `app/src/voice/use-talk.ts` (speak, listen, interrupt), `components/confirm-talk.ts` (amount read-back and yes/no through `shared/dialogue.js`), Home loops the same way. The scam question listens too. Two silences end it. The person's own words are sent as the consent text.
+- `GET /api/pay/ready` is checked before the fingerprint; a blocked account gets its own screen. Migration 003: a per-phone secret, so signing in again on the same phone is not a new phone (rule 18).
+- Faster voice: lines are saved on the server (`voice_cache`) and on the phone, likely lines are fetched ahead, and after 1.5 s the phone's own voice speaks instead. Gemini's free plan allows 10 spoken lines a day (HTTP 429 after that), so local testing uses `TTS_PROVIDER=device`: the phone's own voice.
+- Confirmed on the phone in English: one tap through to the practice payment for the electricity bill. Still to try on the phone: the unusual-bill second yes, Hindi, Tamil and Bengali.
+- In development builds the app logs `[talk]` steps (mic opened, ended, error codes), never words.

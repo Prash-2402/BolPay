@@ -1,10 +1,11 @@
-// fetch wrapper: bearer token, one refresh retry on 401. Refresh tokens rotate, so each new one is handed to onRotate to be saved.
+// fetch wrapper: bearer token, one refresh retry on 401. Refresh tokens rotate, so each reply is handed to onRotate to be saved.
 export const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
 
 let access: string | null = null;
 let refresh: string | null = null;
 export function setTokens(a: string | null, r: string | null) { access = a; refresh = r; }
-let saveRefresh: (r: string) => Promise<unknown> = async () => {};
+type Renewed = { access: string; refresh: string; deviceKey?: string };
+let saveRefresh: (t: Renewed) => Promise<unknown> = async () => {};
 export function onRotate(fn: typeof saveRefresh) { saveRefresh = fn; }
 
 export class ApiError extends Error { constructor(public status: number, public code: string, message?: string) { super(message || code); } }
@@ -19,7 +20,7 @@ export async function api<T = any>(path: string, init: RequestInit = {}): Promis
   let res = await raw(path, init);
   if (res.status === 401 && refresh) {
     const r = await raw('/api/auth/refresh', { method: 'POST', body: JSON.stringify({ refresh }) });
-    if (r.ok) { const t = await r.json(); setTokens(t.access, t.refresh); await saveRefresh(t.refresh); res = await raw(path, init); }
+    if (r.ok) { const t = await r.json(); setTokens(t.access, t.refresh); await saveRefresh(t); res = await raw(path, init); }
   }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, body.error || 'network', body.message);
