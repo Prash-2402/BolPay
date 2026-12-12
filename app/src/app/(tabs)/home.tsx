@@ -12,7 +12,8 @@ import { colors, fonts, space } from '../../theme';
 import { SpeechUnavailable, micAllowed, prepare } from '../../voice/voice';
 import { useTalk } from '../../voice/use-talk';
 import { initial, step, lineText } from '../../../../shared/dialogue.js';
-import { detectIntent, detectYesNo } from '../../../../shared/nlu.js';
+import { detectIntent, detectPaidQuestion, detectYesNo } from '../../../../shared/nlu.js';
+import { indiaMonth, paidPaise } from '../../../../shared/money.js';
 import { formatDate } from '../../../../shared/strings.js';
 
 // Rings spread from the mic while BolPay listens.
@@ -62,9 +63,10 @@ export default function Home() {
       line('confirmIntent', { intent: 'mobile' }), L('Is anyone on a call telling you to make this payment?'), line('greet'), line('notHeard'), line('state.billConfirmed')], lang);
   }, [bills, lang]);
 
-  // Among the phone's guesses, prefer one that names a bill when the first means nothing here.
+  // Among the phone's guesses, prefer one that names a bill (or asks about payments) when the first means nothing here.
   const pick = (texts: string[]) => {
-    const first = texts[0];
+    const first = texts[0], asks = ['IDLE', 'ASK_BILL', 'DONE_ASK_MORE'].includes(ctx.current.state) && texts.find(x => detectPaidQuestion(x));
+    if (asks) return asks;
     if (!['IDLE', 'ASK_BILL'].includes(ctx.current.state) || detectIntent(first) || detectYesNo(first, lang)) return first;
     return texts.find(x => detectIntent(x)) ?? first;
   };
@@ -87,9 +89,16 @@ export default function Home() {
       while (talk.alive(my)) {
         if (!heard) { heard = await talk.listen(my); if (!heard) return; }
         quiet = heard.length ? 0 : quiet + 1;
-        const r: any = step({ ...ctx.current, lang: ctx.current.state === 'IDLE' ? lang : ctx.current.lang }, heard.length ? { type: 'heard', text: pick(heard) } : { type: 'silence' });
+        let r: any = step({ ...ctx.current, lang: ctx.current.state === 'IDLE' ? lang : ctx.current.lang }, heard.length ? { type: 'heard', text: pick(heard) } : { type: 'silence' });
         heard = null; ctx.current = r.ctx;
         useSession.getState().speakIn(r.ctx.lang);
+        const asked = r.effects.find((e: any) => e.type === 'paidTotal');
+        if (asked) {
+          const total = await api('/api/history?month=' + indiaMonth(asked.last ? 1 : 0)).then(h => paidPaise(h.items, asked.intent) / 100, () => null);
+          if (!talk.alive(my)) return;
+          const answer: any = step(r.ctx, { type: 'paidTotal', rupees: total });
+          r = { ...answer, say: [...r.say, ...answer.say] }; ctx.current = r.ctx;
+        }
         if (['FETCHING', 'ASK_AMOUNT', 'CONFIRM_PAY'].includes(r.ctx.state) && await openBill(r)) { ctx.current = initial(lang); talk.stop(); return; }
         const line = r.say.filter((x: any) => x.key !== 'showButtons').map((x: any) => lineText(r.ctx.lang, { ...x, varied: false })).join(' ');
         if (line) { setReply(line); if (!(await talk.say(my, line, r.ctx.lang, r.ctx.slower))) return; }

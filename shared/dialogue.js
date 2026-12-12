@@ -2,7 +2,7 @@
 // No DOM, no timers, no network. Input: (ctx, event). Output: { ctx, say, effects, listen }.
 //   say:     [{ key, vars, varied }]  -> the adapter turns these into text with t()/varied() and speaks them
 //   effects: [{ type, ... }]          -> fetchBill {intent, amount?}, createOrder {intent, amount, consentText},
-//                                        familyAlert {...}, askAI (adapter-side, see needsAi)
+//                                        paidTotal {last, intent} (what was paid this or last month), familyAlert {...}, askAI (adapter-side, see needsAi)
 //   listen:  true when the app should listen for an answer next
 // Events:
 //   { type:'heard', text, ai? }   ai = checked assistant result or null (adapter calls needsAi() first)
@@ -10,9 +10,10 @@
 //   { type:'silence' }            nothing understood / no speech
 //   { type:'bill', bill }         server fetch result: { name, amount, lastMonthAmount, due }
 //   { type:'paid', result }       { ok: true } only after the partner confirms; { ok:false } otherwise
+//   { type:'paidTotal', rupees }  answer to the paidTotal effect; null when it could not be read
 //   { type:'lang', lang }
 // Safety: only the user's own clear yes moves CONFIRM_PAY/SHOCK_CONFIRM to createOrder. The AI can only stop.
-import { detectIntent, detectLanguageName, detectScript, romanHint, tokens, detectYesNo, detectCommand, detectRetry, hasAmountWord, pinDigits, afterCorrection, chosenAmount, mentionsAmount } from './nlu.js';
+import { detectIntent, detectLanguageName, detectScript, romanHint, tokens, detectYesNo, detectCommand, detectRetry, hasAmountWord, pinDigits, afterCorrection, chosenAmount, mentionsAmount, detectPaidQuestion } from './nlu.js';
 import { unusual } from './billers.js';
 
 export const STATES = ['IDLE', 'ASK_BILL', 'CONFIRM_INTENT', 'ASK_AMOUNT', 'FETCHING', 'CONFIRM_PAY', 'SHOCK_CONFIRM', 'PROCESSING', 'PAY_FAILED', 'DONE_ASK_MORE', 'REMINDER'];
@@ -125,6 +126,9 @@ function heard(ctx0, text0, ai) {
   if (named && !detectIntent(text) && !detectYesNo(text, ctx.lang) && !detectCommand(text)) return withPre(reask({ ...ctx, failCount: 0 }));
 
   const choosing = ['IDLE', 'ASK_BILL', 'DONE_ASK_MORE'].includes(ctx.state);
+  // "How much did I pay this month?" only reads history; it is never heard as an answer while paying.
+  const asked = choosing && detectPaidQuestion(text);
+  if (asked) { const r = out({ ...setState(ctx, 'DONE_ASK_MORE'), ...freshBill(), asked }); r.effects.push({ type: 'paidTotal', ...asked }); return withPre(r); }
   const command = detectCommand(text);
   const cmd = choosing && command !== 'stop' && detectIntent(text) ? null : command;
   const retry = ctx.state === 'PAY_FAILED' && cmd === 'repeat' && !mentionsAmount(text) && detectRetry(text, ctx.lang);
@@ -240,6 +244,14 @@ export function step(ctx, event) {
       const r = out(setState(ctx, 'DONE_ASK_MORE'));
       line(r, ctx.intent === 'mobile' ? 'successRecharge' : 'success', { amt: ctx.amount, intent: ctx.intent });
       line(r, 'scamWarning');
+      r.say.push(question(r.ctx)); r.listen = true;
+      return r;
+    }
+    case 'paidTotal': {
+      if (!ctx.asked) return out(ctx);
+      const { last, intent } = ctx.asked, amt = event.rupees, when = last ? 'paidLast' : 'paidThis';
+      const r = out({ ...ctx, asked: null });
+      if (amt == null) line(r, 'paidUnknown'); else if (intent) line(r, when + 'Item', { amt, intent }); else line(r, amt ? when : when + 'None', { amt });
       r.say.push(question(r.ctx)); r.listen = true;
       return r;
     }

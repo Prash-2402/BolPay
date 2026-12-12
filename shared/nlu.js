@@ -329,3 +329,20 @@ export function detectCommand(value) {
   return Object.keys(commands).find(command => (command !== 'stop' || tokens(value).length <= 3) &&
     commands[command].split('|').some(phrase => text.includes(' ' + normalize(phrase) + ' '))) || null;
 }
+
+// "How much did I pay this month?" Needs a how-much word, a month word and a word for money already paid, so
+// "how much is this month's bill?" and "kitna bharna hai" (how much must I pay) are not taken for it.
+const starts = list => new RegExp('^(?:' + wordsOf(list).join('|') + ')', 'u');
+const howMuch = starts('much total kitna kitne kitni kul evlo evvalavu mottam koto mot कितन कुल எவ்வளவு எவ்ளோ மொத்த কত মোট');
+const monthWord = starts('month mahin mahein maheen madham matham maasam masam mase महीन माह மாத மாச মাস');
+const alreadyPaid = starts(`paid spent spend bhara bhare bhari diya diye kharch kharach chukaya kattinen kattiyiru selavu diyechi dilam khoroch
+  भरा भरे भरी दिया दिए दिये खर्च ख़र्च चुकाया चुकाए கட்டின கட்டியிரு கட்டிரு கட்டியுள் செலுத்தின செலுத்தியிரு செலவ செலவு দিয়েছি দিয়েছ দিলাম খরচ মিটিয়েছি`);
+const lastWord = wordsOf('last previous pichle pichhle pichla pichhla kadantha pona goto gato ager पिछले पिछला போன கடந்த গত আগের');
+const otherTime = starts('ago before year years week today yesterday saal hafte aaj साल हफ्त हफ़्त आज வருட வார இன்று நேற்று বছর সপ্তাহ আজ');
+// Returns { last, intent } or null. last: the month before. intent: only one kind of bill.
+export function detectPaidQuestion(value) {
+  const words = tokens(value), has = pattern => words.some(word => pattern.test(word));
+  if (!has(howMuch) || !has(monthWord) || has(otherTime) || words.some(word => /^\d+$/.test(word))) return null;
+  if (!has(alreadyPaid) && !/(?:^| )did (?:i|we) pay(?= |$)/.test(words.join(' '))) return null;
+  return { last: words.some(word => lastWord.includes(word)), intent: detectIntent(value) };
+}
