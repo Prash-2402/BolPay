@@ -8,7 +8,7 @@ import { useSession } from '../../state/session';
 import { space } from '../../theme';
 import { formatDate } from '../../../../shared/strings.js';
 
-const WORD: Record<string, string> = { BILL_CONFIRMED: 'Paid', RECEIVED_CONFIRMED: 'Received', UPI_FAILED: 'Failed', BILL_FAILED: 'Failed', REFUND_PENDING: 'Refund started', REFUNDED: 'Refunded', EXPIRED: 'Expired' };
+const WORD: Record<string, string> = { BILL_CONFIRMED: 'Paid', RECEIVED_CONFIRMED: 'Received', UPI_FAILED: 'Failed', BILL_FAILED: 'Failed', REFUND_PENDING: 'Refund started', REFUNDED: 'Refunded', EXPIRED: 'Expired', SENT_UNVERIFIED: 'Sent', DISPUTED: 'Not received' };
 const month = () => new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 7); // India time
 
 export default function Money() {

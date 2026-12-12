@@ -77,7 +77,7 @@ export async function createOrder(userId, deviceId, body) {
       if (plan.pricePaise !== amountPaise) throw new HttpError(409, 'amount_changed', 'The plan price changed. Please hear it again.');
     } else {
       payeeId = body.payee_id;
-      const payee = (await c.query('SELECT id, usable_after FROM payees WHERE id = $1 AND user_id = $2', [payeeId, userId])).rows[0];
+      const payee = (await c.query('SELECT p.id, p.usable_after FROM payees p JOIN family_links l ON l.id = p.family_link_id WHERE p.id = $1 AND p.user_id = $2 AND l.revoked_at IS NULL', [payeeId, userId])).rows[0];
       if (!payee) throw new HttpError(404, 'not_found');
       // Rule 14: cooling-off for new payees.
       if (new Date(payee.usable_after) > new Date()) throw new HttpError(403, 'cooling_off', 'This person can be paid after the waiting time.');
@@ -165,8 +165,11 @@ export async function demoComplete(userId, orderId, result) {
   const o = (await query("SELECT id, kind FROM orders WHERE id = $1 AND (user_id = $2 OR paid_by_user_id = $2) AND state = 'UPI_PENDING'", [orderId, userId])).rows[0];
   if (!o) throw new HttpError(409, 'not_pending');
   // Family transfers: BolPay cannot see the result, so the family member must confirm (10.5).
-  if (result === 'success' && o.kind === 'family') await tx(c => transition(c, o.id, 'SENT_UNVERIFIED', 'app'));
-  else if (result === 'success') await afterUpiPaid(o.id, 'app', null);
+  if (result === 'success' && o.kind === 'family') {
+    await tx(c => transition(c, o.id, 'SENT_UNVERIFIED', 'app'));
+    const to = (await query('SELECT l.member_id FROM orders o JOIN payees p ON p.id = o.payee_id JOIN family_links l ON l.id = p.family_link_id WHERE o.id = $1', [o.id])).rows[0];
+    await notify(to.member_id, 'transfer', 'Did the money arrive?', 'Your family member sent you money. Please check your bank account.', { orderId: String(o.id) }).catch(() => {});
+  } else if (result === 'success') await afterUpiPaid(o.id, 'app', null);
   else await tx(c => transition(c, o.id, 'UPI_FAILED', 'app'));
   return getOrder(userId, orderId);
 }
@@ -183,16 +186,29 @@ export async function history(userId, month) {
   return { month: m, paidPaise, items };
 }
 
-// The family member confirms the money arrived (or says it did not).
+// Money sent to this person that they have not answered about yet.
+export async function listTransfers(memberId) {
+  const { rows } = await query(`SELECT o.id, o.amount_paise, o.created_at, pr.name AS from_name FROM orders o
+    JOIN payees p ON p.id = o.payee_id JOIN family_links l ON l.id = p.family_link_id JOIN profiles pr ON pr.user_id = o.user_id
+    WHERE l.member_id = $1 AND o.state = 'SENT_UNVERIFIED' ORDER BY o.id DESC LIMIT 20`, [memberId]);
+  return rows.map(r => ({ id: String(r.id), amountPaise: Number(r.amount_paise), createdAt: r.created_at, from: r.from_name }));
+}
+
+// The family member confirms the money arrived (or says it did not), and the sender is told.
 export async function confirmReceived(memberId, orderId, received) {
-  return tx(async c => {
-    const o = (await c.query(`SELECT o.id FROM orders o JOIN payees p ON p.id = o.payee_id JOIN family_links l ON l.id = p.family_link_id
+  if (typeof received !== 'boolean') throw new HttpError(400, 'bad_answer');
+  let elderId;
+  const result = await tx(async c => {
+    const o = (await c.query(`SELECT o.id, o.user_id FROM orders o JOIN payees p ON p.id = o.payee_id JOIN family_links l ON l.id = p.family_link_id
       WHERE o.id = $1 AND o.state = 'SENT_UNVERIFIED' AND l.member_id = $2`, [orderId, memberId])).rows[0];
     if (!o) throw new HttpError(404, 'not_found');
     const r = await transition(c, o.id, received === false ? 'DISPUTED' : 'RECEIVED_CONFIRMED', 'app');
     await audit(c, memberId, 'family.transfer_' + (received === false ? 'disputed' : 'received'), 'order:' + o.id, {});
+    elderId = o.user_id;
     return r;
   });
+  await notify(elderId, 'transfer_result', 'Money sent to family', received ? 'Your family member received the money.' : 'Your family member says the money has not come.', { orderId: String(orderId) }).catch(() => {});
+  return result;
 }
 
 // Complaints for failed or stuck payments; one open complaint per order.

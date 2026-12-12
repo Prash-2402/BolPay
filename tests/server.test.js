@@ -230,6 +230,46 @@ test('family send: never "paid" until the family member confirms', { skip }, asy
   assert.equal((await m.orders.confirmReceived(mem.id, o.id, true)).state, 'RECEIVED_CONFIRMED');
 });
 
+test('family send: the member sees it, and "it did not come" is never shown as paid', { skip }, async () => {
+  const elder = await user('9000000041');
+  const { mem, linkId } = await linked(elder, '9000000042', 'viewer');
+  await m.family.confirmLink(elder.id, linkId);
+  const p = await m.family.addPayee(elder.id, { family_link_id: linkId, vpa: 'son@okbank', name: 'Son' });
+  await m.pool.query("UPDATE payees SET usable_after = now() - interval '1 minute' WHERE id = $1", [p.id]);
+  const send = key => m.orders.createOrder(elder.id, elder.dev, { kind: 'family', payee_id: p.id, amount_paise: 50000, idempotency_key: key,
+    consent: { utterance: 'haan', lang: 'hi', amount_paise: 50000, scam_answer: 'no' } });
+  const o = await send('fam-key-3');
+  await m.orders.startUpi(elder.id, o.id); await m.orders.demoComplete(elder.id, o.id, 'success');
+  assert.deepEqual((await m.orders.listTransfers(mem.id)).map(t => [t.id, t.amountPaise]), [[o.id, 50000]]);
+  assert.deepEqual(await m.orders.listTransfers(elder.id), []);
+  await rejects(m.orders.confirmReceived(mem.id, o.id, undefined), 'bad_answer');
+  assert.equal((await m.orders.confirmReceived(mem.id, o.id, false)).state, 'DISPUTED');
+  assert.deepEqual(await m.orders.listTransfers(mem.id), []);
+  assert.equal((await m.orders.history(elder.id)).paidPaise, 0);
+  // Removed from the family: no longer offered, and refused by the server too.
+  await m.family.removeLink(elder.id, linkId);
+  assert.deepEqual(await m.family.listPayees(elder.id), []);
+  await rejects(send('fam-key-4'), 'not_found');
+});
+
+test('ask a helper to pay: not a viewer, one request, the amount they saw, never paid twice', { skip }, async () => {
+  const elder = await user('9000000043');
+  const he = await linked(elder, '9000000044', 'helper'); await m.family.confirmLink(elder.id, he.linkId);
+  const he2 = await linked(elder, '9000000045', 'approver'); await m.family.confirmLink(elder.id, he2.linkId);
+  const vi = await linked(elder, '9000000046', 'viewer'); await m.family.confirmLink(elder.id, vi.linkId);
+  const f = await billOf(elder, 'water');
+  const ask = helper => m.family.createPayRequest(elder.id, { saved_bill_id: f.savedBillId, helper_id: helper });
+  await rejects(ask(vi.mem.id), 'not_found');
+  const r = await ask(he.mem.id);
+  assert.equal((await ask(he.mem.id)).id, r.id);
+  const r2 = await ask(he2.mem.id);
+  assert.equal((await m.family.listPayRequests(he.mem.id))[0].amount_paise, f.amountPaise);
+  await rejects(m.family.acceptPayRequest(he.mem.id, r.id, 'k1', f.amountPaise - 100), 'amount_changed');
+  const [a, b] = await Promise.allSettled([m.family.acceptPayRequest(he.mem.id, r.id, 'k1', f.amountPaise), m.family.acceptPayRequest(he.mem.id, r.id, 'k2', f.amountPaise)]);
+  assert.deepEqual([a.status, b.status].sort(), ['fulfilled', 'rejected']);
+  await rejects(m.family.acceptPayRequest(he2.mem.id, r2.id, 'k3', f.amountPaise), 'already_paid');
+});
+
 test('complaints: only where money may have moved, one open per order', { skip }, async () => {
   const u = await user('9000000022'); const f = await billOf(u, 'electricity');
   const o = await m.orders.createOrder(u.id, u.dev, order(f));

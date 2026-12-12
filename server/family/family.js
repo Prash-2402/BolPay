@@ -82,20 +82,24 @@ export async function removeLink(userId, linkId) {
   return { ok: true };
 }
 
+// Someone removed from the family can no longer be paid either.
 export async function listPayees(userId) {
-  const { rows } = await query('SELECT id, name, vpa, usable_after FROM payees WHERE user_id = $1 ORDER BY id', [userId]);
-  return rows.map(r => ({ id: String(r.id), name: r.name, vpa: mask(open(r.vpa)), usableAfter: r.usable_after }));
+  const { rows } = await query(`SELECT p.id, p.family_link_id, p.name, p.vpa, p.usable_after FROM payees p JOIN family_links l ON l.id = p.family_link_id
+    WHERE p.user_id = $1 AND l.revoked_at IS NULL ORDER BY p.id`, [userId]);
+  return rows.map(r => ({ id: String(r.id), linkId: String(r.family_link_id), name: r.name, vpa: mask(open(r.vpa)), usableAfter: r.usable_after }));
 }
 
 // Rule 14: a new payee can be paid only after the cooling-off period. Name comes from the server.
 export async function addPayee(elderId, { family_link_id, vpa, name }) {
   const v = String(vpa || '').trim().toLowerCase();
   if (!/^[a-z0-9.\-_]{2,64}@[a-z0-9]{2,64}$/.test(v)) throw new HttpError(400, 'bad_vpa', 'That UPI ID does not look right.');
+  const n = String(name || '').trim().slice(0, 40);
+  if (!n) throw new HttpError(400, 'name_needed');
   return tx(async c => {
     const l = await ownLink(c, family_link_id, elderId);
     if (!l.consent_at) throw new HttpError(409, 'not_confirmed');
     const usable = new Date(Date.now() + COOLING_OFF_MS);
-    const p = (await c.query('INSERT INTO payees (user_id, family_link_id, name, vpa, usable_after) VALUES ($1,$2,$3,$4,$5) RETURNING id', [elderId, l.id, String(name || '').slice(0, 40), seal(v), usable])).rows[0];
+    const p = (await c.query('INSERT INTO payees (user_id, family_link_id, name, vpa, usable_after) VALUES ($1,$2,$3,$4,$5) RETURNING id', [elderId, l.id, n, seal(v), usable])).rows[0];
     await audit(c, elderId, 'payee.added', 'payee:' + p.id, {});
     return { id: String(p.id), usable_after: usable };
   });
@@ -121,24 +125,34 @@ export async function createPayRequest(elderId, { saved_bill_id, helper_id }) {
   const ok = (await query("SELECT 1 FROM family_links WHERE elder_id = $1 AND member_id = $2 AND role IN ('helper','approver') AND consent_at IS NOT NULL AND revoked_at IS NULL", [elderId, helper_id])).rows.length;
   const bill = (await query('SELECT 1 FROM saved_bills WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL', [saved_bill_id, elderId])).rows.length;
   if (!ok || !bill) throw new HttpError(404, 'not_found');
+  // Asking twice is still one request.
+  const open = (await query("SELECT id FROM pay_requests WHERE elder_id = $1 AND helper_id = $2 AND saved_bill_id = $3 AND state = 'open'", [elderId, helper_id, saved_bill_id])).rows[0];
+  if (open) return { id: String(open.id) };
   const r = (await query('INSERT INTO pay_requests (elder_id, helper_id, saved_bill_id) VALUES ($1,$2,$3) RETURNING id', [elderId, helper_id, saved_bill_id])).rows[0];
   await notify(helper_id, 'pay_request', 'Bill payment request', 'Your family member asked you to pay a bill.', { requestId: String(r.id) });
   return { id: String(r.id) };
 }
 
 export async function listPayRequests(helperId) {
-  const { rows } = await query(`SELECT r.id, r.state, r.created_at, b.name AS biller, p.name AS elder_name FROM pay_requests r
+  const { rows } = await query(`SELECT r.id, r.state, r.created_at, b.name AS biller, p.name AS elder_name,
+      (SELECT f.amount_paise FROM bill_fetches f WHERE f.saved_bill_id = r.saved_bill_id ORDER BY f.id DESC LIMIT 1) AS amount_paise FROM pay_requests r
     JOIN saved_bills s ON s.id = r.saved_bill_id JOIN billers b ON b.id = s.biller_id JOIN profiles p ON p.user_id = r.elder_id
     WHERE r.helper_id = $1 ORDER BY r.id DESC LIMIT 50`, [helperId]);
-  return rows.map(r => ({ ...r, id: String(r.id) }));
+  return rows.map(r => ({ ...r, id: String(r.id), amount_paise: r.amount_paise == null ? null : Number(r.amount_paise) }));
 }
 
-// The helper's own tap is their consent to pay with their own UPI app.
-export async function acceptPayRequest(helperId, requestId, idempotencyKey) {
+// The helper's own tap is their consent to pay with their own UPI app: for the amount they saw, and only once.
+export async function acceptPayRequest(helperId, requestId, idempotencyKey, seenPaise) {
   const req = (await query("SELECT * FROM pay_requests WHERE id = $1 AND helper_id = $2 AND state = 'open'", [requestId, helperId])).rows[0];
   if (!req) throw new HttpError(404, 'not_found');
   const bill = await fetchSavedBill(req.elder_id, req.saved_bill_id);
+  if (seenPaise != null && Number(seenPaise) !== bill.amountPaise) throw new HttpError(409, 'amount_changed', 'The bill amount changed. Please check it again.');
   return tx(async c => {
+    // One at a time for each bill, so two helpers (or a double tap) cannot both pay it.
+    await c.query('SELECT id FROM saved_bills WHERE id = $1 FOR UPDATE', [req.saved_bill_id]);
+    if (!(await c.query("SELECT 1 FROM pay_requests WHERE id = $1 AND state = 'open'", [requestId])).rows.length) throw new HttpError(404, 'not_found');
+    const paid = (await c.query(`SELECT 1 FROM orders WHERE saved_bill_id = $1 AND (state IN ('APPROVED','UPI_PENDING','UPI_PAID','BILL_PENDING') OR (state = 'BILL_CONFIRMED' AND created_at > $2))`, [req.saved_bill_id, req.created_at])).rows.length;
+    if (paid) throw new HttpError(409, 'already_paid', 'This bill is already paid or being paid.');
     const o = (await c.query("INSERT INTO orders (user_id, kind, saved_bill_id, amount_paise, state, idempotency_key, paid_by_user_id) VALUES ($1,'bill',$2,$3,'CREATED',$4,$5) RETURNING id",
       [req.elder_id, req.saved_bill_id, bill.amountPaise, 'req-' + requestId + '-' + String(idempotencyKey || '').slice(0, 40), helperId])).rows[0];
     await c.query("INSERT INTO payment_events (order_id, from_state, to_state, source) VALUES ($1, NULL, 'CREATED', 'app')", [o.id]);

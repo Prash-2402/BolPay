@@ -25,6 +25,8 @@ export function useT() {
 export const billName = (lang: string, category: string): string => (lang === 'en' ? (ENGLISH as any)[category] : (ITEM_NAMES as any)[lang]?.[category]) ?? category;
 export const rupees = (paise: number) => '₹' + (paise / 100).toLocaleString('en-IN');
 
+export const shortTime = (lang: string, at: string | Date) => new Date(at).toLocaleString(lang + '-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
 type ScreenProps = { children?: ReactNode; title?: string; back?: boolean; dark?: boolean; center?: boolean; footer?: ReactNode; right?: ReactNode; tab?: boolean };
 // One layout for every screen: optional back arrow and title, scrolling content, buttons fixed at the bottom.
 export function Screen({ children, title, back, dark = false, center, footer, right, tab }: ScreenProps) {

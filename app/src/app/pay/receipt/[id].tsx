@@ -10,7 +10,7 @@ import { colors, fonts, space } from '../../../theme';
 import { speak, stopSpeaking } from '../../../voice/voice';
 
 const WAITING = ['UPI_PENDING', 'UPI_PAID', 'BILL_PENDING', 'SENT_UNVERIFIED', 'AWAITING_SECOND_APPROVAL', 'APPROVED', 'CREATED'];
-const COMPLAIN = ['UPI_FAILED', 'UPI_PENDING', 'BILL_FAILED', 'REFUND_PENDING', 'UPI_PAID', 'BILL_PENDING'];
+const COMPLAIN = ['UPI_FAILED', 'UPI_PENDING', 'BILL_FAILED', 'REFUND_PENDING', 'UPI_PAID', 'BILL_PENDING', 'DISPUTED'];
 
 export default function Receipt() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
@@ -23,7 +23,7 @@ export default function Receipt() {
   }, [id]);
   const paid = o && ['BILL_CONFIRMED', 'RECEIVED_CONFIRMED'].includes(o.state);
   const small = { fontSize: ty.small, lineHeight: ty.small * 1.5 };
-  const headline = !o ? '' : o.message ? t(o.message) : L(o.state === 'EXPIRED' ? 'Expired' : o.state === 'REFUNDED' ? 'Refunded' : 'Pending');
+  const headline = !o ? '' : o.message ? t(o.message) : L(o.state === 'EXPIRED' ? 'Expired' : o.state === 'REFUNDED' ? 'Refunded' : o.state === 'DISPUTED' ? 'Your family member says the money has not come.' : 'Pending');
   return (
     <Screen dark back={Boolean(from)} center footer={o ? <>
       <BigButton label={from ? 'Back' : 'Back to home'} onPress={() => (from ? router.back() : router.replace('/home'))} />

@@ -10,6 +10,7 @@ import { useConfirmTalk } from '../../components/confirm-talk';
 import { TalkBar } from '../../components/talk-bar';
 import { api, ApiError } from '../../api/client';
 import { loadBills } from '../../api/bills';
+import { loadHelpers } from '../family/ask';
 import { useSession } from '../../state/session';
 import { colors, space } from '../../theme';
 import { formatDate } from '../../../../shared/strings.js';
@@ -20,7 +21,7 @@ const leave = () => (router.canGoBack() ? router.back() : router.replace('/home'
 export default function Confirm() {
   const { billId } = useLocalSearchParams<{ billId: string }>();
   const lang = useSession(s => s.lang), L = useL(), t = useT();
-  const [bill, setBill] = useState<any>(null); const [failed, setFailed] = useState('');
+  const [bill, setBill] = useState<any>(null); const [failed, setFailed] = useState(''); const [canAsk, setCanAsk] = useState(false);
   const payment = usePayment({ kind: 'bill', saved_bill_id: billId }, bill?.amountPaise ?? 0);
   const talk = useConfirmTalk(lang, {
     onYes: (text, amount) => { if (amount * 100 === bill?.amountPaise) payment.pay(text); },
@@ -45,6 +46,8 @@ export default function Confirm() {
     return () => { live = false; talk.stop(); };
   }, [billId]);
 
+  useEffect(() => { loadHelpers().then(h => setCanAsk(h.length > 0)).catch(() => {}); }, []);
+
   if (payment.blocked) return <PaymentBlocked blocked={payment.blocked} />;
   if (payment.question) return payment.question;
   if (!bill) return <Screen back center><Body center>{failed || t('checkingBill')}</Body></Screen>;
@@ -63,6 +66,7 @@ export default function Confirm() {
         <Body center muted>{L('Due {date}', { date: formatDate(lang, new Date(bill.dueDate)) })}</Body>
       </View>
       {payment.error ? <Notice>{payment.error}</Notice> : bill.unusual ? <Notice>{second ? t('billShock', { last }) : L('Much higher than last month ({amount}). Please check before paying.', { amount: rupees(bill.lastMonthPaise) })}</Notice> : null}
+      {canAsk ? <BigButton label="Ask family to pay this" kind="quiet" icon="family" disabled={payment.busy} onPress={() => { talk.stop(); router.push({ pathname: '/family/ask', params: { billId } }); }} /> : null}
       <PracticeBanner />
     </Screen>
   );

@@ -33,6 +33,13 @@ test('text used on app screens is translated', () => {
   assert.deepEqual([...missing], []);
 });
 
+test('messages the server can show a person are translated', () => {
+  const setup = /^(Bill provider |OTP provider |Payment provider |.*(not set up|not set|need a database|is too large|not valid JSON|No UPI link).*)$/; // for whoever runs the server
+  const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(dir + '/' + e.name) : [dir + '/' + e.name]);
+  const missing = walk('server').filter(f => f.endsWith('.js')).flatMap(f => [...readFileSync(f, 'utf8').matchAll(/HttpError\(\d+, '\w+', '([^']+)'/g)].map(m => m[1])).filter(x => !setup.test(x) && !Object.hasOwn(SCREEN_LINES, x));
+  assert.deepEqual(missing, []);
+});
+
 test('no emoji on screens', () => {
   // The circle feed keeps two as server keys and draws icons instead.
   for (const [file, text] of sources) if (!file.includes('[circleId]')) assert.doesNotMatch(text, /[\u{1F300}-\u{1FAFF}☀-➿⬀-⯿]/u, file);

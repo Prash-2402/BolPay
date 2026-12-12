@@ -23,6 +23,7 @@ export async function api<T = any>(path: string, init: RequestInit = {}): Promis
     if (r.ok) { const t = await r.json(); setTokens(t.access, t.refresh); await saveRefresh(t); res = await raw(path, init); }
   }
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, body.error || 'network', body.message);
+  // Some errors carry only a code, which means nothing to the person reading it.
+  if (!res.ok) throw new ApiError(res.status, body.error || 'network', body.message && body.message !== body.error ? body.message : 'That did not work. Please try again.');
   return body as T;
 }

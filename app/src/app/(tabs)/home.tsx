@@ -43,8 +43,10 @@ export default function Home() {
   const [text, setText] = useState('');
   const [notes, setNotes] = useState<any[]>([]);
   const [bills, setBills] = useState<any[]>([]);
+  const [arrivals, setArrivals] = useState<any[]>([]);
   useFocusEffect(useCallback(() => {
     api('/api/notifications').then(r => setNotes(r.notifications.filter((n: any) => ['pay_request', 'approval'].includes(n.kind)).slice(0, 3))).catch(() => {});
+    api('/api/family/transfers').then(r => setArrivals(r.transfers)).catch(() => {});
     loadBills(setBills).catch(() => {});
   }, []));
   const helper = me?.profile.mode === 'helper';
@@ -107,8 +109,9 @@ export default function Home() {
   };
   const send = () => { if (text.trim()) { converse(text.trim()); setText(''); } };
 
-  const requests = notes.map(n => <Row key={n.id} icon="bell" title={n.title} detail={n.body}
-    onPress={n.kind === 'pay_request' ? () => router.push('/family/requests') : () => router.push({ pathname: '/family/approve', params: { orderId: n.data?.orderId } })} />);
+  const requests = [...arrivals.map(a => <Row key={'a' + a.id} icon="money" title="Did the money arrive?" detail={L('Sent by {name}', { name: a.from ?? L('Family member') })} right={rupees(a.amountPaise)}
+    onPress={() => router.push({ pathname: '/family/received', params: { orderId: a.id, from: a.from ?? '', amount: String(a.amountPaise) } })} />), ...notes.map(n => <Row key={n.id} icon="bell" title={n.title} detail={n.body}
+    onPress={n.kind === 'pay_request' ? () => router.push('/family/requests') : () => router.push({ pathname: '/family/approve', params: { orderId: n.data?.orderId } })} />)];
 
   if (helper) return (
     <Screen tab title={greet + (me?.profile.name ? ', ' + me.profile.name : '')}>
