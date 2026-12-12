@@ -304,6 +304,11 @@ test('ask a helper to pay: not a viewer, one request, the amount they saw, never
   const [a, b] = await Promise.allSettled([m.family.acceptPayRequest(he.mem.id, r.id, 'k1', f.amountPaise), m.family.acceptPayRequest(he.mem.id, r.id, 'k2', f.amountPaise)]);
   assert.deepEqual([a.status, b.status].sort(), ['fulfilled', 'rejected']);
   await rejects(m.family.acceptPayRequest(he2.mem.id, r2.id, 'k3', f.amountPaise), 'already_paid');
+  // The helper's money is not counted as the elder's own spending.
+  const { orderId } = (a.status === 'fulfilled' ? a : b).value;
+  await m.orders.startUpi(he.mem.id, orderId); await m.orders.demoComplete(he.mem.id, orderId, 'success');
+  const h = await m.orders.history(elder.id);
+  assert.equal(h.items[0].paidByFamily, true); assert.equal(h.items[0].state, 'BILL_CONFIRMED'); assert.equal(h.paidPaise, 0);
 });
 
 test('complaints: only where money may have moved, one open per order', { skip }, async () => {

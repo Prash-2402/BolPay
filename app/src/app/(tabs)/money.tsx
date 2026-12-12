@@ -22,7 +22,7 @@ export default function Money() {
       {data && !data.items.length ? <Body muted>No payments yet.</Body> : null}
       {data?.items.map((i: any) => (
         <Row key={i.id} icon={(i.category ?? (i.kind === 'recharge' ? 'mobile' : 'family')) as IconName} title={i.category ? billName(lang, i.category) : i.kind === 'recharge' ? billName(lang, 'mobile') : 'Family'}
-          detail={formatDate(lang, new Date(i.createdAt))} right={rupees(i.amountPaise)} rightDetail={WORD[i.state] ?? 'Pending'}
+          detail={formatDate(lang, new Date(i.createdAt))} right={rupees(i.amountPaise)} rightDetail={i.paidByFamily && i.state === 'BILL_CONFIRMED' ? 'Paid by family' : WORD[i.state] ?? 'Pending'}
           onPress={() => router.push({ pathname: '/pay/receipt/[id]', params: { id: i.id, from: 'money' } })} />
       ))}
     </Screen>

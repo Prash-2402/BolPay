@@ -10,9 +10,10 @@ export function indiaMonth(back = 0, now = Date.now()) {
   const d = new Date(now + 5.5 * 3600000);
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - back, 1)).toISOString().slice(0, 7);
 }
-// Only what a partner or the family member confirmed counts as paid (rule 20). category: one kind of bill.
+// Only what a partner or the family member confirmed counts as paid (rule 20), and not what a helper paid with their
+// own money. category: one kind of bill.
 export function paidPaise(items, category = null) {
-  return items.filter(i => ['BILL_CONFIRMED', 'RECEIVED_CONFIRMED'].includes(i.state) && (!category || (i.kind === 'recharge' ? 'mobile' : i.category) === category))
+  return items.filter(i => !i.paidByFamily && ['BILL_CONFIRMED', 'RECEIVED_CONFIRMED'].includes(i.state) && (!category || (i.kind === 'recharge' ? 'mobile' : i.category) === category))
     .reduce((sum, i) => sum + i.amountPaise, 0);
 }
 export function formatRupees(paise, lang = 'en') {

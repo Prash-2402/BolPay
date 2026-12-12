@@ -4,6 +4,7 @@ import { query, tx } from '../db/pool.js';
 import { HttpError } from '../http/errors.js';
 import { transition, MESSAGE } from './state.js';
 import { detectYesNo } from '../../shared/nlu.js';
+import { paidPaise } from '../../shared/money.js';
 import { audit } from '../audit/audit.js';
 import { billProvider } from '../bills/saved-bills.js';
 import { planById } from '../bills/recharge.js';
@@ -90,7 +91,7 @@ export async function createOrder(userId, deviceId, body) {
     // Limits.
     if (p.per_payment_limit_paise && amountPaise > Number(p.per_payment_limit_paise)) throw new HttpError(403, 'limit_reached', 'This is above your limit for one payment.');
     if (p.daily_limit_paise) {
-      const today = (await c.query('SELECT COALESCE(SUM(amount_paise),0) AS s FROM orders WHERE user_id = $1 AND created_at >= $2 AND state = ANY($3)', [userId, istDayStart(), LIVE])).rows[0];
+      const today = (await c.query('SELECT COALESCE(SUM(amount_paise),0) AS s FROM orders WHERE user_id = $1 AND paid_by_user_id IS NULL AND created_at >= $2 AND state = ANY($3)', [userId, istDayStart(), LIVE])).rows[0];
       if (Number(today.s) + amountPaise > Number(p.daily_limit_paise)) throw new HttpError(403, 'limit_reached', 'This is above your limit for today.');
     }
 
@@ -176,14 +177,13 @@ export async function demoComplete(userId, orderId, result) {
 
 export async function history(userId, month) {
   const m = /^\d{4}-\d{2}$/.test(month || '') ? month : null;
-  const { rows } = await query(`SELECT o.id, o.kind, o.amount_paise, o.state, o.created_at, b.name AS biller, b.category
+  const { rows } = await query(`SELECT o.id, o.kind, o.amount_paise, o.state, o.created_at, o.paid_by_user_id IS NOT NULL AS by_family, b.name AS biller, b.category
     FROM orders o LEFT JOIN saved_bills s ON s.id = o.saved_bill_id LEFT JOIN billers b ON b.id = s.biller_id
     WHERE o.user_id = $1 AND o.state <> 'CANCELLED'
       AND ($2::text IS NULL OR to_char(o.created_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM') = $2)
     ORDER BY o.id DESC LIMIT 200`, [userId, m]);
-  const items = rows.map(r => ({ id: String(r.id), kind: r.kind, amountPaise: Number(r.amount_paise), state: r.state, createdAt: r.created_at, biller: r.biller, category: r.category }));
-  const paidPaise = items.filter(i => ['BILL_CONFIRMED', 'RECEIVED_CONFIRMED'].includes(i.state)).reduce((s, i) => s + i.amountPaise, 0);
-  return { month: m, paidPaise, items };
+  const items = rows.map(r => ({ id: String(r.id), kind: r.kind, amountPaise: Number(r.amount_paise), state: r.state, createdAt: r.created_at, biller: r.biller, category: r.category, paidByFamily: r.by_family }));
+  return { month: m, paidPaise: paidPaise(items), items };
 }
 
 // Money sent to this person that they have not answered about yet.
