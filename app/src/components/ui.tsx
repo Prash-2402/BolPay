@@ -1,7 +1,7 @@
 // Shared building blocks. Plain text passed to Title, Body, BigButton, Row and Field is translated automatically
 // when shared/screens.js has it; use useL() for lines with values.
 import { createContext, ReactNode, useContext } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, TextInputProps, TextStyle, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, TextInputProps, TextStyle, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, space, type } from '../theme';
@@ -11,7 +11,7 @@ import { useSession } from '../state/session';
 import { Icon, IconName, Logo, ScriptWall } from './brand';
 
 const Dark = createContext(false); // true on maroon screens
-export const useType = () => type((useSession(s => s.me?.profile.textSize) ?? 1) as 1 | 2 | 3);
+export const useType = () => type((useSession(s => s.me?.profile.textSize) ?? 1) as 1 | 2 | 3, useWindowDimensions().fontScale);
 export function useL() {
   const lang = useSession(s => s.lang);
   return (english: string, vars?: Record<string, unknown>) => screenText(lang, english, vars) as string;
@@ -57,9 +57,10 @@ export function Screen({ children, title, back, dark = false, center, footer, ri
 }
 
 const translated = (c: ReactNode, L: (k: string) => string) => (typeof c === 'string' ? L(c) : c);
-export function Title({ children, center }: { children: ReactNode; center?: boolean }) {
+// label: what a screen reader says instead, for codes that must be read digit by digit.
+export function Title({ children, center, label }: { children: ReactNode; center?: boolean; label?: string }) {
   const L = useL(), ty = useType(), dark = useContext(Dark);
-  return <Text accessibilityRole="header" style={{ fontFamily: fonts.serif, fontSize: ty.title, lineHeight: ty.title * 1.35, color: dark ? colors.cream : colors.maroon, textAlign: center ? 'center' : 'auto' }}>{translated(children, L)}</Text>;
+  return <Text accessibilityRole="header" accessibilityLabel={label} style={{ fontFamily: fonts.serif, fontSize: ty.title, lineHeight: ty.title * 1.35, color: dark ? colors.cream : colors.maroon, textAlign: center ? 'center' : 'auto' }}>{translated(children, L)}</Text>;
 }
 export function Body({ children, muted, center, style }: { children: ReactNode; muted?: boolean; center?: boolean; style?: TextStyle }) {
   const L = useL(), ty = useType(), dark = useContext(Dark);
@@ -97,9 +98,9 @@ export function Field({ label, style, ...props }: TextInputProps & { label?: str
   const fg = dark ? colors.cream : colors.ink;
   return (
     <View style={{ gap: space.xs }}>
-      {label ? <Body muted>{label}</Body> : null}
+      {label ? <View importantForAccessibility="no-hide-descendants"><Body muted>{label}</Body></View> : null}
       <TextInput {...props} accessibilityLabel={L(label ?? props.accessibilityLabel ?? '')} placeholder={props.placeholder ? L(props.placeholder) : undefined}
-        placeholderTextColor={dark ? colors.creamLine : colors.muted} selectionColor={dark ? colors.creamSoft : colors.maroon}
+        placeholderTextColor={dark ? colors.creamSoft : colors.muted} selectionColor={dark ? colors.creamSoft : colors.maroon}
         style={[{ fontFamily: fonts.sans, fontSize: ty.lead, color: fg, minHeight: 60, paddingVertical: space.s, borderBottomWidth: 2, borderColor: fg }, style]} />
     </View>
   );
@@ -109,7 +110,7 @@ export function Row({ icon, title, detail, right, rightDetail, onPress }: { icon
   const L = useL(), ty = useType(), dark = useContext(Dark);
   const line = dark ? colors.creamLine : colors.line;
   return (
-    <Pressable accessible={Boolean(onPress)} accessibilityRole={onPress ? 'button' : undefined} disabled={!onPress} onPress={onPress} style={({ pressed }) => [s.row, { borderColor: line, opacity: pressed ? .6 : 1 }]}>
+    <Pressable accessible accessibilityRole={onPress ? 'button' : undefined} disabled={!onPress} onPress={onPress} style={({ pressed }) => [s.row, { borderColor: line, opacity: pressed ? .6 : 1 }]}>
       {icon ? <Icon name={icon} size={30} color={dark ? colors.cream : colors.maroon} /> : null}
       <View style={{ flex: 1 }}>
         <Body>{title}</Body>

@@ -19,8 +19,8 @@ export default function Invite() {
     <Screen back title={L('Invite friends to {name}', { name })} footer={<BigButton label="Done" onPress={() => from ? router.back() : router.replace({ pathname: '/circle/[circleId]', params: { circleId, name, role: 'organiser' } })} />}>
       {invite ? <>
         <Body>Ask them to scan this, or tell them the code below.</Body>
-        <View style={{ alignItems: 'center', padding: space.m }}><QRCode value={inviteLink('circle', invite.qr_token)} size={220} color={colors.maroon} backgroundColor={colors.ivory} /></View>
-        <Title center>{invite.code.slice(0, 4) + ' ' + invite.code.slice(4)}</Title>
+        <View accessible accessibilityRole="image" accessibilityLabel={L('Square code to scan')} style={{ alignItems: 'center', padding: space.m }}><QRCode value={inviteLink('circle', invite.qr_token)} size={220} color={colors.maroon} backgroundColor={colors.ivory} /></View>
+        <Title center label={invite.code.split('').join(' ')}>{invite.code.slice(0, 4) + ' ' + invite.code.slice(4)}</Title>
         <Body muted>Only invite people you know. The code works for 14 days.</Body>
       </> : message ? null : <ActivityIndicator size="large" color={colors.maroon} />}
       <Notice>{message}</Notice>

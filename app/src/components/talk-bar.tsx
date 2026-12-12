@@ -10,11 +10,12 @@ export function TalkBar({ mic, partial, onPress, dark }: { mic: Mic; partial: st
   const on = mic === 'listening', fg = dark ? colors.cream : colors.maroon, bg = dark ? colors.maroon : colors.cream;
   const text = on ? partial || t('listening') : mic === 'thinking' ? t('thinking') : L(mic === 'speaking' ? 'BolPay is speaking' : 'Tap to talk');
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={text} onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.m, minHeight: 68, opacity: pressed ? .6 : 1 })}>
+    <Pressable accessibilityRole="button" accessibilityLabel={on ? L('Tap when you finish') : text} onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.m, minHeight: 68, opacity: pressed ? .6 : 1 })}>
       <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: fg, backgroundColor: on ? fg : 'transparent' }}>
         <Icon name="mic" size={28} color={on ? bg : fg} />
       </View>
-      <View accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}><Body>{text}</Body></View>
+      {/* Not a live region: a screen reader reading along would talk into the open microphone. */}
+      <View style={{ flexShrink: 1 }}><Body>{text}</Body></View>
     </Pressable>
   );
 }

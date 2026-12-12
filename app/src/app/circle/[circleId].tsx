@@ -35,12 +35,12 @@ export default function Feed() {
           {p.kind === 'voice' && p.media_key ? <VoiceNote mediaKey={p.media_key} from={p.author ?? L('Member')} /> : <Body>{p.text ?? KIND[p.kind]}</Body>}
           <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: -space.s + 2 }}>
             {REACT.map(([key, icon, label]) => (
-              <Pressable key={icon} accessibilityRole="button" accessibilityLabel={L(label)} onPress={() => run(async () => { await api('/api/posts/' + p.id + '/react', { method: 'POST', body: JSON.stringify({ emoji: key }) }); load(); })} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 52, minWidth: 60, paddingHorizontal: space.s }}>
+              <Pressable key={icon} accessibilityRole="button" accessibilityLabel={L(label) + (p.reactions?.[key] ? ', ' + p.reactions[key] : '')} onPress={() => run(async () => { await api('/api/posts/' + p.id + '/react', { method: 'POST', body: JSON.stringify({ emoji: key }) }); load(); })} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 56, minWidth: 60, paddingHorizontal: space.s }}>
                 <Icon name={icon} color={colors.maroon} /><Body muted>{p.reactions?.[key] ? String(p.reactions[key]) : ''}</Body>
               </Pressable>
             ))}
             <View style={{ flex: 1 }} />
-            <Pressable accessibilityRole="button" accessibilityLabel={L('Report')} onPress={() => run(async () => { await api('/api/posts/' + p.id + '/report', { method: 'POST', body: JSON.stringify({ reason: 'user' }) }); setMessage('Reported. Thank you.'); })} style={{ minHeight: 52, minWidth: 52, alignItems: 'center', justifyContent: 'center' }}><Icon name="flag" size={22} color={colors.muted} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={L('Report')} onPress={() => run(async () => { await api('/api/posts/' + p.id + '/report', { method: 'POST', body: JSON.stringify({ reason: 'user' }) }); setMessage('Reported. Thank you.'); })} style={{ minHeight: 56, minWidth: 56, alignItems: 'center', justifyContent: 'center' }}><Icon name="flag" size={22} color={colors.muted} /></Pressable>
           </View>
         </View>
       ))}

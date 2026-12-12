@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
-import { BigButton, Body, Choice, Notice, Screen, Section } from '../../components/ui';
+import { BigButton, Body, Choice, Notice, Screen, Section, useL } from '../../components/ui';
 import { useAction } from '../../components/use-action';
 import { api } from '../../api/client';
 import { colors, space } from '../../theme';
@@ -16,11 +16,11 @@ export const ROLES = [
 
 export default function Invite() {
   const [role, setRole] = useState<string>('viewer'); const [token, setToken] = useState('');
-  const { busy, message, run } = useAction();
+  const { busy, message, run } = useAction(), L = useL();
   if (token) return (
     <Screen back title="Invite a family member">
       <Body>Ask them to scan this, or share the code below.</Body>
-      <View style={{ alignItems: 'center', padding: space.m }}><QRCode value={inviteLink('family', token)} size={220} color={colors.maroon} backgroundColor={colors.ivory} /></View>
+      <View accessible accessibilityRole="image" accessibilityLabel={L('Square code to scan')} style={{ alignItems: 'center', padding: space.m }}><QRCode value={inviteLink('family', token)} size={220} color={colors.maroon} backgroundColor={colors.ivory} /></View>
       <Body center>{token}</Body>
       <Body muted>After they join, open Family and say yes to them. It works for 7 days, once.</Body>
     </Screen>

@@ -139,7 +139,8 @@ export default function Home() {
         <View style={[s.panel, { paddingTop: inset.top + space.s }]}>
           <ScriptWall count={60} dim />
           <View style={s.top}><Logo height={34} color={colors.cream} /><IconButton name="shield" label="Help and safety" color={colors.cream} onPress={() => router.push('/safety')} /></View>
-          <Text accessibilityLiveRegion="polite" style={[s.reply, reply.length > 90 ? { fontSize: ty.lead, lineHeight: ty.lead * 1.45 } : { fontSize: ty.title, lineHeight: ty.title * 1.35 }]}>
+          {/* Announced only when quiet: while talking, a screen reader would speak over BolPay or into the microphone. */}
+          <Text accessibilityLiveRegion={mic === 'idle' ? 'polite' : 'none'} style={[s.reply, reply.length > 90 ? { fontSize: ty.lead, lineHeight: ty.lead * 1.45 } : { fontSize: ty.title, lineHeight: ty.title * 1.35 }]}>
             {mic === 'listening' ? talk.partial || reply || t('listening') : mic === 'thinking' ? t('thinking') : reply || greet + (me?.profile.name ? ',\n' + me.profile.name : '')}
           </Text>
           <View style={s.micArea}>

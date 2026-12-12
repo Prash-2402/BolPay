@@ -23,7 +23,7 @@ export default function Otp() {
   return (
     <Screen dark back title="Enter the 6-digit code" footer={<BigButton label="Continue" busy={busy} disabled={code.length !== 6} onPress={verify} />}>
       <Body muted>{L('Sent to {phone}. Never share this code, even if someone calls you.', { phone })}</Body>
-      <Field keyboardType="number-pad" maxLength={6} value={code} onChangeText={setCode} accessibilityLabel="Enter the 6-digit code" autoFocus style={{ fontSize: 40, letterSpacing: 14 }} />
+      <Field keyboardType="number-pad" maxLength={6} value={code} onChangeText={setCode} accessibilityLabel="Enter the 6-digit code" autoFocus maxFontSizeMultiplier={1.2} style={{ fontSize: 40, letterSpacing: 14 }} />
       <Notice>{error}</Notice>
     </Screen>
   );

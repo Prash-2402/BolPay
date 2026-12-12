@@ -16,7 +16,7 @@ export default function Unlock() {
   return (
     <Screen back title="Turn payments back on" footer={sent ? <BigButton label="Turn on" busy={busy} disabled={code.length !== 6} onPress={unlock} /> : <BigButton label="Send me a code" busy={busy} onPress={send} />}>
       <Body>Only do this yourself. If someone is asking you to, stop and call your family.</Body>
-      {sent ? <Field label="Enter the 6-digit code" value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} style={{ fontSize: 40, letterSpacing: 14 }} /> : null}
+      {sent ? <Field label="Enter the 6-digit code" value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} maxFontSizeMultiplier={1.2} style={{ fontSize: 40, letterSpacing: 14 }} /> : null}
       <Notice>{message}</Notice>
     </Screen>
   );

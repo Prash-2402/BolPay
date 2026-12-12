@@ -17,8 +17,8 @@ export default function TabsLayout() {
   return (
     <Tabs screenOptions={{
       headerShown: false, tabBarActiveTintColor: colors.maroon, tabBarInactiveTintColor: colors.muted, tabBarHideOnKeyboard: true,
-      tabBarLabelStyle: { fontSize: 13, lineHeight: 18, fontFamily: fonts.medium },
-      tabBarStyle: { height: 70 + inset.bottom, paddingTop: 8, paddingBottom: inset.bottom + 6, backgroundColor: colors.ivory, borderTopColor: colors.line, elevation: 0 }
+      tabBarAllowFontScaling: false, tabBarLabelStyle: { fontSize: 14, lineHeight: 20, fontFamily: fonts.medium },
+      tabBarStyle: { height: 72 + inset.bottom, paddingTop: 8, paddingBottom: inset.bottom + 6, backgroundColor: colors.ivory, borderTopColor: colors.line, elevation: 0 }
     }}>
       {TABS.map(([name, label, icon]) => <Tabs.Screen key={name} name={name} options={{ title: L(label), tabBarIcon: ({ color, focused }) => <Icon name={icon} color={String(color)} weight={focused ? 2.2 : 1.5} /> }} />)}
     </Tabs>

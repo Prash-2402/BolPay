@@ -34,7 +34,7 @@ export default function Send() {
   );
   if (!confirm) return (
     <Screen back title={L('How much for {name}?', { name: payee.name })} footer={<BigButton label="Continue" disabled={paise <= 0} onPress={() => setConfirm(true)} />}>
-      <Field value={amount} onChangeText={setAmount} keyboardType="number-pad" accessibilityLabel="Amount in rupees" placeholder="₹" autoFocus style={{ fontSize: 44 }} />
+      <Field value={amount} onChangeText={setAmount} keyboardType="number-pad" accessibilityLabel="Amount in rupees" placeholder="₹" autoFocus maxFontSizeMultiplier={1.2} style={{ fontSize: 44 }} />
     </Screen>
   );
   return (

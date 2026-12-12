@@ -82,3 +82,23 @@ test('daily question: four languages in their own scripts, three different answe
   assert.notEqual(quizOfDay('en', midnight - 1000).question, quizOfDay('en', midnight).question);
   for (const lang of ['en', 'hi', 'ta', 'bn']) { const q = quizOfDay(lang, midnight); assert.equal(q.options.length, 3); assert.ok(q.options.includes(q.answer)); }
 });
+
+test('text colours stand out enough from their backgrounds (WCAG 4.5:1)', () => {
+  const theme = readFileSync('app/src/theme/index.ts', 'utf8');
+  const colour = name => { const hex = new RegExp('\\b' + name + ": '#([0-9A-F]{6,8})'").exec(theme)[1]; return [0, 2, 4, 6].map(i => hex.length > i ? parseInt(hex.slice(i, i + 2), 16) : 255); };
+  const light = rgb => rgb.slice(0, 3).map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+  const contrast = (front, back) => {
+    const f = colour(front), b = colour(back), mixed = f.slice(0, 3).map((v, i) => v * f[3] / 255 + b[i] * (1 - f[3] / 255));
+    const [hi, lo] = [light(mixed), light(b)].sort((x, y) => y - x);
+    return (hi + .05) / (lo + .05);
+  };
+  for (const [front, back] of [['ink', 'ivory'], ['muted', 'ivory'], ['maroon', 'ivory'], ['cream', 'maroon'], ['creamSoft', 'maroon'], ['ink', 'cream'], ['muted', 'cream'], ['maroon', 'cream'], ['white', 'danger'], ['cream', 'ok']])
+    assert.ok(contrast(front, back) >= 4.5, front + ' on ' + back + ' is ' + contrast(front, back).toFixed(2));
+});
+
+test('touch targets are at least 56 dp, and icon-only buttons have a name', () => {
+  for (const [file, text] of sources) {
+    for (const m of text.matchAll(/minHeight: (\d+)/g)) assert.ok(Number(m[1]) >= 56, file + ': ' + m[0]);
+    for (const tag of text.match(/<Pressable\b[\s\S]*?(?:[^=]>)/g) ?? []) assert.match(tag, /accessibilityRole/, file + ': ' + tag.slice(0, 80));
+  }
+});

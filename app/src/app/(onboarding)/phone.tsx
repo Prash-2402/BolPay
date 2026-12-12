@@ -14,7 +14,7 @@ export default function Phone() {
   return (
     <Screen dark back title="Your mobile number" footer={<BigButton label="Continue" busy={busy} disabled={phone.replace(/\D/g, '').length < 10} onPress={send} />}>
       <Body muted>We will send a code to this number.</Body>
-      <Field keyboardType="phone-pad" maxLength={13} value={phone} onChangeText={setPhone} accessibilityLabel="Your mobile number" autoFocus style={{ fontSize: 32, letterSpacing: 2 }} />
+      <Field keyboardType="phone-pad" maxLength={13} value={phone} onChangeText={setPhone} accessibilityLabel="Your mobile number" autoFocus maxFontSizeMultiplier={1.2} style={{ fontSize: 32, letterSpacing: 2 }} />
       <Notice>{error}</Notice>
     </Screen>
   );
