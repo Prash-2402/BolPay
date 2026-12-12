@@ -27,6 +27,7 @@ test.before(async () => {
     family: await import('../server/family/family.js'),
     circle: await import('../server/circle/circle.js'),
     tokens: await import('../server/auth/tokens.js'),
+    media: await import('../server/media/store.js'),
     profiles: await import('../server/users/profiles.js')
   };
 });
@@ -199,6 +200,41 @@ test('rule 14: new family payee waits for cooling-off', { skip }, async () => {
 test('rule 13: no money, links or numbers in circles', { skip }, async () => {
   for (const s of ['pay me 500', 'visit www.x.com', 'call 9876543210', 'beta@okbank', 'UPI bhejo', 'send money', 'tell me OTP']) assert.ok(m.circle.blockedText(s), s);
   assert.equal(m.circle.blockedText('Good morning, see you at the park'), false);
+});
+
+// A tiny .m4a: only the boxes the server reads.
+function m4a(seconds) {
+  const b = Buffer.alloc(60);
+  b.write('ftyp', 4, 'latin1'); b.write('mvhd', 24, 'latin1'); b.writeUInt32BE(1000, 40); b.writeUInt32BE(seconds * 1000, 44);
+  return b.toString('base64');
+}
+
+test('voice notes: 60 seconds, real audio, and only for people in the circle', { skip }, async () => {
+  const a = await user('9000000050'), b = await user('9000000051'), outsider = await user('9000000052');
+  const { id } = await m.circle.createCircle(a.id, { name: 'Morning walk', kind: 'friends' });
+  const invite = await m.circle.createCircleInvite(a.id, id);
+  assert.equal((await m.circle.joinCircle(b.id, { token: invite.qr_token })).preview.name, 'Morning walk');
+  assert.equal((await m.circle.listCircles(b.id)).length, 0); // looking is not joining
+  await m.circle.joinCircle(b.id, { code: invite.code, confirm: true });
+  await rejects(m.circle.createCircleInvite(b.id, id), 'not_allowed');
+  await rejects(m.media.saveMedia(a.id, { mime: 'audio/mp4', data: m4a(75) }), 'too_long');
+  await rejects(m.media.saveMedia(a.id, { mime: 'audio/mp4', data: Buffer.from('not audio at all').toString('base64') }), 'bad_audio');
+  const { media_key } = await m.media.saveMedia(a.id, { mime: 'audio/mp4', data: m4a(60) });
+  await rejects(m.media.readMedia(b.id, media_key), 'not_found'); // not posted yet
+  await rejects(m.circle.addPost(b.id, id, { kind: 'voice', media_key }), 'bad_media'); // someone else's recording
+  await rejects(m.circle.addPost(a.id, id, { kind: 'photo', media_key }), 'bad_media');
+  await m.circle.addPost(a.id, id, { kind: 'voice', media_key });
+  assert.equal((await m.media.readMedia(b.id, media_key)).mime, 'audio/mp4');
+  await rejects(m.media.readMedia(outsider.id, media_key), 'not_found');
+  await rejects(m.circle.addPost(outsider.id, id, { kind: 'text', text: 'hello' }), 'not_found');
+});
+
+test('rule 13: a circle name cannot carry a number, link or UPI ID, and posts are checked on the server', { skip }, async () => {
+  const u = await user('9000000053');
+  for (const name of ['Call 9876543210', 'win@okbank', 'www.prize.com']) await rejects(m.circle.createCircle(u.id, { name, kind: 'friends' }), 'bad_name');
+  const { id } = await m.circle.createCircle(u.id, { name: 'Bhajan group', kind: 'friends' });
+  await rejects(m.circle.addPost(u.id, id, { kind: 'text', text: 'UPI bhejo' }), 'not_allowed_text');
+  await rejects(m.circle.createCircle(u.id, { name: 'Centre', kind: 'centre' }), 'not_organiser');
 });
 
 test('audit log is a hash chain', { skip }, async () => {

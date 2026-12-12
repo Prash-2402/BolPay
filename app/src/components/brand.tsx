@@ -7,6 +7,7 @@ import { colors, fonts } from '../theme';
 const ICONS = {
   mic: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V22m-4 0h8"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  play: '<path d="M7 4v16l13-8z"/>',
   arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   next: '<path d="m9 5 7 7-7 7"/>',
   home: '<path d="m3 11 9-8 9 8M6 9v11h12V9m-8 11v-6h4v6"/>',

@@ -16,14 +16,16 @@ async function raw(path: string, init: RequestInit = {}) {
   return fetch(API_URL + path, { ...init, headers });
 }
 
-export async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
+async function ask(path: string, init: RequestInit = {}) {
   let res = await raw(path, init);
   if (res.status === 401 && refresh) {
     const r = await raw('/api/auth/refresh', { method: 'POST', body: JSON.stringify({ refresh }) });
     if (r.ok) { const t = await r.json(); setTokens(t.access, t.refresh); await saveRefresh(t); res = await raw(path, init); }
   }
+  if (res.ok) return res;
   const body = await res.json().catch(() => ({}));
   // Some errors carry only a code, which means nothing to the person reading it.
-  if (!res.ok) throw new ApiError(res.status, body.error || 'network', body.message && body.message !== body.error ? body.message : 'That did not work. Please try again.');
-  return body as T;
+  throw new ApiError(res.status, body.error || 'network', body.message && body.message !== body.error ? body.message : 'That did not work. Please try again.');
 }
+export async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> { return (await ask(path, init)).json().catch(() => ({})); }
+export async function apiBytes(path: string) { return new Uint8Array(await (await ask(path)).arrayBuffer()); }

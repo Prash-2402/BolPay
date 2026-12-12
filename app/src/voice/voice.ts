@@ -71,6 +71,17 @@ const WAIT_MS = 1500; // after this the phone's own voice speaks instead, so nob
 let current: { stop: () => void } | null = null;
 export function stopSpeaking() { current?.stop(); current = null; }
 
+// Plays a recording. Only one sound at a time: it stops BolPay's voice, and anything that speaks later stops it.
+export function playFile(uri: string, onEnd: () => void) {
+  stopSpeaking();
+  const player = createAudioPlayer(uri);
+  let over = false;
+  const me = { stop() { if (over) return; over = true; if (current === me) current = null; player.pause(); player.remove(); onEnd(); } };
+  current = me;
+  player.addListener('playbackStatusUpdate', s => { if (s.didJustFinish) me.stop(); });
+  player.play();
+}
+
 // True when the whole line was spoken, false when it was interrupted. slower: asked for in this conversation.
 export async function speak(text: string, lang: string, slower = false): Promise<boolean> {
   stopSpeaking();

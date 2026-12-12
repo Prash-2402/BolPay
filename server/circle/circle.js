@@ -28,7 +28,8 @@ export async function listCircles(userId) {
 export async function createCircle(userId, { name, kind, organisation }) {
   if (!['friends', 'centre'].includes(kind)) throw new HttpError(400, 'bad_kind');
   const n = String(name || '').trim().slice(0, 60);
-  if (!n || blockedText(n)) throw new HttpError(400, 'bad_name');
+  if (!n) throw new HttpError(400, 'bad_name');
+  if (blockedText(n)) throw new HttpError(400, 'bad_name', 'Links, numbers and money talk are not allowed in circles.');
   if (kind === 'centre') {
     const phone = (await query('SELECT phone FROM users WHERE id = $1', [userId])).rows[0].phone;
     if (!String(process.env.ORGANISER_PHONES || '').split(',').map(s => s.trim()).includes(phone)) throw new HttpError(403, 'not_organiser', 'Only approved organisers can create centre circles.');
@@ -90,8 +91,8 @@ export async function addPost(userId, circleId, { kind, text, media_key }) {
     if (!m) throw new HttpError(404, 'not_found');
     if (kind === 'event' && m.role !== 'organiser') throw new HttpError(403, 'not_allowed');
     if (media_key) {
-      const owned = (await c.query('SELECT 1 FROM media WHERE key = $1 AND owner_id = $2', [media_key, userId])).rows.length;
-      if (!owned) throw new HttpError(400, 'bad_media');
+      const owned = (await c.query('SELECT mime FROM media WHERE key = $1 AND owner_id = $2', [media_key, userId])).rows[0];
+      if (!owned || !owned.mime.startsWith(kind === 'voice' ? 'audio/' : 'image/')) throw new HttpError(400, 'bad_media');
     }
     const p = (await c.query('INSERT INTO posts (circle_id, author_id, kind, text, media_key) VALUES ($1,$2,$3,$4,$5) RETURNING id', [circleId, userId, kind, text || null, media_key || null])).rows[0];
     return { id: String(p.id) };

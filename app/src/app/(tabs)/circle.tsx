@@ -1,4 +1,4 @@
-// My circles, the daily check-in, and joining by code (preview first). No money features here (rule 13).
+// My circles, the daily check-in, joining by code (preview first) and starting a friends circle. No money features here (rule 13).
 import { useCallback, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import { BigButton, Body, Card, Field, Notice, Row, Screen, Section, useL } from '../../components/ui';
@@ -20,7 +20,7 @@ export default function Circle() {
       {circles?.length ? (done ? <Notice icon="check">Your circles can see you are fine today.</Notice> : <BigButton icon="check" label="I am fine today" busy={busy} onPress={() => run(async () => { await api('/api/checkins', { method: 'POST' }); setDone(true); })} />) : null}
       <Section>My circles</Section>
       {circles && !circles.length ? <Body muted>Join your senior centre or friends with a code from the organiser.</Body> : null}
-      {circles?.map(c => <Row key={c.id} icon="circle" title={c.name} detail={c.organisation ?? undefined} onPress={() => router.push({ pathname: '/circle/[circleId]', params: { circleId: c.id, name: c.name } })} />)}
+      {circles?.map(c => <Row key={c.id} icon="circle" title={c.name} detail={c.organisation ?? undefined} onPress={() => router.push({ pathname: '/circle/[circleId]', params: { circleId: c.id, name: c.name, role: c.role } })} />)}
       <Notice>{message}</Notice>
       {preview ? (
         <Card>
@@ -30,9 +30,10 @@ export default function Circle() {
           <BigButton label="No" kind="secondary" onPress={() => setPreview(null)} />
         </Card>
       ) : joining ? <>
-        <Field label="Circle code" value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={8} style={{ letterSpacing: 6 }} />
+        <Field label="Circle code" value={code} onChangeText={x => setCode(x.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={9} style={{ letterSpacing: 6 }} />
         <BigButton label="Continue" busy={busy} disabled={code.length !== 8} onPress={() => join(false)} />
       </> : <BigButton label="Join with a code" kind="secondary" onPress={() => setJoining(true)} />}
+      <BigButton label="Start a friends circle" kind="secondary" onPress={() => router.push('/circle/create')} />
     </Screen>
   );
 }
