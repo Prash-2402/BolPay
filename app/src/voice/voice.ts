@@ -3,6 +3,7 @@ import { AudioModule, setAudioModeAsync, createAudioPlayer, RecordingPresets } f
 import { File, Paths } from 'expo-file-system';
 import * as Speech from 'expo-speech';
 import { API_URL, ApiError, api } from '../api/client';
+import { useSession } from '../state/session';
 
 export const RECORDING = RecordingPresets.HIGH_QUALITY; // .m4a (AAC)
 // Development only: what the talking is doing, never what was said.
@@ -70,9 +71,10 @@ const WAIT_MS = 1500; // after this the phone's own voice speaks instead, so nob
 let current: { stop: () => void } | null = null;
 export function stopSpeaking() { current?.stop(); current = null; }
 
-// True when the whole line was spoken, false when it was interrupted.
-export async function speak(text: string, lang: string, slow = false): Promise<boolean> {
+// True when the whole line was spoken, false when it was interrupted. slower: asked for in this conversation.
+export async function speak(text: string, lang: string, slower = false): Promise<boolean> {
   stopSpeaking();
+  const slow = slower || useSession.getState().me?.profile.voiceSpeed === 'slow';
   let stopped = false, end = () => {}, cleanup = () => {};
   const me = { stop() { stopped = true; cleanup(); end(); } };
   current = me;

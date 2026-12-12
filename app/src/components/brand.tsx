@@ -28,6 +28,7 @@ const ICONS = {
   send: '<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>',
   heart: '<path d="M12 20C5 15 3 12 3 8.500a4.500 4.500 0 0 1 9-1 4.500 4.500 0 0 1 9 1c0 3.500-2 6.500-9 11.500z"/>',
   thumb: '<path d="M7 11v9H3v-9zm0 0 4-8c2 0 3 1 3 3l-.5 4H19c1.500 0 2 1 2 2l-1.500 6c-.3 1.200-1 2-2.500 2H7"/>',
+  settings: '<path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/>',
   flag: '<path d="M5 21V4h13l-3 4 3 4H5"/>'
 };
 export type IconName = keyof typeof ICONS;

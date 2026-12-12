@@ -5,12 +5,14 @@ import { api, ApiError, onRotate, setTokens } from '../api/client';
 import { registerPush } from './push';
 
 export type Lang = 'en' | 'hi' | 'ta' | 'bn';
-type Me = { user: { id: string; phone: string }; profile: { name: string | null; lang: Lang; mode: 'elder' | 'helper'; textSize: number }; serverMode: { payments: string; bills: string } };
+export const LANGS: [Lang, string, string][] = [['hi', 'हिन्दी', 'भाषा चुनिए'], ['ta', 'தமிழ்', 'மொழியைத் தேர்ந்தெடுக்கவும்'], ['bn', 'বাংলা', 'ভাষা বেছে নিন'], ['en', 'English', 'Choose a language']];
+type Me = { user: { id: string; phone: string }; profile: { name: string | null; lang: Lang; mode: 'elder' | 'helper'; textSize: number; voiceSpeed: 'slow' | 'normal' }; serverMode: { payments: string; bills: string } };
 
 type S = {
   ready: boolean; me: Me | null; lang: Lang;
   setLang: (l: Lang) => void;
   speakIn: (l: Lang) => void;
+  saveProfile: (patch: Partial<Me['profile']>) => Promise<void>;
   load: () => Promise<void>;
   signedIn: (access: string, refresh: string, me: Me, deviceKey?: string) => Promise<void>;
   refreshMe: () => Promise<void>;
@@ -30,9 +32,14 @@ export const useSession = create<S>((set, get) => ({
   // The person started talking in another language: change the app too, and remember it.
   speakIn: lang => {
     if (lang === get().lang) return;
+    if (get().me) get().saveProfile({ lang }).catch(() => {}); else set({ lang });
+  },
+  // Used at once, then saved. A choice that could not be saved still holds until the app is closed.
+  saveProfile: async patch => {
     const me = get().me;
-    set({ lang, me: me && { ...me, profile: { ...me.profile, lang } } });
-    if (me) api('/api/me/profile', { method: 'PATCH', body: JSON.stringify({ lang }) }).catch(() => {});
+    if (!me) return;
+    set({ me: { ...me, profile: { ...me.profile, ...patch } }, lang: patch.lang ?? get().lang });
+    await api('/api/me/profile', { method: 'PATCH', body: JSON.stringify(patch) });
   },
   load: async () => {
     const refresh = await SecureStore.getItemAsync(KEY);

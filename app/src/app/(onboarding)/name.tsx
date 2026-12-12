@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { Pressable } from 'react-native';
 import { router } from 'expo-router';
-import { Screen, BigButton, Field, Notice, Row, Section } from '../../components/ui';
+import { Screen, BigButton, Choice, Field, Notice, Section } from '../../components/ui';
 import { api } from '../../api/client';
 import { useSession } from '../../state/session';
 import { registerPush } from '../../state/push';
@@ -20,11 +19,7 @@ export default function Name() {
     <Screen dark title="What should I call you?" footer={<BigButton label="Start" busy={busy} disabled={!name.trim()} onPress={save} />}>
       <Field value={name} onChangeText={setName} accessibilityLabel="What should I call you?" maxLength={40} style={{ fontSize: 30 }} />
       <Section>Who is this app for?</Section>
-      {([['elder', 'For myself'], ['helper', 'I am helping a parent or relative']] as const).map(([key, label]) => (
-        <Pressable key={key} accessibilityRole="radio" accessibilityState={{ checked: mode === key }} onPress={() => setMode(key)} style={{ opacity: mode === key ? 1 : .6 }}>
-          <Row icon={mode === key ? 'check' : undefined} title={label} />
-        </Pressable>
-      ))}
+      <Choice options={[['elder', 'For myself'], ['helper', 'I am helping a parent or relative']] as const} value={mode} onChange={setMode} />
       <Notice>{error}</Notice>
     </Screen>
   );

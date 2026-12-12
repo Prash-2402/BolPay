@@ -2,10 +2,8 @@ import { router } from 'expo-router';
 import { Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, Logo, ScriptWall } from '../../components/brand';
-import { useSession, Lang } from '../../state/session';
+import { LANGS, useSession } from '../../state/session';
 import { colors, fonts, space } from '../../theme';
-
-const LANGS: [Lang, string, string][] = [['hi', 'हिन्दी', 'भाषा चुनिए'], ['ta', 'தமிழ்', 'மொழியைத் தேர்ந்தெடுக்கவும்'], ['bn', 'বাংলা', 'ভাষা বেছে নিন'], ['en', 'English', 'Choose a language']];
 
 export default function Language() {
   const setLang = useSession(s => s.setLang);

@@ -122,6 +122,24 @@ export function Row({ icon, title, detail, right, rightDetail, onPress }: { icon
     </Pressable>
   );
 }
+// One choice from a short list. The chosen line has a filled ring, so it does not depend on colour alone.
+export function Choice<T extends string | number>({ options, value, onChange, disabled }: { options: readonly (readonly [T, string, string?])[]; value?: T; onChange: (value: T) => void; disabled?: boolean }) {
+  const ty = useType(), dark = useContext(Dark), fg = dark ? colors.cream : colors.maroon;
+  return (
+    <View accessibilityRole="radiogroup">
+      {options.map(([key, label, detail]) => (
+        <Pressable key={key} accessibilityRole="radio" accessibilityState={{ checked: key === value, disabled }} disabled={disabled} onPress={() => onChange(key)}
+          style={({ pressed }) => [s.row, { minHeight: 64, borderColor: dark ? colors.creamLine : colors.line, opacity: pressed ? .6 : 1 }]}>
+          <View style={[s.ring, { borderColor: fg }]}>{key === value ? <View style={[s.dot, { backgroundColor: fg }]} /> : null}</View>
+          <View style={{ flex: 1 }}>
+            <Body>{label}</Body>
+            {detail ? <Body muted style={{ fontSize: ty.small, lineHeight: ty.small * 1.45 }}>{detail}</Body> : null}
+          </View>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
 export function Card({ children }: { children: ReactNode }) {
   return <View style={s.card}>{children}</View>;
 }
@@ -145,6 +163,8 @@ const s = StyleSheet.create({
   button: { minHeight: 64, borderRadius: 8, borderWidth: 1.5, paddingHorizontal: space.l, paddingVertical: space.s, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s + 4 },
   iconButton: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
   row: { minHeight: 80, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s + 4, borderBottomWidth: 1 },
+  ring: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 14, height: 14, borderRadius: 7 },
   card: { borderWidth: 1, borderColor: colors.line, borderRadius: 8, padding: space.m, gap: space.s + 4 },
   notice: { flexDirection: 'row', gap: space.m, alignItems: 'center', borderLeftWidth: 4, paddingLeft: space.m, paddingVertical: space.s }
 });

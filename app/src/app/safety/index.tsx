@@ -18,6 +18,7 @@ export default function Safety() {
       <Notice>{message}</Notice>
       <Row icon="money" title="My limits" onPress={() => router.push('/safety/limits')} />
       <Row icon="shield" title="Stay safe from scams" onPress={() => router.push('/safety/lessons')} />
+      <Row icon="settings" title="Language, voice and text size" onPress={() => router.push('/settings')} />
       <Row icon="flag" title="My complaints" onPress={() => router.push('/safety/complaint')} />
       <Body muted>BolPay never calls you. Never share your PIN or code with anyone.</Body>
       {leaving ? <>

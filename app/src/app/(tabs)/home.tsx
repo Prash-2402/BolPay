@@ -37,6 +37,8 @@ export default function Home() {
   const talk = useTalk(lang), mic = talk.mic;
   const ctx = useRef<any>(initial(lang));
   const [reply, setReply] = useState('');
+  // The language was changed in Settings, not by speaking: start again in the new one.
+  useEffect(() => { if (ctx.current.lang !== lang) { ctx.current = initial(lang); setReply(''); } }, [lang]);
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState('');
   const [notes, setNotes] = useState<any[]>([]);

@@ -26,7 +26,8 @@ test.before(async () => {
     safety: await import('../server/safety/safety.js'),
     family: await import('../server/family/family.js'),
     circle: await import('../server/circle/circle.js'),
-    tokens: await import('../server/auth/tokens.js')
+    tokens: await import('../server/auth/tokens.js'),
+    profiles: await import('../server/users/profiles.js')
   };
 });
 test.after(async () => { if (m.pool) await m.pool.closePool(); });
@@ -57,6 +58,16 @@ test('refresh tokens rotate and old ones stop working', { skip }, async () => {
   const next = await m.sessions.refreshSession(s.refresh);
   await rejects(m.sessions.refreshSession(s.refresh), 'signed_out');
   assert.ok(next.access);
+});
+
+test('settings: language, voice speed and text size are saved, other values refused', { skip }, async () => {
+  const s = await m.sessions.signIn('9000000040', 'test');
+  await m.profiles.updateProfile(s.userId, { lang: 'ta', voiceSpeed: 'slow', textSize: 3 });
+  const { profile } = await m.profiles.getMe(s.userId);
+  assert.deepEqual([profile.lang, profile.voiceSpeed, profile.textSize], ['ta', 'slow', 3]);
+  await rejects(m.profiles.updateProfile(s.userId, { lang: 'fr' }), 'bad_lang');
+  await rejects(m.profiles.updateProfile(s.userId, { voiceSpeed: 'fast' }), 'bad_speed');
+  await rejects(m.profiles.updateProfile(s.userId, { textSize: 4 }), 'bad_size');
 });
 
 test('rule 1: no clear yes, no order', { skip }, async () => {
