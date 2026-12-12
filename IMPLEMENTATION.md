@@ -798,3 +798,19 @@ Still open (Verify or user action):
 - Faster voice: lines are saved on the server (`voice_cache`) and on the phone, likely lines are fetched ahead, and after 1.5 s the phone's own voice speaks instead. Gemini's free plan allows 10 spoken lines a day (HTTP 429 after that), so local testing uses `TTS_PROVIDER=device`: the phone's own voice.
 - Confirmed on the phone in English: one tap through to the practice payment for the electricity bill. Still to try on the phone: the unusual-bill second yes, Hindi, Tamil and Bengali.
 - In development builds the app logs `[talk]` steps (mic opened, ended, error codes), never words.
+
+### 2026-12-13: night build (local branch `night-work`), nothing tried on a phone
+One commit per item. No new migration. One new app package, `expo-camera` (section 6).
+- **Settings** (`app/src/app/settings.tsx`, from Help and safety): language, voice speed, text size. Used at once and saved; a spoken line shows the new voice speed or language.
+- **Family:** choose a role when inviting (`family/invite`), save a UPI ID with the 24-hour wait explained (`family/payee`), ask a helper from the bill screen (`family/ask`), "Did the money arrive?" on the member's Home (`family/received`). New route `GET /api/family/transfers`.
+- **Server fixes found on the way:** someone removed from the family can no longer be paid; a helper pays only the amount they saw; one bill cannot be paid twice through two requests; a helper's own payment shows as "Paid by family" and is left out of the elder's monthly total and daily limit; error codes are never shown as text.
+- **"How much did I pay this month?"** on Home, in four languages: this or last month, all bills or one kind (`detectPaidQuestion`, the `paidTotal` effect). Only confirmed payments count. Without a month word it is not recognised.
+- **Circles:** start a friends circle, QR and 8-digit code, voice notes (`components/voice-note.tsx`): record, hear, send. 60 seconds at most; the server reads the length from the recording.
+- **Scanning** (`app/src/app/scan.tsx`): reads only BolPay invites, and joining still needs a yes. `components/scanner.ts` loads the camera only if the APK has it; older APKs show no scan button. The phone's own camera can open an invite too (`+native-intent.ts`).
+- **Question of the day** (`shared/quiz.js`): 28 questions and riddles, read aloud, answered by tapping; nothing stored.
+- **Accessibility:** text size and the phone's font size are capped together; labels; 56 dp targets; contrast; a screen reader no longer announces text while the microphone is open.
+- **Tests:** 447 pass. New `tests/rules.test.js` for rules 3, 7, 9, 10, 11, 12 and 19.
+- How it was checked: `npm test`; the Android bundle exports; a type check and a walk through the screens in a web copy outside the repo with sample people (at the largest text size and 390 dp wide: every main screen in Hindi, Tamil and Bengali, most in English; one cut-off tab label found and fixed).
+- **Not checked:** anything on a phone. Most of all: recording and playing voice notes, the camera, TalkBack, spoken month questions in Hindi, Tamil and Bengali, invite links opened from the phone's camera.
+- **Not built: blocking screenshots (FLAG_SECURE).** Doing it for single screens needs Expo's `expo-screen-capture` (not in section 6) or our own Android code, which could not be compiled here. Recommended: approve the package.
+- Known: the second yes for an unusual bill is enforced in the app, not on the server. Helper and approver notices stay on Home after they are dealt with. People cannot leave a circle or block someone in the app yet (the server can block). Text filters cannot hear what is said in a voice note; people can report it. All new lines need a native-speaker check.

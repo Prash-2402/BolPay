@@ -40,7 +40,9 @@ It supports **Hindi, Tamil, Bengali and English**, including mixed speech such a
 - **See your money:** what you paid this month, receipts and complaints.
 - **Connect family** by QR code or invite code. The older person confirms every link and can remove it at any time.
 - **Send money to family**, only to saved people and only after a 24-hour wait.
-- **Join a circle**, such as a senior centre or friends group: a daily "I am fine today" check-in and messages. Circles have no money features.
+- **Ask how much you paid** this month or last month, by voice.
+- **Join or start a circle**, such as a senior centre or friends group: a daily "I am fine today" check-in, messages, voice notes and a question of the day. Circles have no money features.
+- **Change the language, voice speed and text size** in Settings.
 - **Stop all payments** with one button.
 
 ## Safety rules
@@ -70,7 +72,8 @@ The full list is in [PRODUCTION_README.md](PRODUCTION_README.md) (section 8) and
 | Speaking | The phone's own voice, or Gemini or Sarvam AI when they are set up |
 | Notifications to family phones | Code written. It needs a Firebase setup |
 | Translations | In all four languages, waiting for a check by native speakers |
-| Games, voice choices, recording voice notes | Planned |
+| Voice notes, question of the day, scanning invites, Settings | Built, not yet tried on a phone. Scanning needs a new APK |
+| Voice choices | Planned |
 
 ## How it works
 
@@ -155,7 +158,7 @@ Everything in practice mode works without keys. Keys go only in `.env`, which is
 npm test
 ```
 
-There are 425 tests. They cover understanding speech in four languages, consent, payment rules, family permissions, webhooks and translations. The server tests need `DATABASE_URL_TEST`. They **wipe that database**, so use a separate one. Without it, they are skipped.
+There are 447 tests. They cover understanding speech in four languages, consent, payment rules, family permissions, webhooks and translations. The server tests need `DATABASE_URL_TEST`. They **wipe that database**, so use a separate one. Without it, they are skipped.
 
 ## Project layout
 
