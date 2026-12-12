@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { inviteLink, readInvite } from '../shared/invites.js';
+import { QUIZ, quizOfDay } from '../shared/quiz.js';
+import { createScope } from '../server/scope.js';
 import { SCREEN_LINES, screenText } from '../shared/screens.js';
 
 const slots = s => (s.match(/\{\w+\}/g) ?? []).sort().join();
@@ -60,4 +62,23 @@ test('scanning reads only BolPay invites, never payment codes or websites', () =
 
 test('native parts added after the first APK are loaded only when the phone has them', () => {
   for (const [file, text] of sources) for (const name of ['expo-camera', 'expo-speech-recognition']) assert.doesNotMatch(text, new RegExp("(^|\\n)import (?!type)[^\\n]*from '" + name + "'"), file);
+});
+
+test('daily question: four languages in their own scripts, three different answers, changes at midnight in India', () => {
+  const scope = createScope(), own = { hi: 'Devanagari', ta: 'Tamil', bn: 'Bengali' };
+  for (const entry of QUIZ) {
+    assert.equal(entry.length, 4);
+    for (const line of entry) {
+      assert.equal(line.length, 4, line[0]);
+      ['hi', 'ta', 'bn'].forEach((lang, i) => {
+        assert.match(line[i + 1], new RegExp('\\p{Script=' + own[lang] + '}', 'u'));
+        for (const other of Object.values(own).filter(s => s !== own[lang])) assert.doesNotMatch(line[i + 1], new RegExp('\\p{Script=' + other + '}', 'u'));
+        assert.ok(scope.maySpeak(lang, line[i + 1]), line[i + 1]);
+      });
+    }
+    for (let i = 0; i < 4; i++) assert.equal(new Set(entry.slice(1).map(a => a[i])).size, 3, entry[0][i]);
+  }
+  const midnight = Date.UTC(2026, 11, 13, 18, 30);
+  assert.notEqual(quizOfDay('en', midnight - 1000).question, quizOfDay('en', midnight).question);
+  for (const lang of ['en', 'hi', 'ta', 'bn']) { const q = quizOfDay(lang, midnight); assert.equal(q.options.length, 3); assert.ok(q.options.includes(q.answer)); }
 });

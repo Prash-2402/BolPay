@@ -24,6 +24,7 @@ export default function Circle() {
   return (
     <Screen tab title="Circle">
       {circles?.length ? (done ? <Notice icon="check">Your circles can see you are fine today.</Notice> : <BigButton icon="check" label="I am fine today" busy={busy} onPress={() => run(async () => { await api('/api/checkins', { method: 'POST' }); setDone(true); })} />) : null}
+      <Row icon="question" title="Today's question" onPress={() => router.push('/circle/quiz')} />
       <Section>My circles</Section>
       {circles && !circles.length ? <Body muted>Join your senior centre or friends with a code from the organiser.</Body> : null}
       {circles?.map(c => <Row key={c.id} icon="circle" title={c.name} detail={c.organisation ?? undefined} onPress={() => router.push({ pathname: '/circle/[circleId]', params: { circleId: c.id, name: c.name, role: c.role } })} />)}
