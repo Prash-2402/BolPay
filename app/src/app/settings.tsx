@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { BigButton, Choice, Notice, Row, Screen, Section, useL } from '../components/ui';
+import { BigButton, Choice, Notice, Row, Screen, Section, useL, usesLocalDigits } from '../components/ui';
 import { VoiceCheck } from '../components/voice-check';
 import { useSilent } from '../state/silent';
 import { useAction } from '../components/use-action';
@@ -51,7 +51,7 @@ export default function Settings() {
       <Section>How fast BolPay speaks</Section>
       <Choice options={SPEEDS} value={me?.profile.voiceSpeed ?? 'normal'} onChange={voiceSpeed => choose({ voiceSpeed })} />
       <Section>Numbers</Section>
-      <Choice options={[['local', 'In my language'], ['plain', '0 1 2 3']] as const} value={me?.profile.regionalNumbers === false ? 'plain' : 'local'} onChange={v => choose({ regionalNumbers: v === 'local', textSize: me?.profile.textSize ?? 1 })} />
+      <Choice options={[['local', 'In my language'], ['plain', '0 1 2 3']] as const} value={usesLocalDigits(lang, me?.profile.regionalNumbers) ? 'local' : 'plain'} onChange={v => choose({ regionalNumbers: v === 'local', textSize: me?.profile.textSize ?? 1 })} />
       <Section>Text size</Section>
       <Choice options={SIZES} value={me?.profile.textSize ?? 1} onChange={textSize => choose({ textSize })} />
       {blocked.length ? <Section>Blocked people</Section> : null}

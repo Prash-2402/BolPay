@@ -1,6 +1,8 @@
 // Server safety rules against a real Postgres (DATABASE_URL_TEST). The test database is wiped first.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { createHmac } from 'node:crypto';
 
 const url = process.env.DATABASE_URL_TEST;
 const skip = url ? false : 'DATABASE_URL_TEST not set';
@@ -21,7 +23,9 @@ test.before(async () => {
     pool,
     sessions: await import('../server/auth/sessions.js'),
     bills: await import('../server/bills/saved-bills.js'),
-    orders: await import('../server/payments/orders.js'),
+    orders: await withChallenges(await import('../server/payments/orders.js')),
+    challenge: await import('../server/payments/challenge.js'),
+    webhooks: await import('../server/payments/webhooks.js'),
     merchants: await import('../server/payments/merchants.js'),
     risk: await import('../server/payments/risk.js'),
     userReminders: await import('../server/reminders/user-reminders.js'),
@@ -36,6 +40,21 @@ test.before(async () => {
   };
 });
 test.after(async () => { if (m.pool) await m.pool.closePool(); });
+
+// Every order needs a server-issued challenge (E1). Tests that are about other rules get one automatically, exactly
+// as the app does; consent.challenge: false (or a string) is passed through untouched to test the challenge itself.
+async function withChallenges(orders) {
+  const { issueChallenge } = await import('../server/payments/challenge.js');
+  return { ...orders, rawCreateOrder: orders.createOrder, createOrder: async (userId, deviceId, body) => {
+    if (!body?.consent || 'challenge' in body.consent) {
+      const consent = body?.consent && body.consent.challenge === false ? { ...body.consent, challenge: undefined } : body?.consent;
+      return orders.createOrder(userId, deviceId, { ...body, consent });
+    }
+    const amount_paise = Number(body.amount_paise);
+    const { challenge } = Number.isSafeInteger(amount_paise) && amount_paise > 0 ? await issueChallenge(userId, deviceId, { ...body, amount_paise }).catch(() => ({ challenge: 'x'.repeat(30) })) : { challenge: 'x'.repeat(30) };
+    return orders.createOrder(userId, deviceId, { ...body, consent: { ...body.consent, challenge } });
+  } };
+}
 
 let n = 0;
 async function user(phone) {
@@ -132,6 +151,11 @@ test('UPI link only from APPROVED', { skip }, async () => {
   const u = await user('9000000008'); const f = await billOf(u, 'electricity');
   const o = await m.orders.createOrder(u.id, u.dev, order(f));
   await m.orders.startUpi(u.id, o.id);
+  // Coming back to a practice payment shows the same practice screen: no second link, no second provider order.
+  const again = await m.orders.startUpi(u.id, o.id);
+  assert.deepEqual([again.practice, again.intentLink], [true, null]);
+  assert.equal((await m.pool.query('SELECT provider_order_id FROM orders WHERE id = $1', [o.id])).rows[0].provider_order_id, 'demo_' + o.id);
+  await m.orders.cancelOrder(u.id, o.id);
   await rejects(m.orders.startUpi(u.id, o.id), 'not_approved');
 });
 
@@ -532,7 +556,7 @@ test('rule 18: the same phone signing in again keeps its place; a guessed key do
   await m.sessions.signOut(dev(a));
   const b = await m.sessions.signIn('9000000030', 'phone', a.deviceKey);
   assert.equal(dev(b), dev(a));
-  assert.deepEqual(await m.orders.payReady(b.userId, dev(b)), { ok: true });
+  assert.deepEqual(await m.orders.payReady(b.userId, dev(b)), { ok: true, realUpi: true });
   const thief = await m.sessions.signIn('9000000030', 'phone', 'a-guessed-key');
   assert.notEqual(dev(thief), dev(a));
 });
@@ -747,4 +771,160 @@ test('circles: only new messages are sent, unread is counted, and a question hid
   await rejects(m.circle.addQuestion(a.id, id, { question: 'Send money to a@okbank?', answers: ['Yes', 'No'] }), 'not_allowed_text');
   await rejects(m.circle.addQuestion(a.id, id, { question: 'One?', answers: ['Yes'] }), 'bad_question');
   await m.circle.checkin(a.id, id); assert.equal((await m.circle.listCircles(a.id))[0].fine_today, true);
+});
+
+// ---- Evaluation fixes (IMPROVEMENT_PLAN.md) ----
+
+test('E1: a yes counts only with the server challenge for this phone, payee and amount, once', { skip }, async () => {
+  const u = await user('9000000200'), other = await user('9000000201');
+  const f = await billOf(u, 'electricity');
+  const body = (consent = {}) => order(f, { consent });
+  const fresh = (b = order(f), who = u) => m.challenge.issueChallenge(who.id, who.dev, b).then(r => r.challenge);
+  await rejects(m.orders.createOrder(u.id, u.dev, body({ challenge: false })), 'no_challenge');
+  await rejects(m.orders.createOrder(u.id, u.dev, body({ challenge: 'y'.repeat(32) })), 'challenge_mismatch');
+  // Issued for another amount, another bill, another person or another phone: refused the same way.
+  await rejects(m.orders.createOrder(u.id, u.dev, body({ challenge: await fresh({ ...order(f), amount_paise: f.amountPaise + 100 }) })), 'challenge_mismatch');
+  const water = await billOf(u, 'water');
+  await rejects(m.orders.createOrder(u.id, u.dev, body({ challenge: await fresh(order(water)) })), 'challenge_mismatch');
+  await rejects(m.orders.createOrder(u.id, u.dev, body({ challenge: await fresh(order(f), other) })), 'challenge_mismatch');
+  const second = await m.sessions.signIn('9000000200', 'second phone');
+  await rejects(m.orders.createOrder(u.id, m.tokens.verifyAccess(second.access).deviceId, body({ challenge: await fresh() })), 'challenge_mismatch');
+  // A refusal (scam question) keeps the challenge usable; a made order uses it up.
+  const ch = await fresh();
+  await rejects(m.orders.createOrder(u.id, u.dev, body({ challenge: ch, scam_answer: undefined })), 'scam_question');
+  const o = await m.orders.createOrder(u.id, u.dev, body({ challenge: ch }));
+  assert.equal(o.state, 'APPROVED');
+  await rejects(m.orders.createOrder(u.id, u.dev, { ...body({ challenge: ch }), idempotency_key: 'another-key-1' }), 'challenge_used');
+  // Expired.
+  const old = await fresh(order(water));
+  await m.pool.query("UPDATE pay_challenges SET expires_at = now() - interval '1 second' WHERE used_at IS NULL AND user_id = $1", [u.id]);
+  await rejects(m.orders.createOrder(u.id, u.dev, order(water, { consent: { challenge: old } })), 'challenge_expired');
+  // The event keeps the challenge and what the phone said about its lock, never the words themselves.
+  const ev = (await m.pool.query("SELECT payload FROM payment_events WHERE order_id = $1 AND to_state = 'CREATED'", [o.id])).rows[0].payload;
+  assert.ok(ev.challengeId); assert.equal(ev.identity, 'unknown'); assert.ok(!JSON.stringify(ev).includes('haan'));
+  await rejects(m.challenge.issueChallenge(u.id, u.dev, { kind: 'bill', amount_paise: 100 }), 'bad_target');
+});
+
+test('E2: NEW_DEVICE_WAIT_MINUTES stops a new phone from paying, on the server, until the wait is over', { skip }, async () => {
+  const u = await user('9000000202'); const f = await billOf(u, 'electricity');
+  const o = await m.orders.createOrder(u.id, u.dev, order(f)); // made before the wait was switched on
+  process.env.NEW_DEVICE_WAIT_MINUTES = '1440';
+  try {
+    await rejects(m.orders.payReady(u.id, u.dev), 'new_phone_wait');
+    await rejects(m.orders.createOrder(u.id, u.dev, order(await billOf(u, 'water'))), 'new_phone_wait');
+    await rejects(m.orders.startUpi(u.id, o.id, undefined, u.dev), 'new_phone_wait');
+    await m.pool.query("UPDATE devices SET created_at = now() - interval '25 hours' WHERE id = $1", [u.dev]);
+    assert.equal((await m.orders.payReady(u.id, u.dev)).ok, true);
+    assert.equal((await m.orders.startUpi(u.id, o.id, undefined, u.dev)).practice, true);
+  } finally { delete process.env.NEW_DEVICE_WAIT_MINUTES; }
+  assert.equal((await m.orders.payReady(u.id, u.dev)).ok, true); // off by default (the owner's choice)
+});
+
+test('E4: codes on screen are refused whenever real money or real bills could move', { skip }, async () => {
+  const otp = await import('../server/auth/otp.js');
+  process.env.OTP_PROVIDER = 'screen';
+  try {
+    assert.ok((await otp.startOtp('9000000203', '10.0.0.1')).code);
+    for (const [k, v] of [['CASHFREE_ENV', 'production'], ['BILL_PROVIDER', 'bbps'], ['RECHARGE_PROVIDER', 'cashfree']]) {
+      process.env[k] = v;
+      try { await rejects(otp.startOtp('9000000204', '10.0.0.1'), 'key_not_set'); } finally { if (k === 'BILL_PROVIDER') process.env[k] = 'demo'; else delete process.env[k]; }
+    }
+  } finally { delete process.env.OTP_PROVIDER; }
+});
+
+test('H6: REAL_UPI=off makes scanned codes and saved shops practice, labelled practice', { skip }, async () => {
+  const { createScan } = await import('../server/scan/scan.js');
+  const u = await user('9000000205');
+  process.env.REAL_UPI = 'off';
+  try {
+    assert.equal((await m.orders.payReady(u.id, u.dev)).realUpi, false);
+    const s = await createScan(u.id, 'upi://pay?pa=ravi.stores@okbank&pn=Ravi%20Stores&am=10');
+    const o = await m.orders.createOrder(u.id, u.dev, scanOrder(s, 1000));
+    const up = await m.orders.startUpi(u.id, o.id);
+    assert.equal(up.practice, true); assert.equal(up.intentLink, null);
+    const done = await m.orders.demoComplete(u.id, o.id, 'success');
+    assert.equal(done.state, 'SENT_UNVERIFIED'); assert.equal(done.test, 'practice');
+    const shop = await m.merchants.addMerchant(u.id, { qr: 'upi://pay?pa=milk.shop@okbank&pn=Milk%20Shop', nickname: 'milk' });
+    const mo = await m.orders.createOrder(u.id, u.dev, { kind: 'merchant', merchant_id: shop.id, amount_paise: 2000, idempotency_key: 'shop-prac-1', consent: { utterance: 'haan', lang: 'hi', amount_paise: 2000, scam_answer: 'no' } });
+    assert.equal((await m.orders.startUpi(u.id, mo.id)).practice, true);
+    const paid = await m.orders.demoComplete(u.id, mo.id, 'success');
+    assert.equal(paid.state, 'RECEIVED_CONFIRMED'); assert.equal(paid.test, 'practice');
+  } finally { delete process.env.REAL_UPI; }
+  assert.equal((await m.orders.payReady(u.id, u.dev)).realUpi, true);
+});
+
+test('E11: a payment left half-way is listed for Home until it is settled', { skip }, async () => {
+  const u = await user('9000000206'); const f = await billOf(u, 'electricity');
+  const o = await m.orders.createOrder(u.id, u.dev, order(f));
+  assert.deepEqual(await m.orders.openOrders(u.id), []);
+  await m.orders.startUpi(u.id, o.id);
+  assert.deepEqual((await m.orders.openOrders(u.id)).map(x => [x.id, x.state]), [[o.id, 'UPI_PENDING']]);
+  assert.equal((await m.orders.startUpi(u.id, o.id)).practice, true); // the practice screen comes back after leaving it
+  assert.equal((await m.pool.query("SELECT count(*)::int AS n FROM payment_events WHERE order_id = $1 AND to_state = 'UPI_PENDING'", [o.id])).rows[0].n, 1);
+  await m.orders.demoComplete(u.id, o.id, 'success');
+  assert.deepEqual(await m.orders.openOrders(u.id), []);
+});
+
+// The whole journey with Cashfree's test API played by a fake: no keys, no network. A real sandbox run is still needed.
+function fakeReq(raw, headers) { const r = Readable.from([Buffer.from(raw)]); r.headers = headers; return r; }
+function fakeRes() { const r = { status: 0, body: null, writeHead(s) { r.status = s; }, end(b) { r.body = b && JSON.parse(b); } }; return r; }
+function signed(body) {
+  const raw = JSON.stringify(body), ts = String(Math.floor(Date.now() / 1000));
+  return fakeReq(raw, { 'x-webhook-timestamp': ts, 'x-webhook-signature': createHmac('sha256', 'test-secret').update(ts + raw).digest('base64') });
+}
+const paidEvent = (providerOrderId, rupees, id = 1) => ({ type: 'PAYMENT_SUCCESS_WEBHOOK', data: { order: { order_id: providerOrderId, order_amount: rupees, order_currency: 'INR' }, payment: { cf_payment_id: id, payment_status: 'SUCCESS' } } });
+
+test('E8: full lifecycle with a fake Cashfree: yes, order, checkout, signed webhook, biller paid, receipt', { skip }, async () => {
+  const u = await user('9000000207');
+  await withCashfree((url, o) => o.method === 'POST' ? { payment_session_id: 'session_life_1' } : { order_status: 'ACTIVE' }, async calls => {
+    const f = await billOf(u, 'electricity');
+    const o = await m.orders.createOrder(u.id, u.dev, order(f));
+    assert.equal(o.state, 'APPROVED');
+    const up = await m.orders.startUpi(u.id, o.id, 'https://bolpay.example', u.dev);
+    assert.match(up.checkoutPath, /session=session_life_1/);
+    assert.equal(calls[0].body.order_meta.notify_url, 'https://bolpay.example/api/webhooks/cashfree/pg');
+    const pid = (await m.pool.query('SELECT provider_order_id, upi_claimed_at FROM orders WHERE id = $1', [o.id])).rows[0];
+    assert.match(pid.provider_order_id, /^bp_/); assert.equal(pid.upi_claimed_at, null);
+    // Tampered signature, then a wrong amount: both ignored.
+    const bad = signed(paidEvent(pid.provider_order_id, f.amountPaise / 100)); bad.headers['x-webhook-signature'] = 'AAAA';
+    let res = fakeRes(); await m.webhooks.cashfreePg(bad, res); assert.equal(res.status, 401);
+    res = fakeRes(); await m.webhooks.cashfreePg(signed(paidEvent(pid.provider_order_id, 1)), res); assert.equal(res.status, 200);
+    assert.equal((await m.pool.query('SELECT state FROM orders WHERE id = $1', [o.id])).rows[0].state, 'UPI_PENDING');
+    // The real one, twice (Cashfree retries): paid once, receipt once.
+    for (let i = 0; i < 2; i++) { res = fakeRes(); await m.webhooks.cashfreePg(signed(paidEvent(pid.provider_order_id, f.amountPaise / 100, 77)), res); assert.equal(res.status, 200); }
+    const done = await m.orders.getOrder(u.id, o.id);
+    assert.equal(done.state, 'BILL_CONFIRMED'); assert.ok(done.receipt.reference); assert.equal(done.test, 'sandbox');
+    assert.deepEqual(done.timeline.map(e => e.to_state), ['CREATED', 'APPROVED', 'UPI_PENDING', 'UPI_PAID', 'BILL_PENDING', 'BILL_CONFIRMED']);
+    assert.equal((await m.pool.query('SELECT count(*)::int AS n FROM receipts WHERE order_id = $1', [o.id])).rows[0].n, 1);
+  });
+});
+
+test('E5: the payment partner is called with no lock held; a failed call can be retried, a cancel wins', { skip }, async () => {
+  const u = await user('9000000208');
+  const real = globalThis.fetch;
+  Object.assign(process.env, { PAYMENT_PROVIDER: 'cashfree', CASHFREE_PG_APP_ID: 'id', CASHFREE_PG_SECRET: 'test-secret' });
+  let mode = 'fail', release;
+  globalThis.fetch = async (url, o) => {
+    if (mode === 'fail') return new Response('{}', { status: 500 });
+    if (mode === 'slow') await new Promise(r => { release = r; });
+    return new Response(JSON.stringify(o.method === 'POST' ? { payment_session_id: 'session_slow_1' } : { order_status: 'TERMINATED' }), { status: 200 });
+  };
+  try {
+    const f = await billOf(u, 'electricity');
+    const o = await m.orders.createOrder(u.id, u.dev, order(f));
+    await rejects(m.orders.startUpi(u.id, o.id), 'provider_error');
+    assert.equal((await m.pool.query('SELECT state, upi_claimed_at FROM orders WHERE id = $1', [o.id])).rows[0].upi_claimed_at, null); // can try again
+    mode = 'slow';
+    const starting = m.orders.startUpi(u.id, o.id);
+    while (!release) await new Promise(r => setTimeout(r, 5));
+    // While the partner is answering, the row is not locked: another request is answered at once, not blocked.
+    await rejects(m.orders.startUpi(u.id, o.id), 'not_approved');
+    assert.equal((await m.orders.cancelOrder(u.id, o.id)).state, 'CANCELLED');
+    release();
+    await rejects(starting, 'not_approved');
+    assert.equal((await m.pool.query('SELECT state FROM orders WHERE id = $1', [o.id])).rows[0].state, 'CANCELLED');
+  } finally {
+    globalThis.fetch = real; process.env.PAYMENT_PROVIDER = 'demo';
+    delete process.env.CASHFREE_PG_APP_ID; delete process.env.CASHFREE_PG_SECRET;
+  }
 });

@@ -28,9 +28,12 @@ function testCode(phone) {
 
 // OTP_PROVIDER=screen is for a demo website: the code is shown on the page, because no SMS is sent. Anyone can then sign in
 // with any number, so it is refused as soon as real payments are on.
+// Any path where real money or a real bill could move (E4). One of these on, and codes are never shown on screen.
+export const realMoneyOn = () => process.env.CASHFREE_ENV === 'production' || (process.env.BILL_PROVIDER || 'demo') !== 'demo' ||
+  (process.env.RECHARGE_PROVIDER || 'demo') !== 'demo';
 const showsCode = () => {
   if (process.env.OTP_PROVIDER !== 'screen') return false;
-  if (process.env.CASHFREE_ENV === 'production') throw new HttpError(503, 'key_not_set');
+  if (realMoneyOn()) throw new HttpError(503, 'key_not_set');
   return true;
 };
 

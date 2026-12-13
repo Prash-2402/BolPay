@@ -6,7 +6,7 @@ import { registerPush } from './push';
 
 export type Lang = 'en' | 'hi' | 'ta' | 'bn' | 'kn' | 'ml' | 'mr' | 'te';
 export const LANGS: [Lang, string, string][] = [['hi', 'हिन्दी', 'भाषा चुनिए'], ['kn', 'ಕನ್ನಡ', 'ಭಾಷೆ ಆಯ್ಕೆ ಮಾಡಿ'], ['ta', 'தமிழ்', 'மொழியைத் தேர்ந்தெடுக்கவும்'], ['te', 'తెలుగు', 'భాషను ఎంచుకోండి'], ['ml', 'മലയാളം', 'ഭാഷ തിരഞ്ഞെടുക്കുക'], ['mr', 'मराठी', 'भाषा निवडा'], ['bn', 'বাংলা', 'ভাষা বেছে নিন'], ['en', 'English', 'Choose a language']];
-type Me = { user: { id: string; phone: string }; profile: { name: string | null; lang: Lang; mode: 'elder' | 'helper'; textSize: number; voiceSpeed: 'slow' | 'normal'; voiceId?: string | null; regionalNumbers?: boolean }; serverMode: { payments: string; bills: string; realMoney?: boolean } };
+type Me = { user: { id: string; phone: string }; profile: { name: string | null; lang: Lang; mode: 'elder' | 'helper'; textSize: number; voiceSpeed: 'slow' | 'normal'; voiceId?: string | null; regionalNumbers?: boolean | null }; serverMode: { payments: string; bills: string; realMoney?: boolean } };
 
 type S = {
   ready: boolean; me: Me | null; lang: Lang;

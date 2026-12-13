@@ -392,12 +392,34 @@ function pageFor(route) {
   return path.extname(route) ? route : '/app/index.html'; // the app finds its own screen from the address
 }
 
+// Security headers for every page (HANDOVER 7.12). The QR reader fetches its WASM from jsDelivr, and checkout.html runs
+// Cashfree's own script; nothing else outside this site may run. Pages can never be shown inside another site's frame.
+const CSP = {
+  'default-src': "'self'", 'script-src': "'self' 'wasm-unsafe-eval'", 'style-src': "'self' 'unsafe-inline'", 'img-src': "'self' data: blob:",
+  'media-src': "'self' data: blob:", 'font-src': "'self' data:", 'connect-src': "'self' https://fastly.jsdelivr.net https://cdn.jsdelivr.net",
+  'worker-src': "'self' blob:", 'frame-src': "'none'", 'object-src': "'none'", 'base-uri': "'self'", 'form-action': "'self'", 'frame-ancestors': "'none'"
+};
+const CHECKOUT = { ...CSP, 'script-src': CSP['script-src'] + ' https://sdk.cashfree.com', 'connect-src': CSP['connect-src'] + ' https://*.cashfree.com',
+  'frame-src': 'https://*.cashfree.com', 'form-action': "'self' https://*.cashfree.com" };
+const policy = rules => Object.entries(rules).map(([k, v]) => k + ' ' + v).join('; ');
+const PAGE_CSP = policy(CSP), CHECKOUT_CSP = policy(CHECKOUT);
+function securityHeaders(req, res, route) {
+  res.setHeader('Content-Security-Policy', route === '/checkout.html' ? CHECKOUT_CSP : PAGE_CSP);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(), payment=(), usb=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  if (isPublic || req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     let route;
     try { route = decodeURIComponent(req.url.split('?')[0]); }
     catch { return json(res, 400, { error: 'invalid_path' }); }
     if (req.method === 'GET' && route === '/healthz') return json(res, 200, { ok: true });
+    securityHeaders(req, res, route);
     if (req.method === 'GET' && route === '/api/config') {
       const open = unlocked(req);
       return json(res, 200, {

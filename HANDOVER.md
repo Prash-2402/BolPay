@@ -14,7 +14,18 @@ Written 13 December 2026 for the next Claude session. **Read this first.** Where
 | Last pushed commit | Run `git log -1 origin/main`. Everything in this file is on `main` |
 | Tests | 519 pass, 0 fail (`npm test`) |
 
-### Newest work (pushed 13 December 2026, least tested by hand)
+### Latest session (13 December 2026, after an outside review): NOT committed yet
+
+`IMPROVEMENT_PLAN.md` lists every change and why. In short: server-issued payment challenge for every yes
+(migration `009`, `server/payments/challenge.js`); `NEW_DEVICE_WAIT_MINUTES` enforced on the server (off by
+default, as the owner wants); phone lock falls back to the phone's PIN and is recorded; screen codes refused with
+any real-money setting; `startUpi` no longer holds a lock while calling Cashfree; `REAL_UPI=off` for the demo
+site; news older than 7 days hidden; Tamil and Malayalam default to 0-9; phone numbers and payment details no
+longer in page addresses; security headers; one screen for risk warning plus scam question; "payment still being
+checked" card on Home; consent benchmark (`npm run bench:consent`); `npm run test:report`; GitHub Action.
+**Set `REAL_UPI=off` on Render.** Migration `009` runs by itself on deploy (the Docker start runs `migrate.js`).
+
+### Earlier work (pushed 13 December 2026, least tested by hand)
 
 Run `git status` before anything destructive, in case a later session left work uncommitted.
 

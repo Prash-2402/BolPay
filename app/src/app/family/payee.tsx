@@ -6,6 +6,7 @@ import { useAction } from '../../components/use-action';
 import { api } from '../../api/client';
 import { confirmIdentity } from '../../state/lock';
 import { useSession } from '../../state/session';
+import { handoff } from '../../state/handoff';
 
 export default function Payee() {
   const { linkId, name: known } = useLocalSearchParams<{ linkId: string; name?: string }>();
@@ -17,7 +18,7 @@ export default function Payee() {
     setSaved(await api('/api/family/payees', { method: 'POST', body: JSON.stringify({ family_link_id: linkId, name, vpa }) }));
   });
   if (saved) return (
-    <Screen back title={name} footer={<>{saved.now ? <BigButton label={L('Send to {name}', { name })} onPress={() => router.replace({ pathname: '/family/send', params: { words: name } })} /> : null}<BigButton label="Back" kind={saved.now ? 'secondary' : 'primary'} onPress={() => router.back()} /></>}>
+    <Screen back title={name} footer={<>{saved.now ? <BigButton label={L('Send to {name}', { name })} onPress={() => { handoff.setSend({ words: name }); router.replace('/family/send'); }} /> : null}<BigButton label="Back" kind={saved.now ? 'secondary' : 'primary'} onPress={() => router.back()} /></>}>
       <Notice icon="check">{saved.now ? L('Saved. You can send money to {name} now.', { name }) : L('Saved. You can send money to {name} after {time}.', { name, time: shortTime(lang, saved.usable_after) })}</Notice>
     </Screen>
   );

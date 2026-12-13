@@ -7,6 +7,7 @@ import { useByVoice } from '../../voice/navigate';
 import { PaymentBlocked, usePayment } from '../../components/pay';
 import { api } from '../../api/client';
 import { useSession } from '../../state/session';
+import { handoff } from '../../state/handoff';
 import { space } from '../../theme';
 import { amountInWords } from '../../../../shared/regional.js';
 import { findPerson } from '../../../../shared/names.js';
@@ -18,7 +19,7 @@ export default function Send() {
   const toAdd = links?.filter(l => !payees?.some(p => p.linkId === l.id)) ?? []; // an ID can be changed from Family
   const paise = Math.round(Number(amount) * 100) || 0;
   // "Send 500 to Ravi" brings the words here: the amount and the saved person are filled in, then read back.
-  const { amount: saidAmount, words } = useLocalSearchParams<{ amount?: string; words?: string }>();
+  const [{ amount: saidAmount, words }] = useState(handoff.takeSend);
   const named = (texts: string[], list: any[] | null) => findPerson(list?.filter(p => new Date(p.usableAfter) <= new Date()) ?? [], texts) as any;
   const [ready, setReady] = useState(false); // the mic waits until the words are used, so it asks the right question
   useEffect(() => { if (!payees) return; if (!payee) { const p = words && named([words], payees); if (p) setPayee(p); if (Number(saidAmount)) { setAmount(saidAmount!); if (p) setConfirm(true); } } setReady(true); }, [payees]);
