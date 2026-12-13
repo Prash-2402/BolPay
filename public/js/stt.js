@@ -1,7 +1,7 @@
 import * as browser from './stt-browser.js';
 import * as wispr from './stt-wispr.js';
 // stt-wispr.js records audio for the server, which picks Gemini or its Wispr backup.
-const labels = { gemini:'Voice: Gemini ✓', wispr:'Voice: Wispr Flow ✓' };
+const labels = { gemini:'Voice: Gemini ✓', wispr:'Voice: Wispr Flow ✓', sarvam:'Voice: Sarvam ✓' };
 const unavailable = 'Voice: Browser (cloud voice unavailable, fell back)';
 let provider = browser, failures = 0;
 export let badge = 'Voice: Browser (no voice API key set)';
@@ -12,7 +12,7 @@ export async function init() {
     const response = await fetch('/api/config');
     const { engine, locked } = await response.json();
     provider = browser; failures = 0;
-    if (engine && wispr.available) { provider = wispr; badge = labels[engine]; }
+    if (engine && wispr.available) { provider = wispr; badge = labels[engine] ?? 'Voice: cloud ✓'; }
     else if (engine) badge = unavailable;
     else badge = locked ? 'Voice: Browser (enter the access code in Settings for AI)' : 'Voice: Browser (no voice API key set)';
   } catch { badge = unavailable; }

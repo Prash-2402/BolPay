@@ -3,10 +3,13 @@ const steps = {
   hi: ['बोलिए', 'सुनिए', 'हाँ कहिए', 'शुरू करें'],
   ta: ['பேசுங்கள்', 'கேளுங்கள்', 'ஆம் சொல்லுங்கள்', 'தொடங்குங்கள்'],
   kn: ['ಮಾತನಾಡಿ', 'ಕೇಳಿ', 'ಹೌದು ಎನ್ನಿ', 'ಪ್ರಾರಂಭಿಸಿ'],
+  te: ['మాట్లాడండి', 'వినండి', 'అవును అనండి', 'ప్రారంభించండి'],
+  ml: ['സംസാരിക്കൂ', 'കേൾക്കൂ', 'അതെ എന്ന് പറയൂ', 'തുടങ്ങാം'],
+  mr: ['बोला', 'ऐका', 'हो म्हणा', 'सुरू करा'],
   bn: ['বলুন', 'শুনুন', 'হ্যাঁ বলুন', 'শুরু করুন'],
 };
 
-// "Speak" in many Indian languages, for the background only. BolPay itself supports English, Hindi, Kannada, Tamil and Bengali.
+// "Speak" in many Indian languages, for the background only. BolPay itself supports eight of them.
 const speakWords = [
   ['hi','बोलिए'], ['ta','பேசுங்கள்'], ['bn','বলুন'], ['te','మాట్లాడండి'], ['gu','બોલો'], ['kn','ಮಾತನಾಡಿ'], ['pa','ਬੋਲੋ'],
   ['ml','സംസാരിക്കൂ'], ['or','କୁହନ୍ତୁ'], ['mr','बोला'], ['ur','بولیے'], ['as','কওক'], ['ne','बोल्नुहोस्'], ['en','Speak']
@@ -38,6 +41,12 @@ export function lineIcon(name) {
   use.setAttribute('href', '#i-' + name);
   svg.append(use);
   return svg;
+}
+
+export function closeIntro() {
+  document.getElementById('introCover').hidden = true;
+  document.body.classList.remove('intro-open');
+  document.querySelector('main').inert = false;
 }
 
 export function initIntro({ onOpen }) {

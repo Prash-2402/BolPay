@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#EFEEE8"><link rel="icon" href="/logo.svg" type="image/svg+xml"><title>BolPay · Voice payments</title><link rel="stylesheet" href="/css/styles.css"></head>
+<html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#111111"><link rel="icon" href="/logo.svg" type="image/svg+xml"><title>BolPay · Voice payments</title><link rel="stylesheet" href="/css/styles.css"></head>
 <body class="intro-open">
 <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V22m-4 0h8"/></symbol>
@@ -27,7 +27,7 @@
       <div>
         <div class="hero-brand"><span class="logo" aria-hidden="true"></span><h1 id="landingTitle">BolPay</h1></div>
         <p class="tagline">Pay your bills by speaking.</p>
-        <p class="hero-note">Available in English, Hindi, Kannada, Tamil and Bengali.</p>
+        <p class="hero-note">Available in English, Hindi, Kannada, Tamil, Telugu, Malayalam, Marathi and Bengali.</p>
         <button id="coverBegin" class="open-app" type="button">Open BolPay</button>
       </div>
       <div class="sample" role="group" aria-label="Sample conversation">
@@ -50,6 +50,10 @@
         <li><svg aria-hidden="true"><use href="#i-speaker"/></svg><span>Hear the amount before you pay.</span></li>
         <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>Say yes, then enter your PIN.</span></li>
       </ol>
+    </section>
+    <section class="what">
+      <h2>Pension schemes</h2>
+      <div><p>Answer a few questions and see which government pensions may fit you, with links to the official sites.</p><a class="button positive" href="/pension">Find schemes for me</a></div>
     </section>
     <section class="trust">
       <h2>Made for trust</h2>
@@ -87,23 +91,25 @@
 </section>
 <main class="shell" inert>
 <header><div class="brand"><span class="logo" aria-hidden="true"></span>BolPay</div>
-<div id="tools" hidden><nav aria-label="Language"><button data-lang="hi" aria-label="हिन्दी">हि</button><button data-lang="kn" aria-label="ಕನ್ನಡ">ಕ</button><button data-lang="ta" aria-label="தமிழ்">த</button><button data-lang="bn" aria-label="বাংলা">বা</button><button data-lang="en" aria-label="English">En</button></nav><button id="settingsToggle" class="icon-btn" aria-label="Settings" aria-expanded="false"><svg aria-hidden="true"><use href="#i-settings"/></svg></button></div></header>
+<div id="tools" hidden><select id="language" aria-label="Language"><option value="hi" lang="hi">हिन्दी</option><option value="kn" lang="kn">ಕನ್ನಡ</option><option value="ta" lang="ta">தமிழ்</option><option value="te" lang="te">తెలుగు</option><option value="ml" lang="ml">മലയാളം</option><option value="mr" lang="mr">मराठी</option><option value="bn" lang="bn">বাংলা</option><option value="en" lang="en">English</option></select><button id="settingsToggle" class="icon-btn" aria-label="Settings" aria-expanded="false"><svg aria-hidden="true"><use href="#i-settings"/></svg></button></div></header>
 <div class="workspace">
 <section id="settings" class="panel" hidden><form id="accessForm" hidden><label for="accessCode">Access code for AI features</label><div class="input-row"><input id="accessCode" type="password" required maxlength="200" autocomplete="off"><button>Unlock</button></div></form><output id="accessStatus" for="accessCode"></output><form id="contactForm"><label for="phone">Family mobile number (+91)</label><div class="input-row"><input id="phone" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required placeholder="10 digits" autocomplete="off"><button>Save</button></div><output id="saved"></output></form><label for="speed">Voice speed</label><select id="speed"><option value="0.95">Normal</option><option value="0.75">Slow</option></select></section>
 <section id="picker">
   <div class="intro">
-  <h1>भाषा चुनिए</h1><p><span lang="kn">ಭಾಷೆ ಆಯ್ಕೆ ಮಾಡಿ</span><br><span lang="ta">மொழியைத் தேர்ந்தெடுக்கவும்</span><br><span lang="bn">ভাষা বেছে নিন</span><br><span lang="en">Choose a language</span></p></div>
-  <div class="languages"><button data-intro-lang="hi" lang="hi">हिन्दी<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button data-intro-lang="kn" lang="kn">ಕನ್ನಡ<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button data-intro-lang="ta" lang="ta">தமிழ்<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button data-intro-lang="bn" lang="bn">বাংলা<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button data-intro-lang="en" lang="en">English<svg aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+  <h1>भाषा चुनिए</h1><p><span lang="kn">ಭಾಷೆ ಆಯ್ಕೆ ಮಾಡಿ</span><br><span lang="ta">மொழியைத் தேர்ந்தெடுக்கவும்</span><br><span lang="te">భాషను ఎంచుకోండి</span><br><span lang="ml">ഭാഷ തിരഞ്ഞെടുക്കുക</span><br><span lang="mr">भाषा निवडा</span><br><span lang="bn">ভাষা বেছে নিন</span><br><span lang="en">Choose a language</span></p></div>
+  <div class="languages"><button data-intro-lang="hi" lang="hi">हिन्दी<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button data-intro-lang="kn" lang="kn">ಕನ್ನಡ<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button data-intro-lang="ta" lang="ta">தமிழ்<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button data-intro-lang="te" lang="te">తెలుగు<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button data-intro-lang="ml" lang="ml">മലയാളം<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button data-intro-lang="mr" lang="mr">मराठी<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button data-intro-lang="bn" lang="bn">বাংলা<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button data-intro-lang="en" lang="en">English<svg aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+
 </section>
 <section class="voice-area" id="voiceArea">
   <div class="scripts" aria-hidden="true"></div>
-  <button class="mic" id="mic" aria-label="भाषा चुनिए · ಭಾಷೆ ಆಯ್ಕೆ ಮಾಡಿ · மொழியைத் தேர்ந்தெடுக்கவும் · ভাষা বেছে নিন · Choose a language"><svg aria-hidden="true"><use id="micUse" href="#i-mic"/></svg></button>
+  <button class="mic" id="mic" aria-label="भाषा चुनिए · ಭಾಷೆ ಆಯ್ಕೆ ಮಾಡಿ · மொழியைத் தேர்ந்தெடுக்கவும் · భాషను ఎంచుకోండి · ഭാഷ തിരഞ്ഞെടുക്കുക · भाषा निवडा · ভাষা বেছে নিন · Choose a language"><svg aria-hidden="true"><use id="micUse" href="#i-mic"/></svg></button>
   <div id="level" role="meter" aria-label="Microphone level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><i></i></div>
   <div id="micLabel" class="mic-label"></div>
-  <p id="said" aria-live="polite">भाषा चुनिए · மொழியைத் தேர்ந்தெடுக்கவும் · ভাষা বেছে নিন · Choose a language</p>
+  <p id="said" aria-live="polite">भाषा चुनिए · Choose a language</p>
 </section>
 <div class="desk">
 <section id="home" hidden></section>
+<a id="pensionLink" class="row" hidden></a>
 <section id="bill" class="bill" hidden></section>
 <section id="pad" class="panel" hidden><p id="pinNote"></p><div id="boxes" aria-live="polite"></div><div id="keys" class="key-grid"></div></section>
 <div id="fallback" class="fallback"></div>

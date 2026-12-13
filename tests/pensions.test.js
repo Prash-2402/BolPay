@@ -60,6 +60,8 @@ test('links: government sites over https only, and every scheme has its source',
 });
 
 test('the answers stay on the phone', () => {
+  const web = readFileSync('public/js/pension.js', 'utf8');
+  assert.doesNotMatch(web, /localStorage|sessionStorage|console\.|method: 'POST'/); assert.deepEqual(web.match(/fetch\([^)]*\)/g), ["fetch('/api/config')"]);
   for (const f of ['index', 'find', '[id]']) { const text = readFileSync('app/src/app/pension/' + f + '.tsx', 'utf8'); assert.doesNotMatch(text, /api\(|fetch\(|SecureStore|console\.|trace\(/, f); assert.doesNotMatch(text, /params: \{[^}]*answers/, f); }
 });
 

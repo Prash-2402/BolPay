@@ -1,7 +1,7 @@
 // Pension schemes and who they are for, from government pages only. No government eligibility service is open to apps like
 // this, so this is a first check, never a decision: the government office decides. Everything runs on the phone; the
 // answers are not sent or saved. Read every source again before raising REVIEWED, and never add a scheme without one.
-import { parseAmount, tokens } from './nlu.js';
+import { detectYesNo, parseAmount, tokens } from './nlu.js';
 
 export const REVIEWED = '2026-12-13';
 
@@ -81,4 +81,18 @@ export const findSchemes = answers => SCHEMES.filter(s => !s.state || !answers.s
 // Links open only on government sites. pfrda.org.in is the pension regulator; maandhan.in is run for the Labour Ministry.
 export function officialHost(url) {
   try { const u = new URL(url), h = u.hostname; return u.protocol === 'https:' && !u.username && (/(^|\.)(gov|nic)\.in$/.test(h) || ['www.pfrda.org.in', 'maandhan.in'].includes(h)) ? h : null; } catch { return null; }
+}
+
+// Used by the app and the website. L puts a line in the person's language.
+export const RESULTS = { likely: ['Likely eligible', 'check'], maybe: ['May be eligible. More details needed.', 'question'], no: ['Does not match your answers', 'close'] };
+export const askLine = (q, L) => L(q.ask) + (q.kind === 'income' ? ' ' + L('Say about how many rupees.') : q.kind === 'disability' ? ' ' + L('Say no, or the percent on the certificate.') : '');
+export const answerText = (key, value, L) => value == null ? L('Not answered') : key === 'age' ? String(value) : key === 'state' ? L(value) : L(QUESTIONS.find(q => q.key === key)?.options?.find(o => o[0] === value)?.[1] ?? '');
+// What was said, as an answer to this question; undefined when it is not clear.
+export function hearAnswer(q, texts, lang, L) {
+  const yes = detectYesNo(texts[0], lang), n = parseAmount(texts[0]);
+  if (q.kind === 'age') return n && validAge(n) ? n : undefined;
+  if (q.kind === 'state') return STATES.find(s => texts.some(text => { const words = tokens(text); return [s, L(s)].some(name => tokens(name).every(w => words.some(x => x.startsWith(w)))); }));
+  if (q.kind === 'income') { const income = spokenIncome(texts[0]); return income ? incomeBand(income) : undefined; }
+  if (q.kind === 'disability') return yes === 'no' ? 'none' : n && n <= 100 ? (n >= 80 ? 'severe' : 'some') : undefined;
+  return yes ?? undefined;
 }

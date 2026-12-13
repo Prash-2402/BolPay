@@ -1,14 +1,17 @@
 import { LOCALES, ITEM_NAMES, ENGLISH, t, varied, formatDate } from '../../shared/strings.js';
-import { detectIntent, detectLanguageName, detectScript, romanHint, tokens, detectYesNo, detectCommand, detectRetry, parsePin, pinDigits, hasAmountWord, afterCorrection, chosenAmount, mentionsAmount, mayHoldPin } from '../../shared/nlu.js';
+import { detectIntent, detectLanguageName, detectScript, romanHint, looksMarathi, tokens, detectYesNo, detectCommand, detectRetry, parsePin, pinDigits, hasAmountWord, afterCorrection, chosenAmount, mentionsAmount, mayHoldPin } from '../../shared/nlu.js';
 import { getBill, unusual, mockPay } from '../../shared/billers.js';
 import { publish } from './bus.js';
 import { speak, stopSpeaking, canSpeak, setCloud } from './tts.js';
 import * as stt from './stt.js';
 import * as assistant from './assistant.js';
-import { initIntro, lineIcon } from './intro.js';
+import { closeIntro, initIntro, lineIcon } from './intro.js';
+import { screenText } from '../../shared/screens.js';
+import { detectCommandFor } from '../../shared/commands.js';
 
 const $ = id => document.getElementById(id);
-const pickerLine = 'भाषा चुनिए · ಭಾಷೆ ಆಯ್ಕೆ ಮಾಡಿ · மொழியைத் தேர்ந்தெடுக்கவும் · ভাষা বেছে নিন · Choose a language';
+const pickerLine = 'भाषा चुनिए · ಭಾಷೆ ಆಯ್ಕೆ ಮಾಡಿ · மொழியைத் தேர்ந்தெடுக்கவும் · భాషను ఎంచుకోండి · ഭാഷ തിരഞ്ഞെടുക്കുക · भाषा निवडा · ভাষা বেছে নিন · Choose a language';
+const pickerShort = 'भाषा चुनिए · Choose a language';
 const fresh = () => ({ intent:null, biller:null, amount:null, confirmedAmount:null, amountConfirmed:false, wantedAmount:null, failCount:0, receipt:null });
 const ctx = { ...fresh(), state:'LANG_SELECT', lang:'hi', lastSpoken:'', ttsRate:0.95, familyNumber:'', forceFail:false };
 let generation = 0, mode = 'idle', typed = false, pin = '', micBlocked = false;
@@ -110,7 +113,7 @@ function warnings() {
 // Upcoming bills. Choosing one only reads it out: paying still needs a spoken yes.
 function renderHome() {
   const visible = !ctx.receipt && (ctx.state === 'IDLE' || (ctx.state === 'ASK_BILL' && ctx.failCount < 2));
-  show('home',visible);
+  show('home',visible); show('pensionLink',visible);
   if (!visible) return;
   $('home').replaceChildren(...['electricity','water','gas','mobile'].map(intent => {
     const bill = getBill(intent);
@@ -119,6 +122,11 @@ function renderHome() {
     if (bill.amount) row.append(element('small',tr('dueLabel') + ': ' + formatDate(ctx.lang,bill.due)),element('b',money(bill.amount)));
     return row;
   }));
+  const words = element('span','','row-text'), badge = element('span','','badge');
+  badge.append(lineIcon('receipt'));
+  words.append(element('strong',screenText(ctx.lang,'Pension schemes')),element('small',screenText(ctx.lang,'Find pensions that may fit you')));
+  $('pensionLink').href = '/pension?lang=' + ctx.lang;
+  $('pensionLink').replaceChildren(badge,words,lineIcon('arrow'));
 }
 function renderBill() {
   const visible = ctx.biller && ctx.amount !== null && !ctx.receipt && ['CONFIRM_PAY','SHOCK_CONFIRM','ASK_PIN','PROCESSING','PAY_FAILED'].includes(ctx.state);
@@ -187,7 +195,7 @@ function render() {
   $('callTitle').textContent = 'BolPay · ' + tr('reminderTitle');
   $('answer').textContent = tr('answer');
   $('dismiss').textContent = tr('cancelBtn');
-  for (const b of document.querySelectorAll('nav [data-lang]')) b.setAttribute('aria-pressed', String(b.dataset.lang === ctx.lang));
+  $('language').value = ctx.lang;
   $('testInput').type = ctx.state === 'ASK_PIN' ? 'password' : 'text';
   $('testInput').disabled = ctx.state === 'PROCESSING';
   $('mic').disabled = ctx.state === 'PROCESSING';
@@ -242,7 +250,7 @@ async function onFail(id,reason,keys = ['notHeard']) {
   fallback();
   for (const key of keys) await say(id,key);
   if (ctx.failCount >= 4) {
-    if (ctx.state === 'LANG_SELECT') { ctx.failCount = 0; display(pickerLine); return; }
+    if (ctx.state === 'LANG_SELECT') { ctx.failCount = 0; display(pickerShort); return; }
     clearBill(); return enter(id,'IDLE');
   }
   if (ctx.failCount >= 2) await say(id,'showButtons');
@@ -269,7 +277,9 @@ async function onHeard(id,result) {
   }
   const named = tokens(text).length <= 3 && detectLanguageName(text);
   // Words like "OK" and "recharge" are common in every language, so English is only used when chosen.
-  const lang = named || detectScript(text) || (['hi','kn','ta','bn'].includes(result.detectedLang) && result.detectedLang) || romanHint(text);
+  // Hindi and Marathi share a script, so Devanagari words do not move anyone out of Marathi.
+  const script = detectScript(text) === 'hi' && (ctx.lang === 'mr' || looksMarathi(text)) ? 'mr' : detectScript(text);
+  const lang = named || script || (['hi','kn','ta','te','ml','mr','bn'].includes(result.detectedLang) && result.detectedLang) || romanHint(text);
   if (lang && lang !== ctx.lang) {
     ctx.lang = lang; render(); await say(id,'langSet');
   }
@@ -288,6 +298,7 @@ async function onHeard(id,result) {
     if (cmd === 'slower') { ctx.ttsRate = 0.75; $('speed').value = '0.75'; }
     await say(id,cmd); return reask(id);
   }
+  if (choosing && detectCommandFor(text,ctx.lang)?.go === 'pension') { location.href = '/pension?lang=' + ctx.lang; return; }
   if (ctx.state === 'IDLE') {
     clearBill();
     setState('ASK_BILL');
@@ -487,18 +498,19 @@ document.addEventListener('click',e => {
   const lang = e.target.closest('[data-lang]')?.dataset.lang;
   if (lang && ctx.state !== 'PROCESSING') run(id => chooseLanguage(id,lang));
 });
+$('language').onchange = () => { const lang = $('language').value; if (ctx.state !== 'PROCESSING') run(id => chooseLanguage(id,lang)); };
 $('mic').onclick = () => {
   const previous = mode;
   typed = false; micBlocked = false;
   run(async id => {
     if (previous === 'listening') {
-      if (ctx.state === 'LANG_SELECT') { display(pickerLine); return; }
+      if (ctx.state === 'LANG_SELECT') { display(pickerShort); return; }
       clearBill(); return enter(id,'IDLE');
     }
     if (ctx.state === 'LANG_SELECT') {
       if (previous !== 'speaking') {
         const parts = pickerLine.split(' · ');
-        for (const [i,lang] of ['hi','kn','ta','bn','en'].entries()) await utter(id,parts[i],lang);
+        for (const [i,lang] of ['hi','kn','ta','te','ml','mr','bn','en'].entries()) await utter(id,parts[i],lang);
       }
       return listen(id);
     }
@@ -590,3 +602,6 @@ async function start() {
 start().catch(() => log('System: voice configuration unavailable'));
 
 initIntro({ onOpen: interrupt });
+// Coming back from the pension page: straight to the bills, in the same language.
+const returning = new URLSearchParams(location.search).get('lang');
+if (Object.hasOwn(LOCALES,returning ?? '')) { ctx.lang = returning; closeIntro(); setState('IDLE'); display(tr('ready')); history.replaceState(null,'',location.pathname); }

@@ -6,11 +6,11 @@ import { BigButton, Body, Choice, Field, Notice, Row, Screen, Section, digits, u
 import { useByVoice } from '../../voice/navigate';
 import { usePension } from '../../state/pension';
 import { useSession } from '../../state/session';
-import { detectYesNo, parseAmount, tokens } from '../../../../shared/nlu.js';
-import { STATES, SCHEMES, findSchemes, incomeBand, questionsFor, spokenIncome, validAge } from '../../../../shared/pensions.js';
+import { detectYesNo } from '../../../../shared/nlu.js';
+import { RESULTS, STATES, SCHEMES, answerText, askLine, findSchemes, hearAnswer, questionsFor, validAge } from '../../../../shared/pensions.js';
 
 type Answers = Record<string, any>;
-const RESULT: Record<string, [string, 'check' | 'question' | 'close']> = { likely: ['Likely eligible', 'check'], maybe: ['May be eligible. More details needed.', 'question'], no: ['Does not match your answers', 'close'] };
+const RESULT = RESULTS as unknown as Record<string, [string, 'check' | 'question' | 'close']>;
 
 export default function Find() {
   const { voice } = useLocalSearchParams<{ voice?: string }>();
@@ -25,7 +25,7 @@ export default function Find() {
   useEffect(() => () => usePension.setState({ answers: null }), []);
 
   const list = questionsFor(answers), q = list[at];
-  const shown = (key: string, value: any) => { const question = questionsFor({}).find((x: any) => x.key === key); return value == null ? L('Not answered') : key === 'age' ? digits(value) : key === 'state' ? L(value) : L((question?.options?.find((o: any) => o[0] === value) ?? [0, ''])[1] as string); };
+  const shown = (key: string, value: any) => (key === 'age' && value != null ? digits(value) : answerText(key, value, L));
   const put = (value: any) => {
     const next = { ...now.current.answers, [questionsFor(now.current.answers)[now.current.at].key]: value }, more = questionsFor(next);
     setAnswers(next); setAge(''); setFilter('');
@@ -36,16 +36,6 @@ export default function Find() {
     if (last) setPhase('review'); else setAt(now.current.at);
     return last ? null : more[now.current.at];
   };
-  // What was said, as an answer to this question; undefined when it is not clear.
-  const understand = (texts: string[], say: string, question: any) => {
-    const yes = detectYesNo(texts[0], say), n = parseAmount(texts[0]);
-    if (question.kind === 'age') return n && validAge(n) ? n : undefined;
-    if (question.kind === 'state') return STATES.find(s => texts.some(t => { const words = tokens(t); return [s, L(s)].some(name => tokens(name).every((w: string) => words.some((x: string) => x.startsWith(w)))); }));
-    if (question.kind === 'income') { const income = spokenIncome(texts[0]); return income ? incomeBand(income) : undefined; }
-    if (question.kind === 'disability') return yes === 'no' ? 'none' : n && n <= 100 ? (n >= 80 ? 'severe' : 'some') : undefined;
-    return yes ?? undefined;
-  };
-  const askLine = (question: any) => L(question.ask) + (question.kind === 'income' ? ' ' + L('Say about how many rupees.') : question.kind === 'disability' ? ' ' + L('Say no, or the percent on the certificate.') : '');
   // Every spoken answer is read back and needs a yes before it counts.
   const hear = (texts: string[], say: string) => {
     if (now.current.phase !== 'ask') { if (now.current.phase === 'review' && detectYesNo(texts[0], say) === 'yes') { setPhase('results'); return true; } return false; }
@@ -53,11 +43,11 @@ export default function Find() {
     if (heard.current !== undefined) {
       const ok = detectYesNo(texts[0], say), value = heard.current;
       heard.current = undefined;
-      if (ok === 'yes') { const next = put(value); return next ? askLine(next) : L('Please check your answers on the screen. Shall I look for schemes?'); }
-      if (ok === 'no') return L('Okay. Say it again.') + ' ' + askLine(question);
+      if (ok === 'yes') { const next = put(value); return next ? askLine(next, L) : L('Please check your answers on the screen. Shall I look for schemes?'); }
+      if (ok === 'no') return L('Okay. Say it again.') + ' ' + askLine(question, L);
     }
-    const value = understand(texts, say, question);
-    if (value === undefined) return L('I did not understand that answer.') + ' ' + askLine(question);
+    const value = hearAnswer(question, texts, say, L);
+    if (value === undefined) return L('I did not understand that answer.') + ' ' + askLine(question, L);
     heard.current = value;
     return L('You said: {answer}. Is that right?', { answer: shown(question.key, value) });
   };
@@ -84,7 +74,7 @@ export default function Find() {
     </Screen>
   );
   return (
-    <Screen back title={q.ask} lead={L('{n} of {total}', { n: digits(at + 1), total: digits(list.length) })} say={askLine(q)} hear={hear}
+    <Screen back title={q.ask} lead={L('{n} of {total}', { n: digits(at + 1), total: digits(list.length) })} say={askLine(q, L)} hear={hear}
       footer={<>
         {q.kind === 'age' ? <BigButton label="Continue" disabled={!validAge(Number(age))} onPress={() => put(Number(age))} /> : null}
         <BigButton label="Skip this question" kind="quiet" onPress={() => put(null)} />

@@ -43,7 +43,7 @@ const wisprEndpoint = 'https://platform-api.wisprflow.ai/api/v1/dash/api';
 const languageNames = { hi: 'Hindi', ta: 'Tamil', bn: 'Bengali', kn: 'Kannada', ml: 'Malayalam', mr: 'Marathi', te: 'Telugu', en: 'English' };
 // The app records at most 16 seconds, which is under 700 KB, so larger uploads are never needed.
 const limit = 1024 * 1024;
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff': 'font/woff' };
 
 function json(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -400,7 +400,7 @@ const server = http.createServer(async (req, res) => {
     if (!['GET', 'HEAD'].includes(req.method)) return json(res, 405, { error: 'method' });
     const isShared = route.startsWith('/shared/');
     const root = isShared ? sharedRoot : publicRoot;
-    const name = isShared ? route.slice('/shared'.length) : route === '/' ? '/index.html' : route === '/family' ? '/family.html' : route;
+    const name = isShared ? route.slice('/shared'.length) : route === '/' ? '/index.html' : route === '/family' ? '/family.html' : route === '/pension' ? '/pension.html' : route;
     const file = path.resolve(root, '.' + name);
     const relative = path.relative(root, file);
     if (!relative || relative.startsWith('..') || path.isAbsolute(relative) || /[\\:\x00]/.test(name)) return json(res, 404, { error: 'not_found' });
