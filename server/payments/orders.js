@@ -188,6 +188,8 @@ export async function afterUpiPaid(orderId, source, eventId) {
     await c.query('INSERT INTO receipts (order_id, reference, biller_ref) VALUES ($1,$2,$3) ON CONFLICT (order_id) DO NOTHING', [orderId, 'BP' + randomBytes(5).toString('hex').toUpperCase(), r.billerRef]);
     await audit(c, o.user_id, 'bill.confirmed', 'order:' + orderId, { amountPaise: Number(o.amount_paise) });
   });
+  // Paid by a family member: tell the elder after it is paid.
+  if (r.ok && o.paid_by_user_id) await notify(o.user_id, 'paid_for_you', 'A family member paid your bill', 'Open Money to see which bill was paid.', { orderId: String(orderId) }).catch(() => {});
   if (r.ok) await notifyFamily(o.user_id, 'receipt', 'Bill paid', 'A bill was paid: ₹' + (Number(o.amount_paise) / 100).toLocaleString('en-IN'), { orderId: String(orderId) }).catch(() => {});
 }
 

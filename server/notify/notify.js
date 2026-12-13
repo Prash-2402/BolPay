@@ -22,11 +22,18 @@ export async function notifyFamily(elderId, kind, title, body, data = {}) {
   for (const r of rows) await notify(r.member_id, kind, title, body, data);
 }
 
+// The person has seen it: only their own notice.
+export async function markRead(userId, id) {
+  await query('UPDATE notifications SET read_at = COALESCE(read_at, now()) WHERE id = $1 AND user_id = $2', [id, userId]);
+  return { ok: true };
+}
+
 export async function listNotifications(userId) {
   // waiting: this person still has something to do about it.
   const { rows } = await query(`SELECT n.id, n.kind, n.title, n.body, n.data, n.sent_at, n.read_at, CASE n.kind
       WHEN 'pay_request' THEN EXISTS (SELECT 1 FROM pay_requests r WHERE r.id::text = n.data->>'requestId' AND r.state = 'open' AND r.created_at > now() - interval '7 days')
       WHEN 'approval' THEN EXISTS (SELECT 1 FROM orders o WHERE o.id::text = n.data->>'orderId' AND o.state = 'AWAITING_SECOND_APPROVAL')
+      WHEN 'paid_for_you' THEN n.read_at IS NULL
       ELSE false END AS waiting
     FROM notifications n WHERE n.user_id = $1 ORDER BY n.id DESC LIMIT 50`, [userId]);
   return rows.map(r => ({ ...r, id: String(r.id) }));

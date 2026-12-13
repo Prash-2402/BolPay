@@ -385,6 +385,40 @@ test('saved shops: save once, masked, changed QR warned, every payment rule appl
   assert.deepEqual(await m.merchants.listMerchants(u.id), []);
 });
 
+test('pay for family without being asked: helpers only, amount seen, never twice, elder told after', { skip }, async () => {
+  const elder = await user('9000000052');
+  const he = await linked(elder, '9000000053', 'helper'); await m.family.confirmLink(elder.id, he.linkId);
+  const vi = await linked(elder, '9000000054', 'viewer'); await m.family.confirmLink(elder.id, vi.linkId);
+  const unconfirmed = await linked(elder, '9000000055', 'helper');
+  const f = await billOf(elder, 'electricity');
+  const pay = (who, key, amount = f.amountPaise) => m.family.payForElder(who, { elder_id: elder.id, saved_bill_id: f.savedBillId, idempotency_key: key, amount_paise: amount });
+  // Only a confirmed helper or approver sees the bills or pays.
+  await rejects(m.family.elderBills(vi.mem.id, elder.id), 'not_found');
+  await rejects(m.family.elderBills(unconfirmed.mem.id, elder.id), 'not_found');
+  await rejects(pay(vi.mem.id, 'key-viewer-1'), 'not_found');
+  await rejects(pay(unconfirmed.mem.id, 'key-unconf-1'), 'not_found');
+  assert.ok((await m.family.elderBills(he.mem.id, elder.id)).some(b => b.id === String(f.savedBillId)));
+  await rejects(pay(he.mem.id, 'key-amount-1', f.amountPaise + 100), 'amount_changed');
+  // A double tap is one order; a second payment while it is open is refused.
+  const [a, b] = await Promise.all([pay(he.mem.id, 'key-double-1'), pay(he.mem.id, 'key-double-1')]).catch(e => [e, e]);
+  if (a instanceof Error) assert.equal(a.code ?? a.error, 'already_paid'); else assert.equal(a.orderId, b.orderId);
+  const { orderId } = a instanceof Error ? b : a;
+  await rejects(pay(he.mem.id, 'key-again-1'), 'already_paid');
+  // Paid from the helper's phone: the elder is told after, and it is not the elder's own spending.
+  await m.orders.startUpi(he.mem.id, orderId); await m.orders.demoComplete(he.mem.id, orderId, 'success');
+  const notes = (await m.pool.query("SELECT kind FROM notifications WHERE user_id = $1 AND kind = 'paid_for_you'", [elder.id])).rows;
+  assert.equal(notes.length, 1);
+  // It waits on the elder's Home until they open it; nobody else can mark it read.
+  const waitingFor = async () => (await m.notify.listNotifications(elder.id)).filter(x => x.kind === 'paid_for_you' && x.waiting).length;
+  const note = (await m.notify.listNotifications(elder.id)).find(x => x.kind === 'paid_for_you');
+  assert.equal(await waitingFor(), 1);
+  await m.notify.markRead(he.mem.id, note.id); assert.equal(await waitingFor(), 1);
+  await m.notify.markRead(elder.id, note.id); assert.equal(await waitingFor(), 0);
+  const h = await m.orders.history(elder.id);
+  assert.equal(h.items[0].paidByFamily, true); assert.equal(h.paidPaise, 0);
+  await rejects(pay(he.mem.id, 'key-after-1'), 'already_paid'); // paid this month already
+});
+
 test('complaints: only where money may have moved, one open per order', { skip }, async () => {
   const u = await user('9000000022'); const f = await billOf(u, 'electricity');
   const o = await m.orders.createOrder(u.id, u.dev, order(f));
