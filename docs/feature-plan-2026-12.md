@@ -4,6 +4,13 @@ Source: `BolPay_Feature_Integration_README.md` (user, Dec 2026) plus the user's 
 Status: **plan only.** No code until the user says "green" (CLAUDE.md) and answers the decisions below.
 Not committed: the README asks for review before any commit.
 
+## Progress (2026-12-13)
+
+- Done: Check balance (B), pension and scheme finder, family requests (A: decline, take back, 7-day expiry, status on both sides),
+  saved shops (E: scan, save, pay by tap, rename/remove), Get Paid QR (D: UPI ID kept on the phone, optional amount, share link).
+- Not done: voice "pay my grocery shop"; "Pay for family" without a request; Save QR as an image (needs a package);
+  news headlines (C: needs a licensed source); email receipts (F: needs an email provider and key).
+
 ## What the code has today (inspected)
 
 | Area | Exists | Notes |
