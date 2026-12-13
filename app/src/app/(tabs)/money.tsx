@@ -41,7 +41,7 @@ export default function Money() {
   return (
     <Screen tab title="Money" say={L('Paid this month') + ': ' + (amountInWords(lang, data?.paidPaise ?? 0) ?? rupees(data?.paidPaise ?? 0)) + '.'}>
       <View style={{ alignItems: 'center', paddingVertical: space.l }}><Body muted>Paid this month</Body><Amount paise={data?.paidPaise ?? 0} /></View>
-      <Row icon="money" title="Check balance" detail="In your own UPI app or by *99#" onPress={() => router.push('/balance')} />
+      <Row icon="money" title="Check balance" detail="Unlock with fingerprint" onPress={() => router.push('/balance')} />
       <Row icon="shield" title="Pension schemes" detail="Find pensions that may fit you" onPress={() => router.push('/pension')} />
       <Section>Payments</Section>
       <Notice>{error}</Notice>
