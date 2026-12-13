@@ -46,7 +46,7 @@ export default function Home() {
   const [bills, setBills] = useState<any[]>([]);
   const [arrivals, setArrivals] = useState<any[]>([]);
   useFocusEffect(useCallback(() => {
-    api('/api/notifications').then(r => setNotes(r.notifications.filter((n: any) => ['pay_request', 'approval'].includes(n.kind)).slice(0, 3))).catch(() => {});
+    api('/api/notifications').then(r => setNotes(r.notifications.filter((n: any) => n.waiting).slice(0, 3))).catch(() => {});
     api('/api/family/transfers').then(r => setArrivals(r.transfers)).catch(() => {});
     loadBills(setBills).catch(() => {});
   }, []));

@@ -15,7 +15,7 @@ import { stopAll, getSafety, setLimits, unlock } from './safety/safety.js';
 import { listFamily, createInvite, acceptInvite, confirmLink, setRole, removeLink, listPayees, addPayee, decideApproval, createPayRequest, listPayRequests, acceptPayRequest } from './family/family.js';
 import { listNotifications } from './notify/notify.js';
 import { saveMedia, readMedia } from './media/store.js';
-import { listCircles, createCircle, createCircleInvite, joinCircle, listPosts, addPost, react, report, block, checkin } from './circle/circle.js';
+import { listCircles, createCircle, createCircleInvite, joinCircle, listPosts, addPost, react, report, block, unblock, listBlocked, leaveCircle, checkin } from './circle/circle.js';
 
 export const router = createRouter();
 const auth = fn => async (req, res, ctx) => fn(req, res, { ...ctx, who: requireAuth(req) });
@@ -92,6 +92,9 @@ router.post('/api/circles/:id/posts', auth(async (req, res, { who, params }) => 
 router.post('/api/posts/:id/react', auth(async (req, res, { who, params }) => send(res, 200, await react(who.userId, params.id, (await readBody(req)).emoji))));
 router.post('/api/posts/:id/report', auth(async (req, res, { who, params }) => send(res, 200, await report(who.userId, params.id, (await readBody(req)).reason))));
 router.post('/api/users/:id/block', auth(async (req, res, { who, params }) => send(res, 200, await block(who.userId, params.id))));
+router.delete('/api/users/:id/block', auth(async (req, res, { who, params }) => send(res, 200, await unblock(who.userId, params.id))));
+router.get('/api/blocks', auth(async (req, res, { who }) => send(res, 200, { blocked: await listBlocked(who.userId) })));
+router.post('/api/circles/:id/leave', auth(async (req, res, { who, params }) => send(res, 200, await leaveCircle(who.userId, params.id))));
 router.post('/api/checkins', auth(async (req, res, { who }) => send(res, 200, await checkin(who.userId))));
 
 router.post('/api/media', auth(async (req, res, { who }) => send(res, 201, await saveMedia(who.userId, await readBody(req, 3 * 1024 * 1024)))));

@@ -67,9 +67,12 @@ export async function createOrder(userId, deviceId, body) {
       const s = (await c.query('SELECT id FROM saved_bills WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL', [savedBillId, userId])).rows[0];
       if (!s) throw new HttpError(404, 'not_found');
       // Rule 2: amount must equal the latest server fetch (fresh within 30 minutes).
-      const f = (await c.query("SELECT amount_paise FROM bill_fetches WHERE saved_bill_id = $1 AND fetched_at > now() - interval '30 minutes' ORDER BY id DESC LIMIT 1", [savedBillId])).rows[0];
+      const f = (await c.query("SELECT amount_paise, unusual FROM bill_fetches WHERE saved_bill_id = $1 AND fetched_at > now() - interval '30 minutes' ORDER BY id DESC LIMIT 1", [savedBillId])).rows[0];
       if (!f) throw new HttpError(409, 'refetch_needed', 'Please check the bill again.');
       if (Number(f.amount_paise) !== amountPaise) throw new HttpError(409, 'amount_changed', 'The bill amount changed. Please hear it again.');
+      // Rule 6: a bill much higher than last month needs two clear yeses.
+      const first = consent.first_yes;
+      if (f.unusual && (typeof first?.utterance !== 'string' || detectYesNo(first.utterance, first.lang) !== 'yes')) throw new HttpError(409, 'second_yes_needed', 'This bill is much higher than last month. Please hear it again and say yes twice.');
       firstTime = !(await c.query("SELECT 1 FROM orders WHERE saved_bill_id = $1 AND state = 'BILL_CONFIRMED' LIMIT 1", [savedBillId])).rows.length;
     } else if (kind === 'recharge') {
       // Rule 2 for recharges: the amount must be the plan's price.

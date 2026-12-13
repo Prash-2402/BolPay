@@ -28,7 +28,8 @@ test.before(async () => {
     circle: await import('../server/circle/circle.js'),
     tokens: await import('../server/auth/tokens.js'),
     media: await import('../server/media/store.js'),
-    profiles: await import('../server/users/profiles.js')
+    profiles: await import('../server/users/profiles.js'),
+    notify: await import('../server/notify/notify.js')
   };
 });
 test.after(async () => { if (m.pool) await m.pool.closePool(); });
@@ -366,4 +367,49 @@ test('pay ready says why payments are blocked', { skip }, async () => {
   const u = await user('9000000033');
   await m.safety.stopAll(u.id);
   await rejects(m.orders.payReady(u.id, u.dev), 'payments_stopped');
+});
+
+test('rule 6: an unusual bill needs two clear yeses on the server too', { skip }, async () => {
+  const u = await user('9000000070'); let f = await billOf(u, 'gas'); f = await billOf(u, 'gas');
+  assert.equal(f.unusual, true);
+  await rejects(m.orders.createOrder(u.id, u.dev, order(f)), 'second_yes_needed');
+  await rejects(m.orders.createOrder(u.id, u.dev, order(f, { consent: { first_yes: { utterance: 'nahi', lang: 'hi' } } })), 'second_yes_needed');
+  assert.equal((await m.orders.createOrder(u.id, u.dev, order(f, { consent: { first_yes: { utterance: 'haan', lang: 'hi' } } }))).state, 'APPROVED');
+});
+
+test('circles: leaving hands over the organiser role, and blocking hides messages until unblocked', { skip }, async () => {
+  const a = await user('9000000071'), b = await user('9000000072'), stranger = await user('9000000073');
+  const { id } = await m.circle.createCircle(a.id, { name: 'Tea friends', kind: 'friends' });
+  const join = async u => m.circle.joinCircle(u.id, { code: invite.code, confirm: true });
+  const invite = await m.circle.createCircleInvite(a.id, id);
+  await join(b);
+  await m.circle.addPost(a.id, id, { kind: 'text', text: 'good morning' });
+  await rejects(m.circle.block(b.id, stranger.id), 'not_found');
+  await rejects(m.circle.block(b.id, b.id), 'not_found');
+  await m.circle.block(b.id, a.id);
+  assert.equal((await m.circle.listPosts(b.id, id)).length, 0);
+  assert.deepEqual((await m.circle.listBlocked(b.id)).map(x => x.id), [String(a.id)]);
+  await m.circle.unblock(b.id, a.id);
+  assert.equal((await m.circle.listPosts(b.id, id)).length, 1);
+  await rejects(m.circle.leaveCircle(stranger.id, id), 'not_found');
+  await m.circle.leaveCircle(a.id, id);
+  await rejects(m.circle.listPosts(a.id, id), 'not_found');
+  assert.equal((await m.circle.listCircles(b.id))[0].role, 'organiser');
+  await join(a); // coming back does not bring the old role back
+  assert.equal((await m.circle.listCircles(a.id))[0].role, 'member');
+});
+
+test('notices wait on Home only until they are dealt with', { skip }, async () => {
+  const elder = await user('9000000074');
+  const he = await linked(elder, '9000000075', 'approver'); await m.family.confirmLink(elder.id, he.linkId);
+  const waiting = async () => (await m.notify.listNotifications(he.mem.id)).filter(x => x.waiting).map(x => x.kind).sort();
+  const f = await billOf(elder, 'water');
+  const r = await m.family.createPayRequest(elder.id, { saved_bill_id: f.savedBillId, helper_id: he.mem.id });
+  await m.safety.setLimits(elder.id, { approverLimitPaise: 100 });
+  const o = await m.orders.createOrder(elder.id, elder.dev, order(await billOf(elder, 'electricity')));
+  assert.deepEqual(await waiting(), ['approval', 'pay_request']);
+  await m.family.decideApproval(he.mem.id, o.id, 'no');
+  assert.deepEqual(await waiting(), ['pay_request']);
+  await m.family.acceptPayRequest(he.mem.id, r.id, 'kw', f.amountPaise);
+  assert.deepEqual(await waiting(), []);
 });

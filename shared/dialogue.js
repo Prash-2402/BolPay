@@ -19,7 +19,7 @@ import { unusual } from './billers.js';
 export const STATES = ['IDLE', 'ASK_BILL', 'CONFIRM_INTENT', 'ASK_AMOUNT', 'FETCHING', 'CONFIRM_PAY', 'SHOCK_CONFIRM', 'PROCESSING', 'PAY_FAILED', 'DONE_ASK_MORE', 'REMINDER'];
 const AWAITS = ['ASK_BILL', 'CONFIRM_INTENT', 'ASK_AMOUNT', 'CONFIRM_PAY', 'SHOCK_CONFIRM', 'PAY_FAILED', 'DONE_ASK_MORE', 'REMINDER'];
 
-const freshBill = () => ({ intent: null, bill: null, amount: null, confirmedAmount: null, wantedAmount: null, consentText: null });
+const freshBill = () => ({ intent: null, bill: null, amount: null, confirmedAmount: null, wantedAmount: null, consentText: null, firstYes: null });
 export function initial(lang = 'hi') { return { ...freshBill(), state: 'IDLE', lang, failCount: 0, slower: false }; }
 
 const inRange = a => a != null && a >= 10 && a <= 5000;
@@ -197,7 +197,7 @@ function decide(ctx, text, ai) {
       if (yesNo === 'no') return cancelPayment(ctx);
       if (yesNo === 'yes') {
         if (ctx.state === 'CONFIRM_PAY' && ctx.bill?.lastMonthAmount != null && unusual(ctx.intent, ctx.amount, ctx.bill.lastMonthAmount)) {
-          const r = enter(ctx, 'SHOCK_CONFIRM');
+          const r = enter({ ...ctx, firstYes: { utterance: text, lang: ctx.lang } }, 'SHOCK_CONFIRM');
           r.effects.push({ type: 'familyAlert', intent: ctx.intent, amount: ctx.amount, lastMonthAmount: ctx.bill.lastMonthAmount });
           return r;
         }
@@ -205,7 +205,7 @@ function decide(ctx, text, ai) {
         if (ctx.amount !== ctx.confirmedAmount) return changeAmount(ctx, ctx.amount);
         const r = out(setState({ ...ctx, consentText: text }, 'PROCESSING'));
         line(r, 'processing');
-        r.effects.push({ type: 'createOrder', intent: ctx.intent, amount: ctx.confirmedAmount, consentText: text, lang: ctx.lang });
+        r.effects.push({ type: 'createOrder', intent: ctx.intent, amount: ctx.confirmedAmount, consentText: text, lang: ctx.lang, firstYes: ctx.state === 'SHOCK_CONFIRM' ? ctx.firstYes : null });
         return r;
       }
       break;

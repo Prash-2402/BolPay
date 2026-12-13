@@ -11,6 +11,7 @@ import { micAllowed, stopSpeaking } from '../voice/voice';
 import { BigButton, Body, PAUSED, Screen, Title, useL } from './ui';
 import { Icon } from './brand';
 import { TalkBar } from './talk-bar';
+import type { FirstYes } from './confirm-talk';
 import { colors } from '../theme';
 import { detectYesNo } from '../../../shared/nlu.js';
 
@@ -20,7 +21,7 @@ type Blocked = { code: string; message: string } | null;
 export function usePayment(order: Record<string, unknown>, amountPaise: number) {
   const lang = useSession(s => s.lang), L = useL();
   const key = useRef('k' + Date.now() + Math.random().toString(36).slice(2));
-  const said = useRef('yes');
+  const said = useRef<{ text: string; firstYes: FirstYes }>({ text: 'yes', firstYes: null });
   const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [scam, setScam] = useState(false);
   const [blocked, setBlocked] = useState<Blocked>(null);
 
@@ -35,13 +36,13 @@ export function usePayment(order: Record<string, unknown>, amountPaise: number) 
   }, []);
   useFocusEffect(useCallback(() => { check(); }, [check]));
 
-  const pay = async (consentText: string, scam_answer?: 'no') => {
-    stopSpeaking(); setBusy(true); setError(''); said.current = consentText;
+  const pay = async (consentText: string, firstYes: FirstYes, scam_answer?: 'no') => {
+    stopSpeaking(); setBusy(true); setError(''); said.current = { text: consentText, firstYes };
     try {
       if (await check()) return;
       if (!scam_answer && !(await confirmIdentity(L('Confirm it is you')))) { setError('Payment not started'); return; }
       const o = await api('/api/orders', { method: 'POST', body: JSON.stringify({ ...order, amount_paise: amountPaise, idempotency_key: key.current,
-        consent: { utterance: consentText, lang, amount_paise: amountPaise, at: new Date().toISOString(), scam_answer } }) });
+        consent: { utterance: consentText, lang, amount_paise: amountPaise, at: new Date().toISOString(), scam_answer, first_yes: firstYes ?? undefined } }) });
       if (o.state === 'AWAITING_SECOND_APPROVAL') { setScam(false); setError('Your family approver must also say yes. We have told them.'); return; }
       router.replace({ pathname: '/pay/upi', params: { orderId: o.id } });
     } catch (e) {
@@ -50,8 +51,8 @@ export function usePayment(order: Record<string, unknown>, amountPaise: number) 
       if (!asks) setError(e instanceof ApiError ? e.message : OFFLINE);
     } finally { setBusy(false); }
   };
-  const question = scam ? <ScamQuestion busy={busy} onSafe={() => pay(said.current, 'no')} onUnsure={() => { setScam(false); setError(PAUSED); }} /> : null;
-  return { pay: (consentText = 'yes') => pay(consentText), busy, error, question, blocked, check, paused: error === PAUSED };
+  const question = scam ? <ScamQuestion busy={busy} onSafe={() => pay(said.current.text, said.current.firstYes, 'no')} onUnsure={() => { setScam(false); setError(PAUSED); }} /> : null;
+  return { pay: (consentText = 'yes', firstYes: FirstYes = null) => pay(consentText, firstYes), busy, error, question, blocked, check, paused: error === PAUSED };
 }
 
 // Shown in place of the amount when nothing can be paid from this account right now.

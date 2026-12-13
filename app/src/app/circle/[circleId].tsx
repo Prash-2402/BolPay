@@ -1,12 +1,13 @@
-// Circle feed: voice notes, messages, two reactions and report. Nothing about money here (rule 13).
+// Circle feed: voice notes, messages, two reactions, report, block and leaving. Nothing about money here (rule 13).
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { BigButton, Body, Field, Notice, Screen, useL, useType } from '../../components/ui';
+import { BigButton, Body, Card, Field, Notice, Screen, useL, useType } from '../../components/ui';
 import { Icon, IconName } from '../../components/brand';
 import { VoiceNote, VoiceNoteRecorder } from '../../components/voice-note';
 import { useAction } from '../../components/use-action';
 import { api } from '../../api/client';
+import { useSession } from '../../state/session';
 import { colors, space } from '../../theme';
 
 // The server stores reactions under these keys; the app draws them as line icons.
@@ -17,7 +18,8 @@ export default function Feed() {
   const { circleId, name, role } = useLocalSearchParams<{ circleId: string; name?: string; role?: string }>();
   const [posts, setPosts] = useState<any[] | null>(null); const [text, setText] = useState('');
   const { busy, message, setMessage, run } = useAction();
-  const L = useL(), ty = useType();
+  const L = useL(), ty = useType(), myId = useSession(s => s.me?.user.id);
+  const [flagged, setFlagged] = useState<string | null>(null); const [leaving, setLeaving] = useState(false);
   const load = useCallback(() => { api('/api/circles/' + circleId + '/posts').then(r => setPosts(r.posts)).catch(() => {}); }, [circleId]);
   useFocusEffect(load);
   return (
@@ -40,10 +42,20 @@ export default function Feed() {
               </Pressable>
             ))}
             <View style={{ flex: 1 }} />
-            <Pressable accessibilityRole="button" accessibilityLabel={L('Report')} onPress={() => run(async () => { await api('/api/posts/' + p.id + '/report', { method: 'POST', body: JSON.stringify({ reason: 'user' }) }); setMessage('Reported. Thank you.'); })} style={{ minHeight: 56, minWidth: 56, alignItems: 'center', justifyContent: 'center' }}><Icon name="flag" size={22} color={colors.muted} /></Pressable>
+            {p.author_id === myId ? null : <Pressable accessibilityRole="button" accessibilityLabel={L('Report or block')} onPress={() => setFlagged(flagged === p.id ? null : p.id)} style={{ minHeight: 56, minWidth: 56, alignItems: 'center', justifyContent: 'center' }}><Icon name="flag" size={22} color={colors.muted} /></Pressable>}
           </View>
+          {flagged === p.id ? <Card>
+            <BigButton label="Report this message" kind="secondary" busy={busy} onPress={() => run(async () => { await api('/api/posts/' + p.id + '/report', { method: 'POST', body: JSON.stringify({ reason: 'user' }) }); setFlagged(null); setMessage('Reported. Thank you.'); })} />
+            <BigButton label={L('Block {name}', { name: p.author ?? L('Member') })} kind="secondary" disabled={busy} onPress={() => run(async () => { await api('/api/users/' + p.author_id + '/block', { method: 'POST' }); setFlagged(null); load(); setMessage('Blocked. You will not see their messages.'); })} />
+            <BigButton label="Back" kind="quiet" onPress={() => setFlagged(null)} />
+          </Card> : null}
         </View>
       ))}
+      {leaving ? <Card>
+        <Body>{L('Leave {name}?', { name: name ?? L('Circle') })}</Body>
+        <BigButton label="Yes, leave" busy={busy} onPress={() => run(async () => { await api('/api/circles/' + circleId + '/leave', { method: 'POST' }); router.replace('/circle'); })} />
+        <BigButton label="No" kind="secondary" onPress={() => setLeaving(false)} />
+      </Card> : <BigButton label="Leave this circle" kind="quiet" onPress={() => setLeaving(true)} />}
     </Screen>
   );
 }

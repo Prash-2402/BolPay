@@ -6,8 +6,9 @@ import { micAllowed, trace } from '../voice/voice';
 import { useSession } from '../state/session';
 import { lineText, step } from '../../../shared/dialogue.js';
 
+export type FirstYes = { utterance: string; lang: string } | null; // the first of two yeses, for an unusual bill (rule 6)
 type Options = {
-  onYes: (consentText: string, rupees: number) => void;
+  onYes: (consentText: string, rupees: number, firstYes: FirstYes) => void;
   onNo: () => void;
   onOther?: (category: string) => void;     // asked for a different bill
   onAmount?: (rupees: number) => boolean;   // asked for a different recharge; false when there is no such plan
@@ -27,7 +28,7 @@ export function useConfirmTalk(lang: string, options: Options) {
       while (talk.alive(my)) {
         const before = ctx.current, paying = ['CONFIRM_PAY', 'SHOCK_CONFIRM'].includes(r.ctx.state);
         const order = r.effects.find((e: any) => e.type === 'createOrder');
-        if (order) { talk.stop(); opts.current.onYes(order.consentText, order.amount); return; }
+        if (order) { talk.stop(); opts.current.onYes(order.consentText, order.amount, order.firstYes); return; }
         useSession.getState().speakIn(r.ctx.lang);
         const stopped = r.ctx.state === 'IDLE' && r.say.length === 1; // "band karo"
         if (stopped || r.say.some((x: any) => x.key === 'cancelled')) {

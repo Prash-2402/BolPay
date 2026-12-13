@@ -114,9 +114,36 @@ export async function report(userId, postId, reason) {
   return { ok: true };
 }
 
+// Leaving takes one tap and a yes. An organiser hands over to whoever joined first, so the circle keeps one.
+export async function leaveCircle(userId, circleId) {
+  return tx(async c => {
+    await c.query('SELECT id FROM circles WHERE id = $1 FOR UPDATE', [circleId]);
+    const m = await member(c, circleId, userId);
+    if (!m) throw new HttpError(404, 'not_found');
+    await c.query("UPDATE circle_members SET left_at = now(), role = 'member' WHERE circle_id = $1 AND user_id = $2", [circleId, userId]);
+    if (m.role === 'organiser') await c.query(`UPDATE circle_members SET role = 'organiser' WHERE circle_id = $1
+      AND user_id = (SELECT user_id FROM circle_members WHERE circle_id = $1 AND left_at IS NULL ORDER BY joined_at, user_id LIMIT 1)
+      AND NOT EXISTS (SELECT 1 FROM circle_members WHERE circle_id = $1 AND left_at IS NULL AND role = 'organiser')`, [circleId]);
+    await audit(c, userId, 'circle.left', 'circle:' + circleId, {});
+    return { ok: true };
+  });
+}
+
+// Blocking hides that person's messages from this user only; nobody is told. Only someone from a shared circle.
 export async function block(userId, otherId) {
+  const shared = (await query(`SELECT 1 FROM circle_members a JOIN circle_members b ON b.circle_id = a.circle_id
+    WHERE a.user_id = $1 AND b.user_id::text = $2 AND a.user_id <> b.user_id LIMIT 1`, [userId, String(otherId)])).rows.length;
+  if (!shared) throw new HttpError(404, 'not_found');
   await query('INSERT INTO blocks (blocker_id, blocked_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [userId, otherId]);
   return { ok: true };
+}
+export async function unblock(userId, otherId) {
+  await query('DELETE FROM blocks WHERE blocker_id = $1 AND blocked_id::text = $2', [userId, String(otherId)]);
+  return { ok: true };
+}
+export async function listBlocked(userId) {
+  const { rows } = await query('SELECT b.blocked_id, p.name FROM blocks b JOIN profiles p ON p.user_id = b.blocked_id WHERE b.blocker_id = $1 ORDER BY p.name', [userId]);
+  return rows.map(r => ({ id: String(r.blocked_id), name: r.name }));
 }
 
 // Daily "I'm fine today" check-in, posted to each of the user's circles once a day.

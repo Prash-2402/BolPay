@@ -813,4 +813,10 @@ One commit per item. No new migration. One new app package, `expo-camera` (secti
 - How it was checked: `npm test`; the Android bundle exports; a type check and a walk through the screens in a web copy outside the repo with sample people (at the largest text size and 390 dp wide: every main screen in Hindi, Tamil and Bengali, most in English; one cut-off tab label found and fixed).
 - **Not checked:** anything on a phone. Most of all: recording and playing voice notes, the camera, TalkBack, spoken month questions in Hindi, Tamil and Bengali, invite links opened from the phone's camera.
 - **Not built: blocking screenshots (FLAG_SECURE).** Doing it for single screens needs Expo's `expo-screen-capture` (not in section 6) or our own Android code, which could not be compiled here. Recommended: approve the package.
-- Known: the second yes for an unusual bill is enforced in the app, not on the server. Helper and approver notices stay on Home after they are dealt with. People cannot leave a circle or block someone in the app yet (the server can block). Text filters cannot hear what is said in a voice note; people can report it. All new lines need a native-speaker check.
+- Known: text filters cannot hear what is said in a voice note; people can report it. All new lines need a native-speaker check.
+
+### 2026-12-13 (morning): the night build's leftovers
+- Rule 6 on the server: migration 004 marks unusual bills when they are fetched; `POST /api/orders` refuses them (`second_yes_needed`) unless `consent.first_yes` is also a clear yes. "Last month" is now the last bill with a different due date, so checking a bill twice no longer makes it look usual.
+- Circles: leave (`POST /api/circles/:id/leave`, the organiser role passes to whoever joined first), block and unblock (`/api/users/:id/block`, `GET /api/blocks`).
+- Home shows family requests and approvals only while they still wait for an answer.
+- Checked: 450 tests pass, type check, and a walk through block, unblock, leave and a two-yes gas bill in a web copy. Not tried on a phone.

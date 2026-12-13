@@ -24,7 +24,7 @@ export default function Confirm() {
   const [bill, setBill] = useState<any>(null); const [failed, setFailed] = useState(''); const [canAsk, setCanAsk] = useState(false);
   const payment = usePayment({ kind: 'bill', saved_bill_id: billId }, bill?.amountPaise ?? 0);
   const talk = useConfirmTalk(lang, {
-    onYes: (text, amount) => { if (amount * 100 === bill?.amountPaise) payment.pay(text); },
+    onYes: (text, amount, firstYes) => { if (amount * 100 === bill?.amountPaise) payment.pay(text, firstYes); },
     onNo: leave,
     onOther: async category => {
       if (category === 'mobile') return router.replace('/pay/recharge');

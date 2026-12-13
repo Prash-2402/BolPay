@@ -23,6 +23,11 @@ export async function notifyFamily(elderId, kind, title, body, data = {}) {
 }
 
 export async function listNotifications(userId) {
-  const { rows } = await query('SELECT id, kind, title, body, data, sent_at, read_at FROM notifications WHERE user_id = $1 ORDER BY id DESC LIMIT 50', [userId]);
+  // waiting: this person still has something to do about it.
+  const { rows } = await query(`SELECT n.id, n.kind, n.title, n.body, n.data, n.sent_at, n.read_at, CASE n.kind
+      WHEN 'pay_request' THEN EXISTS (SELECT 1 FROM pay_requests r WHERE r.id::text = n.data->>'requestId' AND r.state = 'open')
+      WHEN 'approval' THEN EXISTS (SELECT 1 FROM orders o WHERE o.id::text = n.data->>'orderId' AND o.state = 'AWAITING_SECOND_APPROVAL')
+      ELSE false END AS waiting
+    FROM notifications n WHERE n.user_id = $1 ORDER BY n.id DESC LIMIT 50`, [userId]);
   return rows.map(r => ({ ...r, id: String(r.id) }));
 }

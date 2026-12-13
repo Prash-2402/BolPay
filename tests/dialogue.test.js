@@ -60,6 +60,7 @@ test('unusual bill needs a second yes and alerts family', () => {
   assert.ok(r.effects.some(e => e.type === 'familyAlert'));
   r = step(r.ctx, { type: 'heard', text: 'haan' });
   assert.deepEqual(orders(r).map(o => o.amount), [2950]);
+  assert.deepEqual(orders(r)[0].firstYes, { utterance: 'haan', lang: 'hi' }); // the server checks both
 });
 
 test('paid is said only after a confirmed result', () => {

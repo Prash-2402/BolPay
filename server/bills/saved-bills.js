@@ -70,10 +70,11 @@ export async function fetchSavedBill(userId, savedBillId) {
   if (!s || !(await canManage(userId, s.user_id))) throw new HttpError(404, 'not_found');
   const bill = await billProvider().fetchBill(s.provider_biller_id, s);
   if (!bill) throw new HttpError(400, 'not_a_bill', 'This is a recharge, not a bill.');
-  const prev = (await query('SELECT amount_paise FROM bill_fetches WHERE saved_bill_id = $1 ORDER BY id DESC LIMIT 1', [s.id])).rows[0];
+  // The bill before this one: checking the same bill twice must not make it look usual.
+  const prev = (await query('SELECT amount_paise FROM bill_fetches WHERE saved_bill_id = $1 AND due_date IS DISTINCT FROM $2::date ORDER BY id DESC LIMIT 1', [s.id, bill.dueDate])).rows[0];
   const lastPaise = bill.lastMonthPaise ?? (prev ? Number(prev.amount_paise) : null);
-  await query('INSERT INTO bill_fetches (saved_bill_id, amount_paise, due_date, customer_name, provider_ref) VALUES ($1,$2,$3,$4,$5)', [s.id, bill.amountPaise, bill.dueDate, bill.customerName, bill.providerRef]);
+  const high = lastPaise != null && unusual(s.category, bill.amountPaise / 100, lastPaise / 100);
+  await query('INSERT INTO bill_fetches (saved_bill_id, amount_paise, due_date, customer_name, provider_ref, unusual) VALUES ($1,$2,$3,$4,$5,$6)', [s.id, bill.amountPaise, bill.dueDate, bill.customerName, bill.providerRef, high]);
   return { savedBillId: String(s.id), biller: s.name, category: s.category, amountPaise: bill.amountPaise, dueDate: bill.dueDate,
-    customerName: bill.customerName, lastMonthPaise: lastPaise,
-    unusual: lastPaise != null && unusual(s.category, bill.amountPaise / 100, lastPaise / 100) };
+    customerName: bill.customerName, lastMonthPaise: lastPaise, unusual: high };
 }

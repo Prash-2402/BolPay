@@ -10,7 +10,11 @@ export default function Circle() {
   const L = useL();
   const [circles, setCircles] = useState<any[] | null>(null); const [code, setCode] = useState(''); const [preview, setPreview] = useState<any>(null); const [joining, setJoining] = useState(false); const [done, setDone] = useState(false);
   const { busy, message, run } = useAction();
-  const load = useCallback(() => { api('/api/circles').then(r => setCircles(r.circles)).catch(() => {}); }, []);
+  const [blocked, setBlocked] = useState<any[]>([]);
+  const load = useCallback(() => {
+    api('/api/circles').then(r => setCircles(r.circles)).catch(() => {});
+    api('/api/blocks').then(r => setBlocked(r.blocked)).catch(() => {});
+  }, []);
   useFocusEffect(load);
   const [token, setToken] = useState('');
   const join = (confirm: boolean, scanned = token) => run(async () => {
@@ -44,6 +48,8 @@ export default function Circle() {
         <BigButton label="Join with a code" kind="secondary" onPress={() => setJoining(true)} />
       </>}
       <BigButton label="Start a friends circle" kind="secondary" onPress={() => router.push('/circle/create')} />
+      {blocked.length ? <Section>Blocked people</Section> : null}
+      {blocked.map(b => <Row key={b.id} icon="circle" title={b.name ?? 'Member'} detail="Tap to unblock" onPress={() => run(async () => { await api('/api/users/' + b.id + '/block', { method: 'DELETE' }); load(); })} />)}
     </Screen>
   );
 }
