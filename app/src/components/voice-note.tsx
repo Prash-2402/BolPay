@@ -3,12 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useAudioRecorder } from 'expo-audio';
-import { File, Paths } from 'expo-file-system';
 import { BigButton, Body, Card, NoHold, Notice, useL } from './ui';
 import { Icon } from './brand';
 import { useAction } from './use-action';
 import { api, apiBytes } from '../api/client';
 import { colors, space } from '../theme';
+import { readRecording, savedSound, saveSound } from '../voice/files';
+import { ON_WEB } from './wide';
 import { micAllowed, playFile, RECORDING, stopSpeaking } from '../voice/voice';
 
 const MAX_SECONDS = 60;
@@ -45,7 +46,7 @@ export function VoiceNoteRecorder({ circleId, onSent }: { circleId: string; onSe
   });
   const send = () => run(async () => {
     stopSpeaking();
-    const { media_key } = await api('/api/media', { method: 'POST', body: JSON.stringify({ mime: 'audio/mp4', data: await new File(uri).base64() }) });
+    const { media_key } = await api('/api/media', { method: 'POST', body: JSON.stringify(await readRecording(uri)) });
     await api('/api/circles/' + circleId + '/posts', { method: 'POST', body: JSON.stringify({ kind: 'voice', media_key }) });
     setUri(''); onSent();
   });
@@ -59,7 +60,7 @@ export function VoiceNoteRecorder({ circleId, onSent }: { circleId: string; onSe
       <BigButton icon="send" label="Send" busy={busy} onPress={send} />
       <BigButton label="Delete it" kind="quiet" disabled={busy} onPress={() => { stopSpeaking(); setUri(''); }} />
     </Card> : <BigButton icon="mic" label="Record a voice note" busy={busy} onPress={record} />}
-    {refused ? <><Notice>BolPay needs the microphone to record.</Notice><BigButton label="Open phone settings" kind="secondary" onPress={() => Linking.openSettings()} /></> : null}
+    {refused ? <><Notice>BolPay needs the microphone to record.</Notice>{ON_WEB ? null : <BigButton label="Open phone settings" kind="secondary" onPress={() => Linking.openSettings()} />}</> : null}
     <Notice>{message}</Notice>
   </>;
 }
@@ -71,9 +72,9 @@ export function VoiceNote({ mediaKey, from }: { mediaKey: string; from: string }
   useEffect(() => () => { gone.current = true; }, []);
   const press = () => run(async () => {
     if (play.on) return play.toggle('');
-    const file = new File(Paths.cache, 'note-' + mediaKey + '.m4a');
-    if (!file.exists) { const bytes = await apiBytes('/api/media/' + mediaKey); file.create({ overwrite: true }); await file.write(bytes); }
-    if (!gone.current) play.toggle(file.uri);
+    const name = 'note-' + mediaKey + '.m4a';
+    const uri = savedSound(name) ?? await saveSound(name, await apiBytes('/api/media/' + mediaKey), '');
+    if (!gone.current) play.toggle(uri);
   });
   const label = play.on ? 'Stop' : 'Play the voice note';
   return <>

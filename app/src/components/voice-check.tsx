@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { AppState, Linking } from 'react-native';
 import { BigButton, Notice, useT } from './ui';
 import { forgetVoices, phoneHasVoice } from '../voice/voice';
+import { ON_WEB } from './wide';
 import { useSession } from '../state/session';
 
 export function VoiceCheck() {
@@ -18,6 +19,6 @@ export function VoiceCheck() {
   if (!missing) return null;
   return <>
     <Notice>{t('noVoice')}</Notice>
-    <BigButton label="Add this voice to the phone" kind="secondary" onPress={() => Linking.sendIntent('com.android.settings.TTS_SETTINGS').catch(() => Linking.openSettings())} />
+    {ON_WEB ? null : <BigButton label="Add this voice to the phone" kind="secondary" onPress={() => Linking.sendIntent('com.android.settings.TTS_SETTINGS').catch(() => Linking.openSettings())} />}
   </>;
 }

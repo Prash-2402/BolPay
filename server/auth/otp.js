@@ -26,6 +26,14 @@ function testCode(phone) {
   return null;
 }
 
+// OTP_PROVIDER=screen is for a demo website: the code is shown on the page, because no SMS is sent. Anyone can then sign in
+// with any number, so it is refused as soon as real payments are on.
+const showsCode = () => {
+  if (process.env.OTP_PROVIDER !== 'screen') return false;
+  if (process.env.CASHFREE_ENV === 'production') throw new HttpError(503, 'key_not_set');
+  return true;
+};
+
 function provider() {
   const name = process.env.OTP_PROVIDER || 'dev';
   if (name === 'dev') return dev;
@@ -33,12 +41,13 @@ function provider() {
 }
 
 export async function startOtp(phoneInput, ip) {
-  const phone = normalizePhone(phoneInput);
-  if (!(await hit('otp:ip:' + ip, 3600000, 20)) || !(await hit('otp:phone:' + phone, 3600000, 6))) throw new HttpError(429, 'limit_reached', 'Too many codes. Try again later.');
+  const phone = normalizePhone(phoneInput), onScreen = showsCode();
+  if (!(await hit('otp:ip:' + ip, 3600000, onScreen ? 200 : 20)) || !(await hit('otp:phone:' + phone, 3600000, 6))) throw new HttpError(429, 'limit_reached', 'Too many codes. Try again later.');
   const last = await query('SELECT id FROM otp_requests WHERE phone = $1 AND expires_at > $2 ORDER BY id DESC LIMIT 1', [phone, new Date(Date.now() + OTP_MS - RESEND_MS)]);
   if (last.rows.length) throw new HttpError(429, 'resend_wait', 'Please wait 30 seconds before asking for a new code.');
   const code = testCode(phone) || String(randomInt(0, 1000000)).padStart(6, '0');
   await query('INSERT INTO otp_requests (phone, code_hash, expires_at) VALUES ($1, $2, $3)', [phone, hashToken(phone + ':' + code), new Date(Date.now() + OTP_MS)]);
+  if (onScreen) return { sent: true, code };
   if (!testCode(phone)) await provider().sendOtp(phone, code);
   return { sent: true };
 }

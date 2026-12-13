@@ -20,9 +20,11 @@ import { listNotifications } from './notify/notify.js';
 import { saveMedia, readMedia } from './media/store.js';
 import { listCircles, createCircle, createCircleInvite, joinCircle, listPosts, addPost, react, report, listMembers, addQuestion, answerQuestion, block, unblock, listBlocked, leaveCircle, checkin } from './circle/circle.js';
 
+// Render gives its own address in RENDER_EXTERNAL_URL.
+const publicAddress = () => (process.env.PUBLIC_BASE_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
 // The address this phone used to reach us: the public one when set, otherwise the laptop's own.
 function ownAddress(req) {
-  if (process.env.PUBLIC_BASE_URL) return process.env.PUBLIC_BASE_URL.replace(/\/$/, '');
+  if (publicAddress()) return publicAddress();
   const host = String(req.headers.host || '');
   return /^[\w.-]+(:\d{1,5})?$/.test(host) ? 'http://' + host : undefined;
 }

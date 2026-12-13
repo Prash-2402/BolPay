@@ -40,7 +40,7 @@ export async function createUpi(order, customer, base) {
     order_meta: {
       payment_methods: 'upi', // one way to pay: cards, loans and wallets would only confuse
       return_url: base ? base + '/checkout.html?done=1&order=' + order.id : undefined,
-      notify_url: /^https:/.test(process.env.PUBLIC_BASE_URL || '') ? process.env.PUBLIC_BASE_URL.replace(/\/$/, '') + '/api/webhooks/cashfree/pg' : undefined
+      notify_url: /^https:/.test(base || '') ? base + '/api/webhooks/cashfree/pg' : undefined
     }
   }, {}, oid);
   const session = created.payment_session_id;

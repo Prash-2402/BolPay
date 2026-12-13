@@ -150,10 +150,10 @@ function render() {
   $('title').textContent = L(title); document.title = L('Pension schemes') + ' · BolPay';
   $('body').replaceChildren(...body.filter(Boolean));
   $('back').setAttribute('aria-label', L('Back')); $('lang').value = lang; $('lang').setAttribute('aria-label', L('Language'));
-  $('brand').href = '/?lang=' + lang;
+  $('brand').href = '/demo?lang=' + lang;
 }
 $('back').addEventListener('click', () => {
-  if (phase === 'start') { location.href = '/?lang=' + lang; return; }
+  if (phase === 'start') { location.href = '/demo?lang=' + lang; return; }
   if (phase === 'ask' && at > 0) { at--; go('ask'); return; }
   go({ ask: 'start', review: 'start', results: 'review', scheme: back }[phase]);
 });

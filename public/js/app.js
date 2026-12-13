@@ -125,7 +125,7 @@ function renderHome() {
   const words = element('span','','row-text'), badge = element('span','','badge');
   badge.append(lineIcon('receipt'));
   words.append(element('strong',screenText(ctx.lang,'Pension schemes')),element('small',screenText(ctx.lang,'Find pensions that may fit you')));
-  $('pensionLink').href = '/pension?lang=' + ctx.lang;
+  $('pensionLink').href = '/demo/pension?lang=' + ctx.lang;
   $('pensionLink').replaceChildren(badge,words,lineIcon('arrow'));
 }
 function renderBill() {
@@ -298,7 +298,7 @@ async function onHeard(id,result) {
     if (cmd === 'slower') { ctx.ttsRate = 0.75; $('speed').value = '0.75'; }
     await say(id,cmd); return reask(id);
   }
-  if (choosing && detectCommandFor(text,ctx.lang)?.go === 'pension') { location.href = '/pension?lang=' + ctx.lang; return; }
+  if (choosing && detectCommandFor(text,ctx.lang)?.go === 'pension') { location.href = '/demo/pension?lang=' + ctx.lang; return; }
   if (ctx.state === 'IDLE') {
     clearBill();
     setState('ASK_BILL');

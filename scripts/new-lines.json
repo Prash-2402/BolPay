@@ -148,6 +148,7 @@
  "The office will also check",
  "There is no plan for that amount.",
  "These are sample plans, not the company’s real prices.",
+ "This is a demo, so no SMS is sent. Your code is {code}.",
  "This is only a first check. The government office decides who gets a pension.",
  "This link is not a government website, so BolPay will not open it.",
  "This opens {site}, a government website, outside BolPay.",

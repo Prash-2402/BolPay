@@ -10,6 +10,9 @@ export const markIntroSeen = () => SecureStore.setItemAsync(INTRO, '1').catch(()
 export const termsAgreed = async () => (await SecureStore.getItemAsync(TERMS).catch(() => null)) === TERMS_VERSION;
 export const agreeToTerms = () => SecureStore.setItemAsync(TERMS, TERMS_VERSION).catch(() => {});
 
+// Demo website only: the server sends the sign-in code back instead of an SMS. In memory, never in an address.
+export const demoCode = { value: '' };
+
 // Where someone who is not signed in starts.
 export async function firstStep(): Promise<'/intro' | '/terms' | '/language'> {
   if (!(await introSeen())) return '/intro';

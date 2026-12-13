@@ -5,6 +5,7 @@ import { Linking, View } from 'react-native';
 import { router } from 'expo-router';
 import { BigButton, Body, Notice, Screen, useL } from '../components/ui';
 import { scanner } from '../components/scanner';
+import { ON_WEB } from '../components/wide';
 import { api, ApiError } from '../api/client';
 import { readInvite } from '../../../shared/invites.js';
 
@@ -36,7 +37,7 @@ export default function Scan() {
         </View>
       </> : allowed === false ? <>
         <Notice>BolPay needs the camera to scan.</Notice>
-        <BigButton label="Open phone settings" kind="secondary" onPress={() => Linking.openSettings()} />
+        {ON_WEB ? null : <BigButton label="Open phone settings" kind="secondary" onPress={() => Linking.openSettings()} />}
       </> : null}
       <Notice>{message}</Notice>
       <Body muted>Scanning a code sends money. You never scan to receive money.</Body>

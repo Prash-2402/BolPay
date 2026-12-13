@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { query } from '../db/pool.js';
 import { HttpError } from '../http/errors.js';
 
-const TYPES = { 'audio/m4a': 1048576, 'audio/mp4': 1048576, 'audio/aac': 1048576, 'image/jpeg': 2097152, 'image/png': 2097152, 'image/webp': 2097152 };
+const TYPES = { 'audio/m4a': 1048576, 'audio/mp4': 1048576, 'audio/aac': 1048576, 'audio/wav': 2097152, 'image/jpeg': 2097152, 'image/png': 2097152, 'image/webp': 2097152 };
 const VOICE_KEEP_MS = 90 * 86400000; // Default retention
 const VOICE_MAX_SECONDS = 60, SPARE_SECONDS = 3; // the phone stops at 60; its last second can run over a little
 
@@ -27,6 +27,11 @@ export async function saveMedia(userId, { mime, data }) {
     const seconds = bytes.toString('latin1', 4, 8) === 'ftyp' ? m4aSeconds(bytes) : null;
     if (seconds === null) throw new HttpError(400, 'bad_audio');
     if (seconds > VOICE_MAX_SECONDS + SPARE_SECONDS) throw new HttpError(400, 'too_long', 'A voice note can be up to 60 seconds.');
+  }
+  if (mime === 'audio/wav') { // from the website: 16 kHz, one channel, 16 bits
+    const ok = bytes.length > 44 && bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WAVE', perSecond = ok ? bytes.readUInt32LE(28) : 0;
+    if (!perSecond) throw new HttpError(400, 'bad_audio');
+    if ((bytes.length - 44) / perSecond > VOICE_MAX_SECONDS + SPARE_SECONDS) throw new HttpError(400, 'too_long', 'A voice note can be up to 60 seconds.');
   }
   const key = randomBytes(16).toString('hex');
   const expires = mime.startsWith('audio/') ? new Date(Date.now() + VOICE_KEEP_MS) : null;

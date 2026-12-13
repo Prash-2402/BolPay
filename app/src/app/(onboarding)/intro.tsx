@@ -2,12 +2,13 @@
 // Full gradient: a drawn scene of older users with BolPay at the top, a big cream headline, and one cream button at the bottom.
 import { useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, StatusBar, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GoButton, Pill, useL, useType } from '../../components/ui';
 import { IntroArt, IntroArtName } from '../../components/intro-art';
 import { Glow } from '../../components/glow';
 import { GlassScope } from '../../components/glass';
+import { useScreenSize } from '../../components/wide';
 import { markIntroSeen } from '../../state/onboarding';
 import { colors, fonts, space, tight } from '../../theme';
 
@@ -29,7 +30,7 @@ function FitArt({ name, max }: { name: IntroArtName; max: number }) {
 }
 
 export default function Intro() {
-  const { width, height } = useWindowDimensions(), inset = useSafeAreaInsets(), L = useL(), ty = useType();
+  const { width, height } = useScreenSize(), inset = useSafeAreaInsets(), L = useL(), ty = useType();
   const pages = useRef<ScrollView>(null);
   const [at, setAt] = useState(0);
   const [pagerHeight, setPagerHeight] = useState(0); // each page fills the pager, so the headline sits low like the picture's caption

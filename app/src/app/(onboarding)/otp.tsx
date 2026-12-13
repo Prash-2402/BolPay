@@ -6,6 +6,8 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Screen, Body, BigButton, Notice, useL } from '../../components/ui';
 import { api, ApiError } from '../../api/client';
 import { getDeviceKey, useSession } from '../../state/session';
+import { demoCode } from '../../state/onboarding';
+import { ON_WEB } from '../../components/wide';
 import { spaced } from '../../components/phone-format';
 import { colors, fonts, radius, space } from '../../theme';
 
@@ -24,7 +26,7 @@ export default function Otp() {
     if (busy || entered.length !== 6) return;
     setError(''); setBusy(true);
     try {
-      const r = await api('/api/auth/otp/verify', { method: 'POST', body: JSON.stringify({ phone, code: entered, device: 'Android', device_key: await getDeviceKey(phone) }) });
+      const r = await api('/api/auth/otp/verify', { method: 'POST', body: JSON.stringify({ phone, code: entered, device: ON_WEB ? 'Website' : 'Android', device_key: await getDeviceKey(phone) }) });
       await signedIn(r.access, r.refresh, r, r.deviceKey);
       if (r.profile.lang !== lang) await api('/api/me/profile', { method: 'PATCH', body: JSON.stringify({ lang }) });
       router.replace(r.profile.name ? '/home' : '/name');
@@ -33,13 +35,14 @@ export default function Otp() {
   };
   const resend = async () => {
     setError('');
-    try { await api('/api/auth/otp/start', { method: 'POST', body: JSON.stringify({ phone }) }); setWait(WAIT); setCode(''); input.current?.focus(); }
+    try { const r = await api('/api/auth/otp/start', { method: 'POST', body: JSON.stringify({ phone }) }); demoCode.value = r.code ?? ''; setWait(WAIT); setCode(''); input.current?.focus(); }
     catch (e) { setError(e instanceof ApiError ? e.message : 'Could not reach BolPay. Please try again.'); }
   };
   const type = (text: string) => { const d = text.replace(/\D/g, '').slice(0, 6); setCode(d); setError(''); if (d.length === 6) verify(d); };
 
   return (
     <Screen mute back hero title="Enter the 6-digit code" lead={L('Sent to {phone}. Never share this code, even if someone calls you.', { phone: '+91 ' + spaced(String(phone ?? '')) })} footer={<BigButton label="Continue" busy={busy} disabled={code.length !== 6} onPress={() => verify()} />}>
+      {demoCode.value ? <Notice icon="alert">{L('This is a demo, so no SMS is sent. Your code is {code}.', { code: demoCode.value })}</Notice> : null}
       <Pressable accessibilityRole="none" accessible={false} onPress={() => input.current?.focus()} style={s.boxes}>
         {Array.from({ length: 6 }, (_, i) => {
           const on = focus && (i === code.length || (i === 5 && code.length === 6));

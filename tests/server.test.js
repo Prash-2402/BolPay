@@ -222,6 +222,10 @@ test('voice notes: 60 seconds, real audio, and only for people in the circle', {
   await rejects(m.circle.createCircleInvite(b.id, id), 'not_allowed');
   await rejects(m.media.saveMedia(a.id, { mime: 'audio/mp4', data: m4a(75) }), 'too_long');
   await rejects(m.media.saveMedia(a.id, { mime: 'audio/mp4', data: Buffer.from('not audio at all').toString('base64') }), 'bad_audio');
+  // The website sends WAV: 16 kHz, one channel, 16 bits.
+  const wav = seconds => { const x = Buffer.alloc(44 + seconds * 32000); x.write('RIFF', 0, 'latin1'); x.write('WAVE', 8, 'latin1'); x.writeUInt32LE(32000, 28); return x.toString('base64'); };
+  assert.ok((await m.media.saveMedia(a.id, { mime: 'audio/wav', data: wav(5) })).media_key);
+  await rejects(m.media.saveMedia(a.id, { mime: 'audio/wav', data: Buffer.from('x'.repeat(100)).toString('base64') }), 'bad_audio');
   const { media_key } = await m.media.saveMedia(a.id, { mime: 'audio/mp4', data: m4a(60) });
   await rejects(m.media.readMedia(b.id, media_key), 'not_found'); // not posted yet
   await rejects(m.circle.addPost(b.id, id, { kind: 'voice', media_key }), 'bad_media'); // someone else's recording

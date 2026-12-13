@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,6 +7,7 @@ import { createLimits, readLimit, COOKIE, MIN_CODE_LENGTH, SESSION_MS } from './
 import { createScope, cleanFacts } from './scope.js';
 import { cleanResult } from '../public/js/assistant.js';
 import { handleApi } from './routes.js';
+import { hasDb } from './db/pool.js';
 import { createSarvam, preferred } from './voice/sarvam.js';
 import { voiceFor } from '../shared/voices.js';
 import { COMMAND_NAMES } from '../shared/commands.js';
@@ -43,7 +45,7 @@ const wisprEndpoint = 'https://platform-api.wisprflow.ai/api/v1/dash/api';
 const languageNames = { hi: 'Hindi', ta: 'Tamil', bn: 'Bengali', kn: 'Kannada', ml: 'Malayalam', mr: 'Marathi', te: 'Telugu', en: 'English' };
 // The app records at most 16 seconds, which is under 700 KB, so larger uploads are never needed.
 const limit = 1024 * 1024;
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff': 'font/woff' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff': 'font/woff', '.ttf': 'font/ttf', '.wasm': 'application/wasm' };
 
 function json(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -343,7 +345,9 @@ async function transcribe(req, res) {
 
 // Without a code, visitors are told apart by network address. Behind a host's proxy, such as
 // Render's, they can share one address. Their limits are then shared, which is stricter, not weaker.
-const visitorId = req => limits.needsCode ? limits.sessionId(req.headers.cookie) : req.socket.remoteAddress;
+// Render puts every request through Cloudflare, which sets cf-connecting-ip itself, so a visitor cannot fake it.
+const clientAddress = req => (isPublic && req.headers['cf-connecting-ip']) || req.socket.remoteAddress || '';
+const visitorId = req => limits.needsCode ? limits.sessionId(req.headers.cookie) : clientAddress(req);
 const unlocked = req => !limits.needsCode || Boolean(limits.sessionId(req.headers.cookie));
 
 // Checked before the request body is read. Sends an error and returns false if the request is not allowed.
@@ -376,6 +380,18 @@ async function unlock(req, res) {
   return json(res, 200, { ok: true });
 }
 
+// With a database, the website is the phone app itself (public/app, from npm run build:web). The earlier voice demo, which
+// needs no sign-in, is always at /demo, and is also the front page when there is no database.
+const appBuilt = existsSync(path.join(publicRoot, 'app', 'index.html'));
+const DEMO_PAGES = { '/demo': '/index.html', '/demo/family': '/family.html', '/demo/pension': '/pension.html' };
+function pageFor(route) {
+  const page = route.length > 1 ? route.replace(/\/$/, '') : route;
+  if (DEMO_PAGES[page]) return DEMO_PAGES[page];
+  if (!hasDb() || !appBuilt) return page === '/' ? '/index.html' : DEMO_PAGES['/demo' + page] ?? route;
+  if (/^\/(_expo|assets)\//.test(route) || route === '/favicon.ico') return '/app' + route;
+  return path.extname(route) ? route : '/app/index.html'; // the app finds its own screen from the address
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     let route;
@@ -389,7 +405,7 @@ const server = http.createServer(async (req, res) => {
         engine: open ? engines[0]?.name ?? null : null, voice: open && voices.length > 0, namedVoices: open && Boolean(sarvamKey), locked: !open && engines.length > 0
       });
     }
-    if (route.startsWith('/api/') && await handleApi(req, res, route, req.socket.remoteAddress || '')) return;
+    if (route.startsWith('/api/') && await handleApi(req, res, route, clientAddress(req))) return;
     if (req.method === 'POST' && route === '/api/unlock') return await unlock(req, res);
     if (req.method === 'POST' && ['/api/stt', '/api/assistant', '/api/tts', '/api/command', '/api/translate'].includes(route) && !mayUseAi(req, res)) return;
     if (req.method === 'POST' && route === '/api/stt') return await transcribe(req, res);
@@ -400,12 +416,12 @@ const server = http.createServer(async (req, res) => {
     if (!['GET', 'HEAD'].includes(req.method)) return json(res, 405, { error: 'method' });
     const isShared = route.startsWith('/shared/');
     const root = isShared ? sharedRoot : publicRoot;
-    const name = isShared ? route.slice('/shared'.length) : route === '/' ? '/index.html' : route === '/family' ? '/family.html' : route === '/pension' ? '/pension.html' : route;
+    const name = isShared ? route.slice('/shared'.length) : pageFor(route);
     const file = path.resolve(root, '.' + name);
     const relative = path.relative(root, file);
     if (!relative || relative.startsWith('..') || path.isAbsolute(relative) || /[\\:\x00]/.test(name)) return json(res, 404, { error: 'not_found' });
     const bytes = await readFile(file);
-    res.writeHead(200, { 'Content-Type': (types[path.extname(file)] || 'application/octet-stream') + '; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+    res.writeHead(200, { 'Content-Type': (types[path.extname(file)] || 'application/octet-stream') + '; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': name.startsWith('/app/_expo/') ? 'public, max-age=31536000, immutable' : 'no-cache' });
     res.end(req.method === 'HEAD' ? undefined : bytes);
   } catch (error) {
     const missing = ['ENOENT','EISDIR','ENOTDIR'].includes(error.code);

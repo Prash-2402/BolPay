@@ -1,7 +1,8 @@
 // Recording for the server to understand, and BolPay's voice.
 import { AudioModule, setAudioModeAsync, createAudioPlayer, RecordingPresets } from 'expo-audio';
-import { File, Paths } from 'expo-file-system';
 import * as Speech from 'expo-speech';
+import { Platform } from 'react-native';
+import { readRecording, savedSound, saveSound } from './files';
 import { API_URL, ApiError, api } from '../api/client';
 import { useSession } from '../state/session';
 import { readChoices } from '../../../shared/voices.js';
@@ -20,9 +21,9 @@ export class SpeechUnavailable extends Error {}
 
 // Returns the transcript, or null when nothing clear was heard.
 export async function transcribe(uri: string, lang: string): Promise<string | null> {
-  const audio = await new File(uri).base64();
+  const { data: audio, mime } = await readRecording(uri);
   try {
-    const r = await api('/api/stt', { method: 'POST', body: JSON.stringify({ audio, mime: 'audio/mp4', languages: [lang, 'en'] }) });
+    const r = await api('/api/stt', { method: 'POST', body: JSON.stringify({ audio, mime, languages: [lang, 'en'] }) });
     return typeof r.text === 'string' && r.text.trim() ? r.text.trim() : null;
   } catch (e) {
     if (e instanceof ApiError && e.status < 500) return null;
@@ -36,26 +37,25 @@ const loading = new Map<string, Promise<string>>();
 export const chosenVoice = (lang: string): string => (readChoices(useSession.getState().me?.profile.voiceId) as Record<string, string>)[lang] ?? '';
 export const phoneVoices = async (lang: string) => (await Speech.getAvailableVoicesAsync().catch(() => [])).filter(v => (THREE_LETTER[v.language.toLowerCase().split(/[-_]/)[0]] ?? v.language.toLowerCase().split(/[-_]/)[0]) === lang)
   .sort((a, b) => Number(/network/.test(a.identifier)) - Number(/network/.test(b.identifier)) || a.identifier.localeCompare(b.identifier)).slice(0, 3);
-function fileFor(text: string, lang: string) {
+function nameFor(text: string, lang: string) {
   let a = 5381, b = 52711;
   for (const ch of lang + '|' + chosenVoice(lang) + '|' + text) { const c = ch.codePointAt(0)!; a = (a * 33 + c) >>> 0; b = (b * 31 + c) >>> 0; }
-  return new File(Paths.cache, 'say1-' + a.toString(36) + b.toString(36) + '.wav');
+  return 'say1-' + a.toString(36) + b.toString(36) + '.wav';
 }
 class NotAllowed extends Error {} // a line the server will not say, such as a name from a scanned code
 function clip(text: string, lang: string, needed = false): Promise<string> {
-  const file = fileFor(text, lang);
-  const busy = loading.get(file.uri);
+  const name = nameFor(text, lang);
+  const busy = loading.get(name);
   if (busy) return busy;
-  if (file.exists) return Promise.resolve(file.uri);
+  const saved = savedSound(name);
+  if (saved) return Promise.resolve(saved);
   const work = (async () => {
     const res = await fetch(API_URL + '/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang, voice: chosenVoice(lang), ...(needed ? { needed } : {}) }) });
     if (res.status === 400) throw new NotAllowed();
     if (!res.ok) throw new Error('tts ' + res.status);
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    file.create({ overwrite: true }); await file.write(bytes);
-    return file.uri;
-  })().finally(() => loading.delete(file.uri));
-  loading.set(file.uri, work);
+    return saveSound(name, new Uint8Array(await res.arrayBuffer()), 'audio/wav');
+  })().finally(() => loading.delete(name));
+  loading.set(name, work);
   return work;
 }
 // Whether the server should speak. If it is off or fails, the phone's own voice speaks at once for a while,
@@ -132,7 +132,7 @@ export async function speak(text: string, lang: string, slower = false): Promise
       }, 150);
       cleanup = () => { clearTimeout(guard); clearInterval(poll); Speech.stop(); };
       // expo-speech on Android takes only the language part; 'hi-IN' would silently use the default voice.
-      Speech.speak(text, { language: lang, voice: own, rate: slow ? 0.75 : 0.95, onDone: () => { trace('say: finished (told)'); resolve(); }, onError: () => { trace('say: voice error'); resolve(); } });
+      Speech.speak(text, { language: Platform.OS === 'web' ? lang + '-IN' : lang, voice: own, rate: slow ? 0.75 : 0.95, onDone: () => { trace('say: finished (told)'); resolve(); }, onError: () => { trace('say: voice error'); resolve(); } });
     };
     if (!uri) return byPhone();
     try {

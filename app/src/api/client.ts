@@ -1,5 +1,7 @@
 // fetch wrapper: bearer token, one refresh retry on 401. Refresh tokens rotate, so each reply is handed to onRotate to be saved.
-export const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
+// 'same-origin' is the website build (npm run build:web), which is served by the server it talks to.
+const given = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
+export const API_URL = given === 'same-origin' ? (globalThis as any).location?.origin ?? '' : given;
 
 let access: string | null = null;
 let refresh: string | null = null;

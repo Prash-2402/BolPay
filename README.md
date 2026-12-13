@@ -107,6 +107,14 @@ docker compose up --build
 
 Open http://localhost:3000 in Chrome or Edge, choose a language and allow the microphone. Use a **made-up** PIN in the web demo. The live version is at https://bolpay-072y.onrender.com.
 
+### The app as a website
+
+With a database, `/` is the phone app itself, sign-in included. Without one, `/` is the earlier voice demo, which is always at `/demo`.
+
+- After changing anything in `app/` or `shared/`, run `npm run build:web` and commit `public/app`.
+- On Render, set `DATABASE_URL`, `APP_SECRET`, `DATA_KEY` and `OTP_PROVIDER=screen`.
+- `OTP_PROVIDER=screen` shows the sign-in code on the page, because no SMS is sent. Anyone can then sign in with any number, so use it for a demo only. It is refused when `CASHFREE_ENV=production`.
+
 ### Android app
 
 You need Node 22.9 or newer, Docker, a free [Expo](https://expo.dev) account and an Android phone.

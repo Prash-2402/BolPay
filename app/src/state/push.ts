@@ -5,11 +5,12 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { api } from '../api/client';
 
-Notifications.setNotificationHandler({
+if (Platform.OS !== 'web') Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false })
 });
 
 export async function registerPush() {
+  if (Platform.OS === 'web') return; // phones only
   try {
     if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('default', { name: 'BolPay', importance: Notifications.AndroidImportance.MAX });
     let { status } = await Notifications.getPermissionsAsync();

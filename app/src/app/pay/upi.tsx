@@ -4,6 +4,7 @@ import { ActivityIndicator, AppState, Linking } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { BigButton, Body, Notice, Screen, Title, useT } from '../../components/ui';
 import { api, API_URL, ApiError } from '../../api/client';
+import { ON_WEB } from '../../components/wide';
 import { colors } from '../../theme';
 import { TalkBar } from '../../components/talk-bar';
 import { useSession } from '../../state/session';
@@ -19,7 +20,7 @@ export default function Upi() {
   const [upi, setUpi] = useState<{ intentLink: string | null; checkoutPath?: string | null; practice: boolean; askResult?: boolean } | null>(null);
   const [opened, setOpened] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const receipt = () => router.replace({ pathname: '/pay/receipt/[id]', params: { id: orderId } });
-  const link = upi?.checkoutPath ? API_URL + upi.checkoutPath : upi?.intentLink;
+  const link = upi?.checkoutPath ? API_URL + upi.checkoutPath + (ON_WEB ? '&web=1' : '') : upi?.intentLink;
   const open = (url: string) => { setOpened(true); Linking.openURL(url).catch(() => setError(upi?.checkoutPath ? 'Could not open the payment page.' : 'No UPI app was found on this phone.')); };
   // The yes was already given, so the payment page or UPI app opens by itself.
   useEffect(() => { if (link) open(link); }, [upi]);

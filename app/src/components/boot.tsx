@@ -1,13 +1,14 @@
 // Boot screen: the drawn couple speaking to BolPay on the plum gradient, then the name and the four languages.
-import { StatusBar, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useScreenSize } from './wide';
 import { Logo } from './brand';
 import { Elders } from './elders';
 import { Glow } from './glow';
 import { colors, fonts, space } from '../theme';
 
 export function Boot() {
-  const { width } = useWindowDimensions(), inset = useSafeAreaInsets();
+  const { width } = useScreenSize(), inset = useSafeAreaInsets();
   return (
     <View style={[s.page, { paddingTop: inset.top + space.xl, paddingBottom: inset.bottom + space.xl }]}>
       <StatusBar barStyle="light-content" />
