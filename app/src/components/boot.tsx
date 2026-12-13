@@ -26,7 +26,7 @@ const s = StyleSheet.create({
   art: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   words: { alignItems: 'center', gap: space.s },
   brand: { flexDirection: 'row', alignItems: 'center', gap: space.s + 4 },
-  name: { fontFamily: fonts.serif, fontSize: 52, lineHeight: 64, color: colors.cream },
+  name: { fontFamily: fonts.serif, fontSize: 52, lineHeight: 64, letterSpacing: -1.5, color: colors.cream },
   line: { fontFamily: fonts.sans, fontSize: 19, lineHeight: 28, color: colors.cream, textAlign: 'center' },
   langs: { fontFamily: fonts.sans, fontSize: 16, lineHeight: 26, color: colors.creamSoft, textAlign: 'center' }
 });

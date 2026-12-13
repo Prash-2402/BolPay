@@ -8,7 +8,7 @@ import { GoButton, Pill, useL, useType } from '../../components/ui';
 import { Icon, IconName } from '../../components/brand';
 import { Glow } from '../../components/glow';
 import { markIntroSeen } from '../../state/onboarding';
-import { colors, fonts, space } from '../../theme';
+import { colors, fonts, space, tight } from '../../theme';
 
 const SLIDES: { icon: IconName; title: string; body: string }[] = [
   { icon: 'mic', title: 'Just say what you need', body: 'Pay your electricity, water or gas bill, or recharge a phone, by speaking in your own language.' },
@@ -46,7 +46,7 @@ export default function Intro() {
               </View>
             </View>
             <View style={{ gap: space.m }}>
-              <Text accessibilityRole="header" style={[s.title, { fontSize: ty.title * 1.2, lineHeight: ty.title * 1.36 }]}>{L(slide.title)}</Text>
+              <Text accessibilityRole="header" style={[s.title, { fontSize: ty.title * 1.25, lineHeight: ty.title * 1.4, letterSpacing: tight(ty.title * 1.25) }]}>{L(slide.title)}</Text>
               <Text style={[s.body, { fontSize: ty.body, lineHeight: ty.body * 1.5 }]}>{L(slide.body)}</Text>
             </View>
           </View>
@@ -68,13 +68,13 @@ const s = StyleSheet.create({
   skip: { minHeight: 56, minWidth: 64, alignItems: 'flex-end', justifyContent: 'center' },
   skipText: { fontFamily: fonts.medium, fontSize: 17, lineHeight: 24, color: colors.creamSoft },
   artArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  halo: { position: 'absolute', backgroundColor: '#F2E0D61F' },
-  ring: { backgroundColor: '#F2E0D6', alignItems: 'center', justifyContent: 'center' },
+  halo: { position: 'absolute', backgroundColor: '#FFFFFF1F' },
+  ring: { backgroundColor: colors.blush, alignItems: 'center', justifyContent: 'center' },
   disc: { backgroundColor: colors.maroon, alignItems: 'center', justifyContent: 'center' },
   title: { fontFamily: fonts.serif, color: colors.cream },
   body: { fontFamily: fonts.sans, color: colors.creamSoft },
   bottom: { paddingHorizontal: space.l, gap: space.l },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: space.s },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#FBF7F240' },
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#FFFFFF40' },
   dotOn: { width: 28, backgroundColor: colors.cream }
 });

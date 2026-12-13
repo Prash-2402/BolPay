@@ -38,7 +38,7 @@ const s = StyleSheet.create({
   hero: { paddingHorizontal: space.l, paddingBottom: space.l + 4, gap: space.l, borderBottomLeftRadius: 36, borderBottomRightRadius: 36, overflow: 'hidden', backgroundColor: colors.maroon },
   brand: { flexDirection: 'row', alignItems: 'center', gap: space.s + 2 },
   name: { fontFamily: fonts.serif, fontSize: 30, lineHeight: 40, color: colors.cream },
-  title: { fontFamily: fonts.serif, fontSize: 36, lineHeight: 46, color: colors.cream },
+  title: { fontFamily: fonts.serif, fontSize: 36, lineHeight: 46, letterSpacing: -0.9, color: colors.cream },
   sub: { fontFamily: fonts.sans, fontSize: 16, lineHeight: 26, color: colors.creamSoft },
   list: { gap: space.s + 4 },
   row: { minHeight: 92, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l - 4, paddingVertical: space.s + 4, borderRadius: radius.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card },

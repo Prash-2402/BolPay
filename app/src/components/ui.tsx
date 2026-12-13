@@ -4,7 +4,7 @@ import { createContext, ReactNode, useContext, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, TextInputProps, TextStyle, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, fonts, radius, space, type } from '../theme';
+import { colors, fonts, radius, space, tight, type } from '../theme';
 import { t as tr, ITEM_NAMES, ENGLISH } from '../../../shared/strings.js';
 import { screenText } from '../../../shared/screens.js';
 import { useSession } from '../state/session';
@@ -76,7 +76,7 @@ const translated = (c: ReactNode, L: (k: string) => string) => (typeof c === 'st
 // label: what a screen reader says instead, for codes that must be read digit by digit.
 export function Title({ children, center, label }: { children: ReactNode; center?: boolean; label?: string }) {
   const L = useL(), ty = useType(), dark = useContext(Dark);
-  return <Text accessibilityRole="header" accessibilityLabel={label} style={{ fontFamily: fonts.serif, fontSize: ty.title, lineHeight: ty.title * 1.35, color: dark ? colors.cream : colors.maroon, textAlign: center ? 'center' : 'auto' }}>{translated(children, L)}</Text>;
+  return <Text accessibilityRole="header" accessibilityLabel={label} style={{ fontFamily: fonts.serif, fontSize: ty.title, lineHeight: ty.title * 1.35, letterSpacing: tight(ty.title), color: dark ? colors.cream : colors.maroon, textAlign: center ? 'center' : 'auto' }}>{translated(children, L)}</Text>;
 }
 export function Body({ children, muted, center, style }: { children: ReactNode; muted?: boolean; center?: boolean; style?: TextStyle }) {
   const L = useL(), ty = useType(), dark = useContext(Dark);
@@ -176,12 +176,12 @@ export function PracticeBanner() {
 // ₹3,455.00 with the paise dimmed, as one piece of text for screen readers.
 export function Rupees({ paise, size, color = colors.ink }: { paise: number; size: number; color?: string }) {
   const [whole, part] = (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).split('.');
-  return <Text adjustsFontSizeToFit numberOfLines={1} style={{ fontFamily: fonts.serif, fontSize: size, lineHeight: size * 1.2, color }}>{'₹' + whole}<Text style={{ opacity: .55 }}>{'.' + part}</Text></Text>;
+  return <Text adjustsFontSizeToFit numberOfLines={1} style={{ fontFamily: fonts.serif, fontSize: size, lineHeight: size * 1.2, letterSpacing: tight(size) * 1.4, color }}>{'₹' + whole}<Text style={{ opacity: .55 }}>{'.' + part}</Text></Text>;
 }
 // glass: on the plum gradient.
 export function Pill({ children, tone = 'sage' }: { children: string; tone?: 'sage' | 'blush' | 'glass' }) {
   const L = useL(), ty = useType();
-  const [bg, fg] = tone === 'sage' ? [colors.sage, colors.sageInk] : tone === 'glass' ? ['#FBF7F226', colors.cream] : [colors.blush, colors.maroon];
+  const [bg, fg] = tone === 'sage' ? [colors.sage, colors.sageInk] : tone === 'glass' ? ['#FFFFFF26', colors.cream] : [colors.blush, colors.maroon];
   return <View style={[s.pill, { backgroundColor: bg }]}><Text style={{ fontFamily: fonts.medium, fontSize: ty.small * .9, lineHeight: ty.small * 1.35, color: fg }}>{L(children)}</Text></View>;
 }
 // The main button on the gradient: a cream pill with a plum arrow at its end, as one control.

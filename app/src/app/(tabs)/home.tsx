@@ -9,7 +9,7 @@ import { Screen, BigButton, Body, Field, IconButton, PracticeBanner, Pill, Row, 
 import { Glow } from '../../components/glow';
 import { Icon, IconName, Logo } from '../../components/brand';
 import { useSession } from '../../state/session';
-import { colors, fonts, space } from '../../theme';
+import { colors, fonts, space, tight } from '../../theme';
 import { SpeechUnavailable, micAllowed, prepare } from '../../voice/voice';
 import { useTalk } from '../../voice/use-talk';
 import { initial, step, lineText } from '../../../../shared/dialogue.js';
@@ -147,7 +147,7 @@ export default function Home() {
           </View>
           <View style={s.head}>
             <Pill tone="glass">{today}</Pill>
-            <Text accessibilityRole="header" style={[s.greet, { fontSize: ty.title, lineHeight: ty.title * 1.25 }]}>{greet + (me?.profile.name ? ', ' + me.profile.name : '')}</Text>
+            <Text accessibilityRole="header" style={[s.greet, { fontSize: ty.title, lineHeight: ty.title * 1.25, letterSpacing: tight(ty.title) }]}>{greet + (me?.profile.name ? ', ' + me.profile.name : '')}</Text>
             {due.length ? <View accessible accessibilityLabel={L('Bills due this month') + ': ' + rupees(total)}>
               <Text style={s.caption}>{L('Bills due this month')}</Text>
               <Rupees paise={total} size={ty.amount * .9} color={colors.cream} />

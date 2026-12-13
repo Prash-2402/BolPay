@@ -4,26 +4,26 @@ import { memo } from 'react';
 import { View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 
-const SKIN_A = '#B98260', SKIN_B = '#A16C4C', HAIR = '#D8D1CA', HAIR_SHADE = '#BDB4AC', LINE = '#3B2730';
+const SKIN_A = '#B98260', SKIN_B = '#A16C4C', HAIR = '#D8D1CA', HAIR_SHADE = '#BDB4AC', LINE = '#17120F';
 const XML = `<svg viewBox="0 0 360 400" fill="none" stroke-linecap="round" stroke-linejoin="round">
   <defs><clipPath id="round"><circle cx="180" cy="215" r="165"/></clipPath></defs>
-  <circle cx="180" cy="215" r="165" fill="#FBF7F2"/>
-  <circle cx="180" cy="215" r="165" fill="#F2E0D6" opacity=".35"/>
+  <circle cx="180" cy="215" r="165" fill="#FFFFFF"/>
+  <circle cx="180" cy="215" r="165" fill="#FDE6D6" opacity=".35"/>
   <g transform="translate(212 34)">
-    <rect width="118" height="70" rx="24" fill="#4B303A"/>
-    <path d="M28 70 18 92 46 70" fill="#4B303A"/>
-    <g stroke="#FBF7F2" stroke-width="6">
+    <rect width="118" height="70" rx="24" fill="#17120F"/>
+    <path d="M28 70 18 92 46 70" fill="#17120F"/>
+    <g stroke="#FFFFFF" stroke-width="6">
       <path d="M33 30v10M47 22v26M61 16v38M75 24v22M89 30v10"/>
     </g>
   </g>
-  <g stroke="#4B303A" stroke-width="5" opacity=".75">
+  <g stroke="#17120F" stroke-width="5" opacity=".75">
     <path d="M209 186q14-14 4-34"/>
     <path d="M222 192q24-24 8-56"/>
     <path d="M236 197q34-34 12-78" opacity=".55"/>
   </g>
   <g clip-path="url(#round)">
-  <path d="M40 400c0-78 28-116 88-120 60 4 88 42 88 120z" fill="#8E4A5C"/>
-  <path d="M84 292c26 30 62 52 104 64l10 44h-38c-14-40-48-74-82-94z" fill="#A5596C"/>
+  <path d="M40 400c0-78 28-116 88-120 60 4 88 42 88 120z" fill="#B8380F"/>
+  <path d="M84 292c26 30 62 52 104 64l10 44h-38c-14-40-48-74-82-94z" fill="#D9541A"/>
   <path d="M84 292c26 30 62 52 104 64" stroke="#E0AE4C" stroke-width="7"/>
   <path d="M112 280h32v-26h-32z" fill="${SKIN_A}"/>
   <path d="M112 282q16 12 32 0" stroke="#7C4B3A" stroke-width="2" opacity=".5"/>
@@ -50,9 +50,9 @@ const XML = `<svg viewBox="0 0 360 400" fill="none" stroke-linecap="round" strok
   <path d="M202 300c-16 2-22-18-18-40l10-28" stroke="#E9DCC8" stroke-width="22"/>
   <path d="M202 300c-16 2-22-18-18-40l10-28" stroke="#D7C7AE" stroke-width="2" opacity=".6"/>
   <g transform="rotate(-18 214 214)">
-    <rect x="199" y="186" width="30" height="54" rx="7" fill="#2E2328"/>
-    <rect x="203" y="192" width="22" height="40" rx="3" fill="#F2E0D6"/>
-    <path d="M211 208v10m6-14v18" stroke="#4B303A" stroke-width="2.5"/>
+    <rect x="199" y="186" width="30" height="54" rx="7" fill="#17120F"/>
+    <rect x="203" y="192" width="22" height="40" rx="3" fill="#FDE6D6"/>
+    <path d="M211 208v10m6-14v18" stroke="#17120F" stroke-width="2.5"/>
   </g>
   <circle cx="196" cy="234" r="12" fill="${SKIN_B}"/>
   </g>

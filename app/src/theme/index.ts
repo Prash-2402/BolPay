@@ -1,21 +1,25 @@
-// Warm cream pages, plum ink and buttons, soft blush and sage accents. Rounded cards instead of hairline boxes.
-// `maroon` and `cream` keep their old names so every screen picks up the new colours: maroon is now plum.
+// Light grey pages, near-black buttons and text, white cards, and a deep red into orange gradient for heroes.
+// The old names stay so every screen picks up the new colours: `maroon` is now the near-black, `cream` is white,
+// and `blush` is a soft peach for icon badges.
 export const colors = {
-  maroon: '#4B303A', cream: '#FBF7F2', ivory: '#FBF7F2', ink: '#3B2730', muted: '#6A555B',
-  line: '#E9DDD6', creamLine: '#FBF7F24D', creamSoft: '#FBF7F2CC',
-  card: '#FFFDFA', blush: '#F2E0D6', sage: '#DDE4D6', sageInk: '#3D5133',
+  maroon: '#17120F', cream: '#FFFFFF', ivory: '#F3F1EF', ink: '#17120F', muted: '#6B6560',
+  line: '#E6E1DD', creamLine: '#FFFFFF4D', creamSoft: '#FFFFFFD9',
+  card: '#FFFFFF', blush: '#FDE6D6', sage: '#DFF1DC', sageInk: '#1E6B2F', accent: '#D9541A',
   ok: '#1E6B3A', danger: '#A11D1D', white: '#FFFFFF'
 };
-// Deep plum into dusty rose, with a blush glow. Cream text stays readable on every stop (at least 4.5:1 on the lightest).
+// Deep red into orange with a warm peach glow. The lightest stop is kept dark enough that white text stays
+// at least 4.5:1 on it; the bright orange of the reference shots would not be readable for older eyes.
 // hero: full screens (boot, intro). card: the top of home and sign-in screens. plumDeep: the floating tab bar.
 export const gradients = {
-  hero: { stops: [['0', '#1F1218'], ['0.45', '#4B303A'], ['0.82', '#73444F'], ['1', '#8E5664']] as [string, string][], glow: ['0.5', '0.42'], glowColor: '#F2E0D6', glowOpacity: 0.28 },
-  card: { stops: [['0', '#26161D'], ['0.55', '#4B303A'], ['1', '#7A4A58']] as [string, string][], glow: ['0.85', '0.9'], glowColor: '#F2E0D6', glowOpacity: 0.22 }
+  hero: { stops: [['0', '#3D0A04'], ['0.4', '#8A1C0A'], ['0.78', '#B8380F'], ['1', '#C94A16']] as [string, string][], glow: ['0.5', '0.36'], glowColor: '#FFB070', glowOpacity: 0.3 },
+  card: { stops: [['0', '#2A0703'], ['0.55', '#8A1C0A'], ['1', '#C94A16']] as [string, string][], glow: ['0.9', '0.95'], glowColor: '#FFB070', glowOpacity: 0.28 }
 };
-export const plumDeep = '#1F1218';
-// Newsreader for headings and amounts, Manrope for everything else (loaded in app/_layout.tsx).
-// They cover Latin only; Hindi, Tamil and Bengali letters fall back to the phone's Noto fonts.
-export const fonts = { serif: 'Newsreader_400Regular', serifMedium: 'Newsreader_500Medium', sans: 'Manrope_400Regular', medium: 'Manrope_600SemiBold' };
+export const plumDeep = '#141110';
+// One sans family, like the reference shots: Manrope medium for headings and amounts (`serif` is the display
+// face, the name is kept so screens need no change), regular for text. Loaded in app/_layout.tsx.
+// Manrope covers Latin only; Hindi, Tamil and Bengali letters fall back to the phone's Noto fonts.
+export const fonts = { serif: 'Manrope_500Medium', serifMedium: 'Manrope_600SemiBold', sans: 'Manrope_400Regular', medium: 'Manrope_600SemiBold' };
+export const tight = (size: number) => -Math.round(size * .025 * 10) / 10; // headline letter spacing, a little tighter as in the references
 const SCALE = { 1: 1, 2: 1.15, 3: 1.3 } as const;
 // Three text sizes (profile text size 1–3), on top of the phone's own font size (fontScale). Together they stop at 1.6,
 // and big titles at 1.15, so long Tamil words still fit on one line and buttons stay on the screen.
