@@ -21,7 +21,7 @@ Source: `BolPay_Features_1_2_5_6_8_README.md` (Dec 2026). Not committed: the REA
 ## Order for the next session
 
 1. ~~Risk check endpoint + warning card~~ **Done** (server/payments/risk.js; every payment through the shared payment step).
-2. Bill Reminders screen on top of the existing table and scheduler (migration only if pause/recurrence columns are missing).
+2. ~~Bill Reminders screen~~ **Done** (Pay > Bill reminders; migration 006; monthly, user-entered).
 3. History questions by voice (reuse `detectPaidQuestion`, add shop names and "yesterday / last week").
 4. Assistant navigation intents and Repeat.
 5. Scan a bill, once OCR is chosen.
