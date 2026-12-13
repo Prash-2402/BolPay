@@ -1,7 +1,7 @@
 // My circles as a list of chats. Starting, joining and scanning sit behind the plus. No money features here (rule 13).
 import { useCallback, useEffect, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { BigButton, Body, Card, Field, IconButton, Notice, Row, Screen, digits, shortTime, useL } from '../../components/ui';
+import { BigButton, Body, Card, Field, IconButton, Notice, Row, Screen, digits, useL } from '../../components/ui';
 import { useAction } from '../../components/use-action';
 import { scanner } from '../../components/scanner';
 import { api } from '../../api/client';
@@ -28,6 +28,8 @@ export default function Circle() {
   useEffect(() => { if (scanned) { join(false, scanned); router.setParams({ token: undefined }); } }, [scanned]);
   const open = (c: any) => router.push({ pathname: '/circle/[circleId]', params: { circleId: c.id, name: c.name, role: c.role, fine: c.fine_today ? '1' : '' } });
 
+  // Today's messages show the time, older ones the date.
+  const when = (at: string) => new Date(at).toDateString() === new Date().toDateString() ? new Date(at).toLocaleTimeString(lang + '-IN', { hour: 'numeric', minute: '2-digit' }) : new Date(at).toLocaleDateString(lang + '-IN', { day: 'numeric', month: 'short' });
   const unread = circles?.filter(c => c.unread) ?? [];
   const say = circles && !circles.length ? L('Join your senior centre or friends with a code from the organiser.') : unread.length ? unread.map(c => L('{name} has {n} new messages.', { name: c.name, n: c.unread })).join(' ') : L('My circles') + ': ' + (circles ?? []).map(c => c.name).join(', ') + '.';
   // Saying a circle's name opens it.
@@ -58,7 +60,7 @@ export default function Circle() {
       {circles && !circles.length ? <Body muted>Join your senior centre or friends with a code from the organiser.</Body> : null}
       {circles?.map(c => <Row key={c.id} icon="circle" title={c.name}
         detail={c.last_kind ? (c.last_author ?? L('Member')) + ': ' + (c.last_text ?? L(KIND[c.last_kind] ?? 'Message')) : c.organisation ?? L('No messages yet.')}
-        right={c.unread ? digits(c.unread) : undefined} rightDetail={c.last_at ? shortTime(lang, c.last_at) : undefined} onPress={() => open(c)} />)}
+        right={c.unread ? digits(c.unread) : undefined} rightDetail={c.last_at ? when(c.last_at) : undefined} onPress={() => open(c)} />)}
     </Screen>
   );
 }

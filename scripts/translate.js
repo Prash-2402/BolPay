@@ -23,6 +23,9 @@ const { QUIZ } = await import('../shared/quiz.js');
 const extra = JSON.parse(readFileSync(new URL('./new-lines.json', import.meta.url), 'utf8'));
 
 const SIZE = Number(process.env.BATCH) || 45; // a smaller number helps when one line upsets a batch
+// Machine translation sometimes drops a placeholder or slips into a neighbouring script; such a line is asked for again.
+const good = (lang, t, en) => typeof t === 'string' && slots(t) === slots(en) && !new RegExp('(?!\\p{Script=' + SCRIPTS[lang] + '}|\\p{Script=Latin}|\\p{Script=Common}|\\p{Script=Inherited})\\p{L}', 'u').test(t) &&
+  (new RegExp('\\p{Script=' + SCRIPTS[lang] + '}', 'u').test(t) || !/[a-z]{2}/.test(en));
 const slots = s => (s.match(/\{\w+\}/g) ?? []).sort().join();
 async function ask(lang, lines) {
   const prompt = `Translate these lines of a bill payment app for older people in India from English to ${NAMES[lang]}. Use simple, polite, everyday spoken ${NAMES[lang]} in its own script. ` +
@@ -44,7 +47,7 @@ async function fill(lang, lines, put) {
       try {
         const got = await ask(lang, part);
         if (got.length !== part.length) throw new Error('wrong count');
-        got.forEach((t, j) => { if (slots(t) === slots(part[j]) && (new RegExp('\\p{Script=' + SCRIPTS[lang] + '}', 'u').test(t) || !/[a-z]{3}/.test(part[j]))) { put(i + j, t.trim()); kept++; } });
+        got.forEach((t, j) => { if (good(lang, t, part[j])) { put(i + j, t.trim()); kept++; } });
         break;
       } catch (e) { if (tries === 2) console.warn(lang, 'batch', i, e.message); else await new Promise(r => setTimeout(r, 8000)); }
     }
@@ -53,6 +56,12 @@ async function fill(lang, lines, put) {
   if (lines.length) console.log(lang, kept + '/' + lines.length);
 }
 
+// Throws out earlier lines that are not good enough.
+for (const [en, lines] of Object.entries(data.SCREEN_EXTRA)) for (const lang of Object.keys(lines)) if (!good(lang, lines[lang], en)) { console.log('again:', lang, en.slice(0, 40)); delete lines[lang]; delete SCREEN_LINES[en][{ hi: 0, ta: 1, bn: 2, kn: 3, ml: 4, mr: 5, te: 6 }[lang]]; }
+for (const lang of NEW) {
+  for (const [from, to] of [[STRINGS.en, data.MORE[lang].spoken], [labels.en, data.MORE[lang].labels], [ITEM_NAMES.en, data.MORE[lang].items]]) for (const k of Object.keys(to)) if (!good(lang, to[k], from[k] ?? '')) { console.log('again:', lang, k); delete to[k]; }
+  QUIZ.forEach((q, i) => q.forEach((l, j) => { const t = data.QUIZ_EXTRA[lang][i]?.[j]; if (t && !good(lang, t, l[0])) { console.log('again:', lang, 'quiz', i, j); data.QUIZ_EXTRA[lang][i][j] = null; } }));
+}
 for (const lang of Object.keys(NAMES)) {
   data.NEW_SPOKEN[lang] ??= {};
   const spoken = Object.keys(SPOKEN).filter(k => !data.NEW_SPOKEN[lang][k]);

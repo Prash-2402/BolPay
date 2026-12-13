@@ -30,9 +30,10 @@ const SMALL = starts('small smaller chhota छोटा छोटे छोट�
 const BACK = starts('back wapas peeche वापस पीछे मागे ಹಿಂದೆ ಹಿಂದಕ್ಕೆ பின்னால் பின்செல் ফিরে পিছনে പിന്നോട്ട് തിരികെ వెనక్కి వెనుకకు');
 const OPERATORS = {
   jio: starts('jio geo जियो जिओ ಜಿಯೋ ಜಿಯೊ ஜியோ জিও ജിയോ జియో'), airtel: starts('airtel एयरटेल ಏರ್ಟೆಲ್ ಏರ್ಟೆಲ ஏர்டெல் এয়ারটেল എയർടെൽ ఎయిర్టెల్'),
-  vi: starts('vodafone idea vi वोडाफोन आइडिया ವೊಡಾಫೋನ್ ಐಡಿಯಾ வோடபோன் ஐடியா ভোডাফোন আইডিয়া വോഡഫോൺ ఐడియా వోడాఫోన్'), bsnl: starts('bsnl बीएसएनएल ಬಿಎಸ್ಎನ್ಎಲ್ ಬಿಎಸ್ಸೆನ್ನೆಲ್ பிஎஸ்என்எல் বিএসএনএল ബിഎസ്എൻഎൽ బిఎస్ఎన్ఎల్')
+  vi: starts('vodafone idea वोडाफोन आइडिया ವೊಡಾಫೋನ್ ಐಡಿಯಾ வோடபோன் ஐடியா ভোডাফোন আইডিয়া വോഡഫോൺ ఐడియా వోడాఫోన్'), bsnl: starts('bsnl बीएसएनएल ಬಿಎಸ್ಎನ್ಎಲ್ ಬಿಎಸ್ಸೆನ್ನೆಲ್ பிஎஸ்என்எல் বিএসএনএল ബിഎസ്എൻഎൽ బిఎస్ఎన్ఎల్')
 };
-export const detectOperator = text => Object.keys(OPERATORS).find(name => tokens(text).some(w => (name === 'vi' && w.length === 2 ? w === 'vi' : OPERATORS[name].test(w)))) ?? null;
+const VI = new Set(tokens('vi वी वीआई ವಿ வி ভি വി వి')); // too short to match the start of a word
+export const detectOperator = text => Object.keys(OPERATORS).find(name => tokens(text).some(w => OPERATORS[name].test(w) || (name === 'vi' && VI.has(w)))) ?? null;
 
 // The only things the AI helper may choose from when the words above are not enough.
 export const COMMAND_NAMES = [...Object.keys(PLACES), 'bills', 'send', 'recharge', 'scan', 'receive', 'new_circle', 'electricity', 'water', 'gas', 'none'];

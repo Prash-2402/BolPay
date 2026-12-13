@@ -7,13 +7,13 @@ import { createScope } from '../server/scope.js';
 import { SCREEN_LINES, screenText } from '../shared/screens.js';
 
 const slots = s => (s.match(/\{\w+\}/g) ?? []).sort().join();
-const scripts = ['Devanagari', 'Tamil', 'Bengali', 'Kannada'];
+const scripts = ['Devanagari', 'Tamil', 'Bengali', 'Kannada', 'Malayalam', 'Devanagari', 'Telugu']; // Marathi shares Hindi's script
 const files = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(dir + '/' + e.name) : /\.tsx?$/.test(e.name) ? [dir + '/' + e.name] : []);
 const sources = files('app/src').map(f => [f, readFileSync(f, 'utf8')]);
 
-test('every screen line has Hindi, Tamil, Bengali and Kannada, each only in its own script, with the same values', () => {
+test('every screen line has all seven other languages, each only in its own script, with the same values', () => {
   for (const [en, lines] of Object.entries(SCREEN_LINES)) {
-    assert.equal(lines.length, 4, en);
+    assert.equal(lines.length, 7, en);
     lines.forEach((line, i) => {
       assert.match(line, new RegExp('\\p{Script=' + scripts[i] + '}', 'u'), en);
       for (const other of scripts.filter(s => s !== scripts[i])) assert.doesNotMatch(line, new RegExp('\\p{Script=' + other + '}', 'u'), en + ' -> ' + line);
@@ -66,23 +66,23 @@ test('native parts added after the first APK are loaded only when the phone has 
   for (const [file, text] of sources) for (const name of ['expo-camera', 'expo-speech-recognition']) assert.doesNotMatch(text, new RegExp("(^|\\n)import (?!type)[^\\n]*from '" + name + "'"), file);
 });
 
-test('daily question: five languages in their own scripts, three different answers, changes at midnight in India', () => {
-  const scope = createScope(), own = { hi: 'Devanagari', ta: 'Tamil', bn: 'Bengali', kn: 'Kannada' };
+test('daily question: eight languages in their own scripts, three different answers, changes at midnight in India', () => {
+  const scope = createScope(), own = { hi: 'Devanagari', ta: 'Tamil', bn: 'Bengali', kn: 'Kannada', ml: 'Malayalam', mr: 'Devanagari', te: 'Telugu' };
   for (const entry of QUIZ) {
     assert.equal(entry.length, 4);
     for (const line of entry) {
-      assert.equal(line.length, 5, line[0]);
-      ['hi', 'ta', 'bn', 'kn'].forEach((lang, i) => {
+      assert.equal(line.length, 8, line[0]);
+      ['hi', 'ta', 'bn', 'kn', 'ml', 'mr', 'te'].forEach((lang, i) => {
         assert.match(line[i + 1], new RegExp('\\p{Script=' + own[lang] + '}', 'u'));
         for (const other of Object.values(own).filter(s => s !== own[lang])) assert.doesNotMatch(line[i + 1], new RegExp('\\p{Script=' + other + '}', 'u'));
         assert.ok(scope.maySpeak(lang, line[i + 1]), line[i + 1]);
       });
     }
-    for (let i = 0; i < 5; i++) assert.equal(new Set(entry.slice(1).map(a => a[i])).size, 3, entry[0][i]);
+    for (let i = 0; i < 8; i++) assert.equal(new Set(entry.slice(1).map(a => a[i])).size, 3, entry[0][i]);
   }
   const midnight = Date.UTC(2026, 11, 13, 18, 30);
   assert.notEqual(quizOfDay('en', midnight - 1000).question, quizOfDay('en', midnight).question);
-  for (const lang of ['en', 'hi', 'ta', 'bn', 'kn']) { const q = quizOfDay(lang, midnight); assert.equal(q.options.length, 3); assert.ok(q.options.includes(q.answer)); }
+  for (const lang of ['en', 'hi', 'ta', 'bn', 'kn', 'ml', 'mr', 'te']) { const q = quizOfDay(lang, midnight); assert.equal(q.options.length, 3); assert.ok(q.options.includes(q.answer)); }
 });
 
 test('text colours stand out enough from their backgrounds (WCAG 4.5:1)', () => {

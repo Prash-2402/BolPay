@@ -840,3 +840,10 @@ One commit per item. No new migration. One new app package, `expo-camera` (secti
 - "Scan" and "get paid" open those screens by voice, and the question after the UPI app is spoken and answered by voice.
 - Checked with real audio through the server (Gemini): 8 of 8 English phrases and 1 of 1 Kannada phrase understood, about 2 seconds each. Gemini's free voice limit (10 a day) stopped more Kannada audio. A Kannada payment was walked through by typing in a web copy; every main screen fits in Kannada.
 - **Not checked:** speaking and listening on a phone in Kannada, Hindi, Tamil or Bengali.
+
+### 2026-12-13: Round 2 (plan in `ROUND_2_IMPLEMENTATION.md`)
+- Built: failed and cancelled payments end at once (the Cashfree order is closed first), live circles with unread counts, questions made by members, commands by voice from any screen (`shared/commands.js`, `/api/command`), amounts in each language (`shared/regional.js`), press and hold to convert (`/api/translate`), recharge companies, voice choice (`shared/voices.js`), Malayalam, Marathi and Telugu, and the `Rama` design.
+- Rule 18 changed at the user's request: no 24-hour wait on a new phone; family is told instead. `PAYEE_WAIT_MINUTES` shortens the wait for a new family UPI ID.
+- `npm run translate` fills `shared/translations.js` with Gemini and refuses lines that mix scripts or lose a placeholder. Payment lines in the three new languages were written by hand. All need native speakers.
+- Checked: 481 tests; a walk through commands, live chat, a question, a Kannada bill, press and hold, and a real sandbox cancel in a web copy.
+- **Not built:** bills from Cashfree's bill network (D2), choosing a voice during first-time setup, the three new languages on the website. **Not checked:** a phone. Sarvam has no credits and Cashfree recharge is not enabled on the account.

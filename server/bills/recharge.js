@@ -21,7 +21,7 @@ async function call(method, path, body) {
   const res = await fetch(base + '/bbps/cou/v1/recharge' + path, { method, signal: AbortSignal.timeout(12000), body: body ? JSON.stringify(body) : undefined,
     headers: { 'content-type': 'application/json', 'x-client-id': id, 'x-client-secret': secret, 'x-api-version': '2026-01-01' } });
   const out = await res.json().catch(() => ({}));
-  if (!res.ok) { console.warn('recharge provider:', res.status, out.code ?? ''); throw new HttpError(502, 'provider_error', 'The payment partner did not respond correctly.'); }
+  if (!res.ok) { console.warn('recharge provider:', res.status); throw new HttpError(502, 'provider_error', 'The payment partner did not respond correctly.'); }
   return out.data ?? {};
 }
 

@@ -150,11 +150,13 @@ test('limits: per payment and daily', { skip }, async () => {
   await rejects(m.orders.createOrder(u.id, u.dev, order(await billOf(u, 'water'))), 'limit_reached');
 });
 
-test('rule 18: a new phone waits 24 hours', { skip }, async () => {
+test('rule 18: a new phone can pay at once, and family is told', { skip }, async () => {
   const u = await user('9000000011');
+  const fam = await linked(u, '9000000110', 'viewer'); await m.family.confirmLink(u.id, fam.linkId);
   const s2 = await m.sessions.signIn('9000000011', 'second phone');
   const dev2 = String((await m.pool.query('SELECT max(id) AS id FROM devices WHERE user_id = $1', [u.id])).rows[0].id);
-  await rejects(m.orders.createOrder(u.id, dev2, order(await billOf(u, 'electricity'))), 'new_device_hold');
+  assert.equal((await m.orders.createOrder(u.id, dev2, order(await billOf(u, 'electricity')))).state, 'APPROVED');
+  assert.ok((await m.notify.listNotifications(fam.mem.id)).some(x => x.kind === 'new_phone'));
   assert.ok(s2.access);
 });
 
@@ -246,8 +248,12 @@ test('audit log is a hash chain', { skip }, async () => {
 
 test('recharge: amount must be the plan price', { skip }, async () => {
   const u = await user('9000000019');
-  const base = { kind: 'recharge', plan_id: 'demo-199', idempotency_key: 'rc-key-1', consent: { utterance: 'haan', lang: 'hi', scam_answer: 'no' } };
+  const base = { kind: 'recharge', plan_id: 'jio-19900', recharge_operator: 'jio', recharge_number: '9876543210', idempotency_key: 'rc-key-1', consent: { utterance: 'haan', lang: 'hi', scam_answer: 'no' } };
   await rejects(m.orders.createOrder(u.id, u.dev, { ...base, amount_paise: 29900, consent: { ...base.consent, amount_paise: 29900 } }), 'amount_changed');
+  const right = { amount_paise: 19900, consent: { ...base.consent, amount_paise: 19900 } };
+  await rejects(m.orders.createOrder(u.id, u.dev, { ...base, ...right, recharge_number: '12345' }), 'bad_phone');
+  await rejects(m.orders.createOrder(u.id, u.dev, { ...base, ...right, recharge_operator: 'other' }), 'bad_operator');
+  await rejects(m.orders.createOrder(u.id, u.dev, { ...base, ...right, recharge_operator: 'airtel' }), 'not_found'); // another company's plan
   const o = await m.orders.createOrder(u.id, u.dev, { ...base, amount_paise: 19900, consent: { ...base.consent, amount_paise: 19900 } });
   await m.orders.startUpi(u.id, o.id);
   assert.equal((await m.orders.demoComplete(u.id, o.id, 'success')).state, 'BILL_CONFIRMED');
@@ -345,7 +351,7 @@ test('webhook replay of the same payment event is ignored', { skip }, async () =
   assert.equal(events, 1);
 });
 
-test('rule 18: the same phone signing in again is not a new phone; a copied number is', { skip }, async () => {
+test('rule 18: the same phone signing in again keeps its place; a guessed key does not get it', { skip }, async () => {
   const a = await m.sessions.signIn('9000000030', 'phone'); await m.bills.seedDemoBills(a.userId);
   const dev = t => m.tokens.verifyAccess(t.access).deviceId;
   await m.sessions.signOut(dev(a));
@@ -354,7 +360,6 @@ test('rule 18: the same phone signing in again is not a new phone; a copied numb
   assert.deepEqual(await m.orders.payReady(b.userId, dev(b)), { ok: true });
   const thief = await m.sessions.signIn('9000000030', 'phone', 'a-guessed-key');
   assert.notEqual(dev(thief), dev(a));
-  await rejects(m.orders.payReady(thief.userId, dev(thief)), 'new_device_hold');
 });
 
 test('a device key from one account does nothing on another', { skip }, async () => {
@@ -526,4 +531,45 @@ test('get paid: only the receiver can say it came, and that closes the payer ord
   assert.equal((await returned(payer.id, d.o.id, 'sent')).state, 'DISPUTED');
   const plain = await rec.createRequest(shop.id, { amount_paise: 500 }); // paid with another UPI app
   assert.equal((await rec.answerRequest(shop.id, plain.id, true)).state, 'received');
+});
+
+test('cashfree: a failed attempt ends the payment, and one paid meanwhile still counts as paid', { skip }, async () => {
+  const u = await user('9000000100');
+  const run = async (tries, closed, act) => {
+    let patched = 0;
+    const reply = amount => (url, o) => o.method === 'POST' ? { payment_session_id: 'session_abcdefgh' } : o.method === 'PATCH' ? (patched++, {}) : url.endsWith('/payments') ? tries : { order_status: patched ? closed : 'ACTIVE', order_amount: amount, order_currency: 'INR' };
+    const f = await billOf(u, 'electricity');
+    return withCashfree(reply(f.amountPaise / 100), async () => {
+      const o = await m.orders.createOrder(u.id, u.dev, order(f));
+      await m.orders.startUpi(u.id, o.id);
+      const r = await act(o);
+      return { state: (await m.orders.getOrder(u.id, o.id)).state, patched, r };
+    });
+  };
+  const wait = async () => { await m.orders.pollPending(); };
+  assert.deepEqual(await run([{ payment_status: 'FAILED' }], 'TERMINATED', wait), { state: 'UPI_FAILED', patched: 1, r: undefined });
+  assert.equal((await run([{ payment_status: 'FAILED' }, { payment_status: 'PENDING' }], 'TERMINATED', wait)).state, 'UPI_PENDING');
+  assert.equal((await run([{ payment_status: 'FAILED' }], 'PAID', wait)).state, 'BILL_CONFIRMED');
+  assert.equal((await run([], 'TERMINATED', o => m.orders.cancelOrder(u.id, o.id))).state, 'CANCELLED');
+  assert.equal((await run([], 'PAID', o => m.orders.cancelOrder(u.id, o.id))).state, 'BILL_CONFIRMED'); // paid a moment before cancelling
+});
+
+test('circles: only new messages are sent, unread is counted, and a question hides its answer', { skip }, async () => {
+  const a = await user('9000000101'), b = await user('9000000102'), out = await user('9000000103');
+  const { id } = await m.circle.createCircle(a.id, { name: 'Walkers', kind: 'friends' });
+  const invite = await m.circle.createCircleInvite(a.id, id); await m.circle.joinCircle(b.id, { code: invite.code, confirm: true });
+  const p1 = await m.circle.addPost(a.id, id, { kind: 'text', text: 'hello' }), p2 = await m.circle.addPost(a.id, id, { kind: 'text', text: 'park today' });
+  const unread = async () => (await m.circle.listCircles(b.id))[0].unread;
+  assert.equal(await unread(), 2); assert.equal((await m.circle.listCircles(a.id))[0].unread, 0);
+  assert.deepEqual((await m.circle.listPosts(b.id, id, null, p1.id)).map(p => p.id), [p2.id]);
+  assert.equal(await unread(), 0); assert.equal((await m.circle.listPosts(b.id, id, null, p2.id)).length, 0);
+  assert.equal((await m.circle.listMembers(b.id, id)).length, 2); await rejects(m.circle.listMembers(out.id, id), 'not_found');
+  const q = await m.circle.addQuestion(a.id, id, { question: 'Which fruit is yellow?', answers: ['Banana', 'Apple'] });
+  const seen = (await m.circle.listPosts(b.id, id)).find(p => p.id === q.id);
+  assert.deepEqual([...seen.options].sort(), ['Apple', 'Banana']); assert.ok(!JSON.stringify(seen).includes('answer'));
+  assert.deepEqual(await m.circle.answerQuestion(b.id, q.id, 'Apple'), { right: false, answer: 'Banana' });
+  await rejects(m.circle.answerQuestion(out.id, q.id, 'Apple'), 'not_found');
+  await rejects(m.circle.addQuestion(a.id, id, { question: 'Send money to a@okbank?', answers: ['Yes', 'No'] }), 'not_allowed_text');
+  await rejects(m.circle.addQuestion(a.id, id, { question: 'One?', answers: ['Yes'] }), 'bad_question');
+  await m.circle.checkin(a.id, id); assert.equal((await m.circle.listCircles(a.id))[0].fine_today, true);
 });

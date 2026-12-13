@@ -31,7 +31,7 @@ These problems are our starting assumptions. BolPay has not been tested with old
 | **The older person** | One large microphone, large text, spoken amounts and simple yes or no choices |
 | **A family helper** | Payment updates, requests to pay a bill, and a second approval for large payments. Only ever with the older person's agreement |
 
-It supports **Hindi, Kannada, Tamil, Bengali and English**, including mixed speech such as "bijli ka bill".
+It supports **English, Hindi, Kannada, Tamil, Telugu, Malayalam, Marathi and Bengali**, including mixed speech such as "bijli ka bill".
 
 ## What you can do
 
@@ -160,7 +160,7 @@ Everything in practice mode works without keys. Keys go only in `.env`, which is
 npm test
 ```
 
-There are 472 tests. They cover understanding speech in five languages, consent, payment rules, family permissions, webhooks and translations. The server tests need `DATABASE_URL_TEST`. They **wipe that database**, so use a separate one. Without it, they are skipped.
+There are 481 tests. They cover understanding speech in eight languages, consent, payment rules, family permissions, webhooks and translations. The server tests need `DATABASE_URL_TEST`. They **wipe that database**, so use a separate one. Without it, they are skipped.
 
 ## Project layout
 

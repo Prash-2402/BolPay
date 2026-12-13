@@ -27,7 +27,7 @@ export function fuzzyEq(word, keyword) {
 export const synonyms = {
   electricity: 'bijli bijlee bijili biji bijly bijalee light lite electricity electric current karent power vidyut bidyut biddut eb tneb minsaram minsaaram மீன்சாரம் बिजली बिजलि लाइट करंट विद्युत மின்சாரம் மின் கரண்ட் கரெண்ட் லைட் ইলেকট্রিক বিদ্যুৎ বিদ্যুত কারেন্ট লাইট'.split(' ').concat(tokens('కరెంట్ కరెంటు విద్యుత్ లైట్ కరెంటు కറన്റ് കറന്റ് കറണ്ട് വൈദ്യുതി ലൈറ്റ് കെഎസ്ഇബി वीज विजेच लाईट karentu bescom vidyuth ವಿದ್ಯುತ್ ಕರೆಂಟ್ ಕರೆಂಟು ಲೈಟ್ ಲೈಟು ಎಲೆಕ್ಟ್ರಿಕ್ ಬೆಸ್ಕಾಂ'), 'बिजली का'),
   water: 'నీళ్ళ నీళ్ల నీటి నీరు వాటర్ വെള്ള വാട്ടർ पाणी पाण्या neeru neerina ನೀರು ನೀರಿನ ವಾಟರ್ paani pani panee water jal jol thanni tanni thanneer kudineer पानी जल வாட்டர் தண்ணீர் தண்ணி குடிநீர் জল জলের জলটা পানি ওয়াটার'.split(' '),
-  gas: 'గ్యాస్ సిలిండర్ ഗ്യാസ് സിലിണ്ടർ ಗ್ಯಾಸ್ ಸಿಲಿಂಡರ್ ಸಿಲೆಂಡರ್ ಸಿಲಿಂಡರು gas gais cylinder silinder lpg गैस सिलेंडर सिलिंडर கேஸ் காஸ் சிலிண்டர் গ্যাস সিলিন্ডার'.split(' '),
+  gas: 'गॅस గ్యాస్ సిలిండర్ ഗ്യാസ് സിലിണ്ടർ ಗ್ಯಾಸ್ ಸಿಲಿಂಡರ್ ಸಿಲೆಂಡರ್ ಸಿಲಿಂಡರು gas gais cylinder silinder lpg गैस सिलेंडर सिलिंडर கேஸ் காஸ் சிலிண்டர் গ্যাস সিলিন্ডার'.split(' '),
   mobile: 'మొబైల్ రీఛార్జ్ రీచార్జ్ రీఛార్జి ఫోన్ సిమ్ മൊബൈൽ റീചാർജ് റീച്ചാർജ് ഫോൺ സിം ಮೊಬೈಲ್ ರೀಚಾರ್ಜ್ ರಿಚಾರ್ಜ್ ಫೋನ್ ಸಿಮ್ mobile mobail recharge richarge richaarj recharj phone fone sim talktime topup prepaid मोबाइल रिचार्ज रीचार्ज फ़ोन फोन सिम மொபைல் ரீசார்ஜ் ரிசார்ஜ் போன் சிம் মোবাইল রিচার্জ ফোন সিম সিমের'.split(' ')
 };
 // These look like everyday words ("liye", "later", "जल्दी"), so only an exact match counts.

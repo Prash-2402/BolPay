@@ -108,7 +108,7 @@ export default function Feed() {
             </View>
           );
         })}
-        {waiting.map(w => <Pressable key={w.key} disabled={!w.failed} onPress={() => send(w.text, w.key)} style={[s.bubble, s.mine, { opacity: .65 }]}><NoHold><Body>{w.text}</Body></NoHold><Text style={[s.small, { fontSize: ty.small * .85 }]}>{L(w.failed ? 'Not sent. Tap to try again.' : 'Sending…')}</Text></Pressable>)}
+        {waiting.map(w => <Pressable key={w.key} accessibilityRole="button" disabled={!w.failed} onPress={() => send(w.text, w.key)} style={[s.bubble, s.mine, { opacity: .65 }]}><NoHold><Body>{w.text}</Body></NoHold><Text style={[s.small, { fontSize: ty.small * .85 }]}>{L(w.failed ? 'Not sent. Tap to try again.' : 'Sending…')}</Text></Pressable>)}
         <Notice>{message}</Notice>
       </ScrollView>
       <View style={[s.bar, { paddingBottom: inset.bottom + space.s }]}>

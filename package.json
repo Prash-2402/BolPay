@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node --env-file-if-exists=.env server/server.js",
-    "test": "node --env-file-if-exists=.env --test tests/nlu.test.js tests/limits.test.js tests/scope.test.js tests/dialogue.test.js tests/screens.test.js tests/sarvam.test.js tests/rules.test.js tests/scan.test.js tests/kannada.test.js tests/server.test.js",
+    "test": "node --env-file-if-exists=.env --test tests/nlu.test.js tests/limits.test.js tests/scope.test.js tests/dialogue.test.js tests/screens.test.js tests/sarvam.test.js tests/rules.test.js tests/scan.test.js tests/kannada.test.js tests/commands.test.js tests/server.test.js",
     "translate": "node --env-file-if-exists=.env scripts/translate.js",
     "migrate": "node --env-file-if-exists=.env server/db/migrate.js"
   },

@@ -44,7 +44,7 @@ export function ConvertSheet() {
     return () => { live = false; };
   }, [text, word, to]);
   const close = () => { stopSpeaking(); useSheet.setState({ text: '' }); };
-  const words = text.split(/\s+/);
+  const words = text.split(/\s+/).filter(w => w !== '·');
   const chip = (label: string, on: boolean, press: () => void, key: string) => (
     <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={press} style={[s.chip, on && { backgroundColor: colors.maroon }]}>
       <Text style={{ fontFamily: fonts.medium, fontSize: 18, lineHeight: 28, color: on ? colors.cream : colors.ink }}>{label}</Text>
@@ -52,7 +52,7 @@ export function ConvertSheet() {
   );
   return (
     <Modal visible={Boolean(text)} transparent animationType="slide" onRequestClose={close}>
-      <Pressable accessibilityLabel={L('Back')} style={{ flex: 1, backgroundColor: '#00000066' }} onPress={close} />
+      <Pressable accessibilityRole="button" accessibilityLabel={L('Close')} style={{ flex: 1, backgroundColor: '#00000066' }} onPress={close} />
       <NoHold>
         <View style={[s.sheet, { paddingBottom: inset.bottom + space.m }]}>
           <ScrollView style={{ maxHeight: 150 }} contentContainerStyle={s.chips}>
