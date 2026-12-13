@@ -9,7 +9,7 @@ import { IntroArt, IntroArtName } from '../../components/intro-art';
 import { Glow } from '../../components/glow';
 import { GlassScope } from '../../components/glass';
 import { useScreenSize } from '../../components/wide';
-import { markIntroSeen } from '../../state/onboarding';
+import { afterIntro } from '../../state/onboarding';
 import { colors, fonts, space, tight } from '../../theme';
 
 const SLIDES: { art: IntroArtName; title: string; body: string }[] = [
@@ -37,7 +37,7 @@ export default function Intro() {
   const last = at === SLIDES.length - 1;
   const art = Math.min(width * .8, height * .36); // the picture is the slide's main message, so it is large
   const go = (i: number) => { pages.current?.scrollTo({ x: i * width, animated: true }); setAt(i); };
-  const done = async () => { await markIntroSeen(); router.replace('/terms'); };
+  const done = async () => { router.replace(await afterIntro()); };
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => { const i = Math.round(e.nativeEvent.contentOffset.x / width); if (i !== at && i >= 0 && i < SLIDES.length) setAt(i); };
 
   return (
