@@ -5,10 +5,11 @@ import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../api/client';
 import { loadBills } from '../../api/bills';
-import { Screen, BigButton, Body, Field, IconButton, PracticeBanner, Pill, Row, Section, billName, rupees, useL, useT, useType } from '../../components/ui';
+import { Screen, BigButton, Body, Field, IconButton, PracticeBanner, Pill, Row, Rupees, Section, TAB_BAR_SPACE, billName, rupees, useL, useT, useType } from '../../components/ui';
+import { Glow } from '../../components/glow';
 import { Icon, IconName, Logo } from '../../components/brand';
 import { useSession } from '../../state/session';
-import { colors, fonts, radius, space } from '../../theme';
+import { colors, fonts, space } from '../../theme';
 import { SpeechUnavailable, micAllowed, prepare } from '../../voice/voice';
 import { useTalk } from '../../voice/use-talk';
 import { initial, step, lineText } from '../../../../shared/dialogue.js';
@@ -131,39 +132,54 @@ export default function Home() {
     </Screen>
   );
 
-  const due = bills.filter(b => b.category !== 'mobile' && b.lastState !== 'BILL_CONFIRMED').slice(0, 2);
+  const due = bills.filter(b => b.category !== 'mobile' && b.lastState !== 'BILL_CONFIRMED');
+  const total = due.reduce((sum, b) => sum + (b.amountPaise ?? 0), 0);
   const today = new Date().toLocaleDateString(lang + '-IN', { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <View style={{ flex: 1, backgroundColor: colors.ivory }}>
-      <StatusBar barStyle="dark-content" />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: inset.top + space.s }}>
-        <View style={s.top}>
-          <View style={s.brand}><Logo height={30} color={colors.maroon} /><Text style={s.name}>BolPay</Text></View>
-          <IconButton name="shield" label="Help and safety" color={colors.maroon} onPress={() => router.push('/safety')} />
-        </View>
-        <View style={s.head}>
-          <Pill>{today}</Pill>
-          <Text accessibilityRole="header" style={[s.greet, { fontSize: ty.title, lineHeight: ty.title * 1.25 }]}>{greet + (me?.profile.name ? ',\n' + me.profile.name : '')}</Text>
-        </View>
-        <View style={s.panel}>
+      <StatusBar barStyle="light-content" />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingBottom: TAB_BAR_SPACE + inset.bottom }}>
+        <View style={[s.hero, { paddingTop: inset.top + space.s }]}>
+          <Glow tone="card" />
+          <View style={s.top}>
+            <View style={s.brand}><Logo height={30} color={colors.cream} /><Text style={s.name}>BolPay</Text></View>
+            <IconButton name="shield" label="Help and safety" color={colors.cream} onPress={() => router.push('/safety')} />
+          </View>
+          <View style={s.head}>
+            <Pill tone="glass">{today}</Pill>
+            <Text accessibilityRole="header" style={[s.greet, { fontSize: ty.title, lineHeight: ty.title * 1.25 }]}>{greet + (me?.profile.name ? ', ' + me.profile.name : '')}</Text>
+            {due.length ? <View accessible accessibilityLabel={L('Bills due this month') + ': ' + rupees(total)}>
+              <Text style={s.caption}>{L('Bills due this month')}</Text>
+              <Rupees paise={total} size={ty.amount * .9} color={colors.cream} />
+            </View> : null}
+          </View>
           {/* Announced only when quiet: while talking, a screen reader would speak over BolPay or into the microphone. */}
           <Text accessibilityLiveRegion={mic === 'idle' ? 'polite' : 'none'} style={[s.reply, { fontSize: ty.lead, lineHeight: ty.lead * 1.4 }]}>
             {mic === 'listening' ? talk.partial || reply || t('listening') : mic === 'thinking' ? t('thinking') : reply || L('What would you like to do today?')}
           </Text>
           <View style={s.micArea}>
             <Rings on={mic === 'listening'} />
-            <Pressable accessibilityRole="button" accessibilityLabel={L(mic === 'listening' ? 'Tap when you finish' : 'Tap and speak')} disabled={mic === 'thinking'} onPress={tapMic} style={({ pressed }) => [s.mic, (pressed || mic === 'thinking') && { opacity: .8 }]}>
-              <Icon name={mic === 'listening' ? 'stop' : 'mic'} size={64} color={colors.cream} weight={1.4} />
+            <Pressable accessibilityRole="button" accessibilityLabel={L(mic === 'listening' ? 'Tap when you finish' : 'Tap and speak')} disabled={mic === 'thinking'} onPress={tapMic} style={({ pressed }) => [s.mic, (pressed || mic === 'thinking') && { opacity: .85 }]}>
+              <Icon name={mic === 'listening' ? 'stop' : 'mic'} size={60} color={colors.maroon} weight={1.5} />
             </Pressable>
           </View>
-          <Body center style={{ color: colors.maroon, fontFamily: fonts.medium }}>{mic === 'listening' ? t('listening') : mic === 'speaking' ? 'BolPay is speaking' : 'Tap and speak'}</Body>
+          <Body center style={{ color: colors.cream, fontFamily: fonts.medium }}>{mic === 'listening' ? t('listening') : mic === 'speaking' ? 'BolPay is speaking' : 'Tap and speak'}</Body>
         </View>
         <View style={s.below}>
           {typing ? <><Field label="Type what you would say" value={text} onChangeText={setText} onSubmitEditing={send} returnKeyType="send" /><BigButton label="Send" disabled={!text.trim()} onPress={send} /></> : null}
           {requests}
-          {due.length ? <Section>Bills to pay</Section> : null}
-          {due.map(b => <Row key={b.id} icon={b.category as IconName} title={billName(lang, b.category)} detail={b.dueDate ? L('Due {date}', { date: formatDate(lang, new Date(b.dueDate)) }) : b.biller}
-            right={b.amountPaise != null ? rupees(b.amountPaise) : undefined} onPress={() => router.push({ pathname: '/pay/[billId]', params: { billId: b.id } })} />)}
+          {due.length ? <View style={s.listHead}><Section>Bills to pay</Section>
+            <Pressable accessibilityRole="button" onPress={() => router.push('/pay')} style={s.all}><Text style={s.allText}>{L('View all')}</Text></Pressable></View> : null}
+          <View style={s.tiles}>
+            {due.slice(0, 4).map(b => (
+              <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={[billName(lang, b.category), b.amountPaise != null ? rupees(b.amountPaise) : '', b.dueDate ? L('Due {date}', { date: formatDate(lang, new Date(b.dueDate)) }) : ''].filter(Boolean).join(', ')}
+                onPress={() => router.push({ pathname: '/pay/[billId]', params: { billId: b.id } })} style={({ pressed }) => [s.tile, pressed && { backgroundColor: colors.blush }]}>
+                <View style={s.tileTop}><Text numberOfLines={1} style={[s.tileName, { fontSize: ty.small }]}>{billName(lang, b.category)}</Text><Icon name={b.category as IconName} size={22} color={colors.muted} /></View>
+                {b.amountPaise != null ? <Rupees paise={b.amountPaise} size={ty.lead * 1.1} /> : <Text style={[s.tileName, { fontSize: ty.small }]}>{b.biller}</Text>}
+                {b.dueDate ? <Text style={[s.tileDue, { fontSize: ty.small * .85 }]}>{L('Due {date}', { date: formatDate(lang, new Date(b.dueDate)) })}</Text> : null}
+              </Pressable>
+            ))}
+          </View>
           {!typing ? <BigButton label="Type instead" kind="quiet" onPress={() => setTyping(true)} /> : null}
           <PracticeBanner />
         </View>
@@ -172,15 +188,24 @@ export default function Home() {
   );
 }
 const s = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: space.l, paddingRight: space.s },
+  hero: { paddingHorizontal: space.l, paddingBottom: space.l + 4, borderBottomLeftRadius: 40, borderBottomRightRadius: 40, overflow: 'hidden', backgroundColor: colors.maroon },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginRight: -space.m },
   brand: { flexDirection: 'row', alignItems: 'center', gap: space.s },
-  name: { fontFamily: fonts.serif, fontSize: 26, lineHeight: 34, color: colors.maroon },
-  head: { paddingHorizontal: space.l, paddingTop: space.s, gap: space.s + 4 },
-  greet: { fontFamily: fonts.serif, color: colors.maroon },
-  panel: { marginHorizontal: space.m, marginTop: space.l, paddingHorizontal: space.l, paddingTop: space.l, paddingBottom: space.l, borderRadius: radius.card + 8, backgroundColor: colors.blush, overflow: 'hidden' },
-  reply: { minHeight: 70, textAlign: 'center', textAlignVertical: 'center', color: colors.ink, fontFamily: fonts.serif },
-  micArea: { alignSelf: 'center', width: 150, height: 150, marginTop: space.l, marginBottom: space.l + space.s, alignItems: 'center', justifyContent: 'center' },
-  ring: { position: 'absolute', width: 150, height: 150, borderRadius: 75, backgroundColor: colors.maroon },
-  mic: { width: 150, height: 150, borderRadius: 75, backgroundColor: colors.maroon, alignItems: 'center', justifyContent: 'center' },
-  below: { paddingHorizontal: space.m, paddingVertical: space.m, gap: space.s + 4 }
+  name: { fontFamily: fonts.serif, fontSize: 26, lineHeight: 34, color: colors.cream },
+  head: { paddingTop: space.s, gap: space.s + 4 },
+  greet: { fontFamily: fonts.serif, color: colors.cream },
+  caption: { fontFamily: fonts.sans, fontSize: 15, lineHeight: 22, color: colors.creamSoft },
+  reply: { minHeight: 64, marginTop: space.l, textAlign: 'center', textAlignVertical: 'center', color: colors.cream, fontFamily: fonts.serif },
+  micArea: { alignSelf: 'center', width: 136, height: 136, marginTop: space.l, marginBottom: space.l + space.s, alignItems: 'center', justifyContent: 'center' },
+  ring: { position: 'absolute', width: 136, height: 136, borderRadius: 68, backgroundColor: colors.cream },
+  mic: { width: 136, height: 136, borderRadius: 68, backgroundColor: colors.cream, alignItems: 'center', justifyContent: 'center' },
+  below: { paddingHorizontal: space.m, paddingVertical: space.m, gap: space.s + 4 },
+  listHead: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: space.xs },
+  all: { minHeight: 56, justifyContent: 'flex-end', paddingBottom: 2 },
+  allText: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 24, color: colors.muted },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s + 4 },
+  tile: { flexGrow: 1, flexBasis: '45%', maxWidth: '48.5%', minHeight: 124, borderRadius: 22, padding: space.m, gap: space.s, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
+  tileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s },
+  tileName: { flex: 1, fontFamily: fonts.sans, lineHeight: 22, color: colors.muted },
+  tileDue: { fontFamily: fonts.sans, lineHeight: 20, color: colors.muted }
 });

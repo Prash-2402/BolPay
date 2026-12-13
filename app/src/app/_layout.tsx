@@ -14,6 +14,6 @@ export default function Layout() {
   useEffect(() => { load(); }, [load]);
   // Only the four weights in use, so the app stays small. If a font fails to load, the phone's own font is used.
   const [loaded, failed] = useFonts({ Newsreader_400Regular, Newsreader_500Medium, Manrope_400Regular, Manrope_600SemiBold });
-  if (!loaded && !failed) return <View style={{ flex: 1, backgroundColor: colors.blush }} />;
+  if (!loaded && !failed) return <View style={{ flex: 1, backgroundColor: colors.maroon }} />;
   return <Stack screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: colors.ivory } }} />;
 }

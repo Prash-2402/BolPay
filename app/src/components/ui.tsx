@@ -8,7 +8,8 @@ import { colors, fonts, radius, space, type } from '../theme';
 import { t as tr, ITEM_NAMES, ENGLISH } from '../../../shared/strings.js';
 import { screenText } from '../../../shared/screens.js';
 import { useSession } from '../state/session';
-import { Icon, IconName, Logo, ScriptWall } from './brand';
+import { Icon, IconName, Logo } from './brand';
+import { Glow } from './glow';
 
 const Dark = createContext(false); // true on plum screens (warnings, receipts, the UPI hand-off)
 export const useType = () => type((useSession(s => s.me?.profile.textSize) ?? 1) as 1 | 2 | 3, useWindowDimensions().fontScale);
@@ -27,29 +28,44 @@ export const rupees = (paise: number) => '₹' + (paise / 100).toLocaleString('e
 
 export const shortTime = (lang: string, at: string | Date) => new Date(at).toLocaleString(lang + '-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
-type ScreenProps = { children?: ReactNode; title?: string; back?: boolean; dark?: boolean; center?: boolean; footer?: ReactNode; right?: ReactNode; tab?: boolean };
+type ScreenProps = { children?: ReactNode; title?: string; lead?: string; back?: boolean; dark?: boolean; hero?: boolean; center?: boolean; footer?: ReactNode; right?: ReactNode; tab?: boolean };
+export const TAB_BAR_SPACE = 112; // room under content for the floating tab bar
 // One layout for every screen: optional back arrow and title, scrolling content, buttons fixed at the bottom.
-export function Screen({ children, title, back, dark = false, center, footer, right, tab }: ScreenProps) {
+// hero: the back arrow, title and lead sit on a rounded plum gradient; tab screens always have one.
+// dark: the whole screen is the plum gradient (warnings, receipts, the UPI hand-off).
+export function Screen({ children, title, lead, back, dark = false, hero, center, footer, right, tab }: ScreenProps) {
   const inset = useSafeAreaInsets();
-  const fg = dark ? colors.cream : colors.maroon;
+  const top = hero || tab, light = dark || top, fg = light ? colors.cream : colors.maroon;
+  const bar = (
+    <View style={[s.top, { paddingTop: inset.top + space.s }]}>
+      {back ? <IconButton name="back" label="Back" color={fg} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} /> : null}
+      {tab ? <View style={s.brand}><Logo height={34} color={fg} /></View> : null}
+      <View style={{ flex: 1 }} />
+      {right}
+      {tab ? <IconButton name="shield" label="Help and safety" color={fg} onPress={() => router.push('/safety')} /> : null}
+    </View>
+  );
   return (
     <Dark.Provider value={dark}>
-      <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
+      <StatusBar barStyle={light ? 'light-content' : 'dark-content'} />
       <View style={{ flex: 1, backgroundColor: dark ? colors.maroon : colors.ivory }}>
-        {dark ? <ScriptWall dim /> : null}
+        {dark ? <Glow tone="hero" /> : null}
         <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-          <View style={[s.top, { paddingTop: inset.top + space.s }]}>
-            {back ? <IconButton name="back" label="Back" color={fg} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} /> : null}
-            {tab ? <View style={s.brand}><Logo height={34} color={fg} /></View> : null}
-            <View style={{ flex: 1 }} />
-            {right}
-            {tab ? <IconButton name="shield" label="Help and safety" color={fg} onPress={() => router.push('/safety')} /> : null}
-          </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, center && s.center]}>
-            {title ? <Title>{title}</Title> : null}
+          {top ? (
+            <Dark.Provider value>
+              <View style={s.hero}>
+                <Glow tone="card" />
+                {bar}
+                {title || lead ? <View style={s.heroText}>{title ? <Title>{title}</Title> : null}{lead ? <Body muted>{lead}</Body> : null}</View> : null}
+              </View>
+            </Dark.Provider>
+          ) : bar}
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, top && { paddingTop: space.l }, tab && { paddingBottom: TAB_BAR_SPACE + inset.bottom }, center && s.center]}>
+            {title && !top ? <Title>{title}</Title> : null}
+            {lead && !top ? <Body muted>{lead}</Body> : null}
             {children}
           </ScrollView>
-          {footer ? <View style={[s.footer, { backgroundColor: dark ? colors.maroon : colors.ivory, paddingBottom: (tab ? 0 : inset.bottom) + space.m }]}>{footer}</View> : null}
+          {footer ? <View style={[s.footer, { backgroundColor: dark ? 'transparent' : colors.ivory, paddingBottom: (tab ? TAB_BAR_SPACE : inset.bottom) + space.m }]}>{footer}</View> : null}
         </KeyboardAvoidingView>
       </View>
     </Dark.Provider>
@@ -157,9 +173,26 @@ export function PracticeBanner() {
   return demo ? <Body muted center style={{ fontSize: ty.small }}>Practice mode. No real money moves.</Body> : null;
 }
 // A small rounded label, such as "Safe" or "1 of 3".
-export function Pill({ children, tone = 'sage' }: { children: string; tone?: 'sage' | 'blush' }) {
+// ₹3,455.00 with the paise dimmed, as one piece of text for screen readers.
+export function Rupees({ paise, size, color = colors.ink }: { paise: number; size: number; color?: string }) {
+  const [whole, part] = (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).split('.');
+  return <Text adjustsFontSizeToFit numberOfLines={1} style={{ fontFamily: fonts.serif, fontSize: size, lineHeight: size * 1.2, color }}>{'₹' + whole}<Text style={{ opacity: .55 }}>{'.' + part}</Text></Text>;
+}
+// glass: on the plum gradient.
+export function Pill({ children, tone = 'sage' }: { children: string; tone?: 'sage' | 'blush' | 'glass' }) {
   const L = useL(), ty = useType();
-  return <View style={[s.pill, { backgroundColor: tone === 'sage' ? colors.sage : colors.blush }]}><Text style={{ fontFamily: fonts.medium, fontSize: ty.small * .9, lineHeight: ty.small * 1.35, color: tone === 'sage' ? colors.sageInk : colors.maroon }}>{L(children)}</Text></View>;
+  const [bg, fg] = tone === 'sage' ? [colors.sage, colors.sageInk] : tone === 'glass' ? ['#FBF7F226', colors.cream] : [colors.blush, colors.maroon];
+  return <View style={[s.pill, { backgroundColor: bg }]}><Text style={{ fontFamily: fonts.medium, fontSize: ty.small * .9, lineHeight: ty.small * 1.35, color: fg }}>{L(children)}</Text></View>;
+}
+// The main button on the gradient: a cream pill with a plum arrow at its end, as one control.
+export function GoButton({ label, onPress, busy, disabled }: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean }) {
+  const L = useL(), ty = useType();
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled, busy }} disabled={disabled || busy} onPress={onPress} style={({ pressed }) => [s.go, { opacity: disabled ? .5 : pressed ? .85 : 1 }]}>
+      <Text style={{ flex: 1, textAlign: 'center', fontFamily: fonts.medium, fontSize: ty.body, lineHeight: ty.body * 1.4, color: colors.maroon, marginLeft: 56 }}>{L(label)}</Text>
+      <View style={s.goArrow}>{busy ? <ActivityIndicator color={colors.cream} /> : <Icon name="arrow" size={26} color={colors.cream} weight={2} />}</View>
+    </Pressable>
+  );
 }
 // A tick box with its words; the whole line is the touch target.
 export function Checkbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
@@ -175,6 +208,8 @@ export const PAUSED = 'Payment paused. Please talk to your family first. BolPay 
 
 const s = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.m, minHeight: 56 },
+  hero: { borderBottomLeftRadius: 36, borderBottomRightRadius: 36, overflow: 'hidden', backgroundColor: colors.maroon },
+  heroText: { paddingHorizontal: space.l, paddingTop: space.xs, paddingBottom: space.l + 4, gap: space.s },
   brand: { paddingHorizontal: space.s },
   content: { paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: space.xl, gap: space.m, flexGrow: 1 },
   center: { justifyContent: 'center' },
@@ -184,6 +219,8 @@ const s = StyleSheet.create({
   row: { minHeight: 80, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s + 4, paddingHorizontal: space.m, borderWidth: 1, borderRadius: radius.card },
   badge: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   field: { fontFamily: fonts.sans, minHeight: 64, paddingVertical: space.s, paddingHorizontal: space.m, borderWidth: 1.5, borderRadius: radius.field },
+  go: { minHeight: 68, borderRadius: radius.pill, backgroundColor: colors.cream, flexDirection: 'row', alignItems: 'center', padding: 6 },
+  goArrow: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.maroon, alignItems: 'center', justifyContent: 'center' },
   pill: { alignSelf: 'flex-start', borderRadius: radius.pill, paddingHorizontal: space.m - 4, paddingVertical: space.xs },
   check: { flexDirection: 'row', alignItems: 'flex-start', gap: space.m, minHeight: 56, paddingVertical: space.xs },
   box: { width: 30, height: 30, borderRadius: 8, borderWidth: 1.5, borderColor: colors.maroon, alignItems: 'center', justifyContent: 'center', marginTop: 2 },

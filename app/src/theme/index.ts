@@ -6,6 +6,13 @@ export const colors = {
   card: '#FFFDFA', blush: '#F2E0D6', sage: '#DDE4D6', sageInk: '#3D5133',
   ok: '#1E6B3A', danger: '#A11D1D', white: '#FFFFFF'
 };
+// Deep plum into dusty rose, with a blush glow. Cream text stays readable on every stop (at least 4.5:1 on the lightest).
+// hero: full screens (boot, intro). card: the top of home and sign-in screens. plumDeep: the floating tab bar.
+export const gradients = {
+  hero: { stops: [['0', '#1F1218'], ['0.45', '#4B303A'], ['0.82', '#73444F'], ['1', '#8E5664']] as [string, string][], glow: ['0.5', '0.42'], glowColor: '#F2E0D6', glowOpacity: 0.28 },
+  card: { stops: [['0', '#26161D'], ['0.55', '#4B303A'], ['1', '#7A4A58']] as [string, string][], glow: ['0.85', '0.9'], glowColor: '#F2E0D6', glowOpacity: 0.22 }
+};
+export const plumDeep = '#1F1218';
 // Newsreader for headings and amounts, Manrope for everything else (loaded in app/_layout.tsx).
 // They cover Latin only; Hindi, Tamil and Bengali letters fall back to the phone's Noto fonts.
 export const fonts = { serif: 'Newsreader_400Regular', serifMedium: 'Newsreader_500Medium', sans: 'Manrope_400Regular', medium: 'Manrope_600SemiBold' };

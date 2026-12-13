@@ -24,7 +24,7 @@ export default function Legal() {
   const { doc } = useLocalSearchParams<{ doc: 'terms' | 'privacy' }>();
   const page = LEGAL[doc === 'privacy' ? 'privacy' : 'terms'];
   return (
-    <Screen back title={page.title}>
+    <Screen back hero title={page.title}>
       {page.parts.map(([head, text]) => <Card key={head}><Section>{head}</Section><Body>{text}</Body></Card>)}
     </Screen>
   );

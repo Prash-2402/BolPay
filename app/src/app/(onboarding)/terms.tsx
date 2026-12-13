@@ -11,11 +11,10 @@ export default function Terms() {
   const [agreed, setAgreed] = useState(false);
   const next = async () => { await agreeToTerms(); router.replace('/language'); };
   return (
-    <Screen title="Before you begin" footer={<>
+    <Screen hero title="Before you begin" lead="Here is how BolPay keeps you and your money safe." footer={<>
       <Checkbox label="I have read and agree to the terms of use and privacy policy" checked={agreed} onChange={setAgreed} />
       <BigButton label="Agree and continue" disabled={!agreed} onPress={next} />
     </>}>
-      <Body muted>Here is how BolPay keeps you and your money safe.</Body>
       <Card>
         <View style={{ flexDirection: 'row', gap: space.m, alignItems: 'center' }}>
           <Icon name="shield" size={32} color={colors.maroon} />

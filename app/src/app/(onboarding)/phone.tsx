@@ -18,8 +18,7 @@ export default function Phone() {
     finally { setBusy(false); }
   };
   return (
-    <Screen back title="Your mobile number" footer={<BigButton label="Send code" busy={busy} disabled={!valid} onPress={send} />}>
-      <Body muted>We will send a 6-digit code to this number by SMS.</Body>
+    <Screen back hero title="Your mobile number" lead="We will send a 6-digit code to this number by SMS." footer={<BigButton label="Send code" busy={busy} disabled={!valid} onPress={send} />}>
       <View style={[s.box, { borderColor: focus ? colors.maroon : colors.line }]}>
         <View style={s.code}><Text style={s.codeText}>+91</Text></View>
         <TextInput value={spaced(digits)} onChangeText={t => { setDigits(tenDigits(t)); setError(''); }} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}

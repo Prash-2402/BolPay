@@ -39,8 +39,7 @@ export default function Otp() {
   const type = (text: string) => { const d = text.replace(/\D/g, '').slice(0, 6); setCode(d); setError(''); if (d.length === 6) verify(d); };
 
   return (
-    <Screen back title="Enter the 6-digit code" footer={<BigButton label="Continue" busy={busy} disabled={code.length !== 6} onPress={() => verify()} />}>
-      <Body muted>{L('Sent to {phone}. Never share this code, even if someone calls you.', { phone: '+91 ' + spaced(String(phone ?? '')) })}</Body>
+    <Screen back hero title="Enter the 6-digit code" lead={L('Sent to {phone}. Never share this code, even if someone calls you.', { phone: '+91 ' + spaced(String(phone ?? '')) })} footer={<BigButton label="Continue" busy={busy} disabled={code.length !== 6} onPress={() => verify()} />}>
       <Pressable accessibilityRole="none" accessible={false} onPress={() => input.current?.focus()} style={s.boxes}>
         {Array.from({ length: 6 }, (_, i) => {
           const on = focus && (i === code.length || (i === 5 && code.length === 6));
