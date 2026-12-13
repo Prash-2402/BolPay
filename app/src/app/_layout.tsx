@@ -3,16 +3,17 @@ import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import { useFonts } from 'expo-font';
 import { Manrope_400Regular } from '@expo-google-fonts/manrope/400Regular';
-import { Manrope_500Medium } from '@expo-google-fonts/manrope/500Medium';
 import { Manrope_600SemiBold } from '@expo-google-fonts/manrope/600SemiBold';
+import { Unbounded_500Medium } from '@expo-google-fonts/unbounded/500Medium';
+import { Unbounded_600SemiBold } from '@expo-google-fonts/unbounded/600SemiBold';
 import { useSession } from '../state/session';
 import { colors } from '../theme';
 
 export default function Layout() {
   const load = useSession(s => s.load);
   useEffect(() => { load(); }, [load]);
-  // Only the three weights in use, so the app stays small. If a font fails to load, the phone's own font is used.
-  const [loaded, failed] = useFonts({ Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold });
+  // Only the four weights in use, so the app stays small. If a font fails to load, the phone's own font is used.
+  const [loaded, failed] = useFonts({ Manrope_400Regular, Manrope_600SemiBold, Unbounded_500Medium, Unbounded_600SemiBold });
   if (!loaded && !failed) return <View style={{ flex: 1, backgroundColor: colors.maroon }} />;
   return <Stack screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: colors.ivory } }} />;
 }

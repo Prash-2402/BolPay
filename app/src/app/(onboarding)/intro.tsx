@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GoButton, Pill, useL, useType } from '../../components/ui';
 import { Icon, IconName } from '../../components/brand';
 import { Glow } from '../../components/glow';
+import { Glass, GlassScope } from '../../components/glass';
 import { markIntroSeen } from '../../state/onboarding';
 import { colors, fonts, space, tight } from '../../theme';
 
@@ -28,7 +29,7 @@ export default function Intro() {
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => { const i = Math.round(e.nativeEvent.contentOffset.x / width); if (i !== at && i >= 0 && i < SLIDES.length) setAt(i); };
 
   return (
-    <View style={[s.page, { paddingTop: inset.top + space.s, paddingBottom: inset.bottom + space.l }]}>
+    <GlassScope style={[s.page, { paddingTop: inset.top + space.s, paddingBottom: inset.bottom + space.l }]}>
       <StatusBar barStyle="light-content" />
       <Glow tone="hero" />
       <View style={s.top}>
@@ -41,12 +42,12 @@ export default function Intro() {
           <View key={slide.title} style={{ width, height: pagerHeight || undefined, paddingHorizontal: space.l, justifyContent: 'space-between', paddingVertical: space.l }} accessibilityElementsHidden={i !== at} importantForAccessibility={i === at ? 'auto' : 'no-hide-descendants'}>
             <View style={s.artArea}>
               <View style={[s.halo, { width: art * 1.25, height: art * 1.25, borderRadius: art }]} />
-              <View style={[s.ring, { width: art, height: art, borderRadius: art / 2 }]}>
-                <View style={[s.disc, { width: art * .68, height: art * .68, borderRadius: art }]}><Icon name={slide.icon} size={art * .3} color={colors.cream} weight={1.4} /></View>
-              </View>
+              <Glass radius={art / 2} intensity={40} style={[s.ring, { width: art, height: art }]}>
+                <View style={[s.disc, { width: art * .64, height: art * .64, borderRadius: art }]}><Icon name={slide.icon} size={art * .28} color={colors.accent} weight={1.6} /></View>
+              </Glass>
             </View>
             <View style={{ gap: space.m }}>
-              <Text accessibilityRole="header" style={[s.title, { fontSize: ty.title * 1.25, lineHeight: ty.title * 1.4, letterSpacing: tight(ty.title * 1.25) }]}>{L(slide.title)}</Text>
+              <Text accessibilityRole="header" style={[s.title, { fontSize: ty.title * 1.15, lineHeight: ty.title * 1.4, letterSpacing: tight(ty.title * 1.15) }]}>{L(slide.title)}</Text>
               <Text style={[s.body, { fontSize: ty.body, lineHeight: ty.body * 1.5 }]}>{L(slide.body)}</Text>
             </View>
           </View>
@@ -59,7 +60,7 @@ export default function Intro() {
         </View>
         <GoButton label={last ? 'Get started' : 'Next'} onPress={() => (last ? done() : go(at + 1))} />
       </View>
-    </View>
+    </GlassScope>
   );
 }
 const s = StyleSheet.create({
@@ -69,8 +70,8 @@ const s = StyleSheet.create({
   skipText: { fontFamily: fonts.medium, fontSize: 17, lineHeight: 24, color: colors.creamSoft },
   artArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   halo: { position: 'absolute', backgroundColor: '#FFFFFF1F' },
-  ring: { backgroundColor: colors.blush, alignItems: 'center', justifyContent: 'center' },
-  disc: { backgroundColor: colors.maroon, alignItems: 'center', justifyContent: 'center' },
+  ring: { alignItems: 'center', justifyContent: 'center' },
+  disc: { backgroundColor: colors.cream, alignItems: 'center', justifyContent: 'center' },
   title: { fontFamily: fonts.serif, color: colors.cream },
   body: { fontFamily: fonts.sans, color: colors.creamSoft },
   bottom: { paddingHorizontal: space.l, gap: space.l },

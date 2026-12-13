@@ -1,15 +1,18 @@
-// Plum-to-rose gradient with a soft blush glow, drawn with react-native-svg (no extra package).
+// Near-black to wine gradient with a faint glow, drawn with react-native-svg (no extra package).
 // Sits behind content as a background; screen readers skip it.
 import { memo, useId } from 'react';
 import { StyleSheet, View, ViewStyle } from 'react-native';
+import { BlurTargetView } from 'expo-blur';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { gradients } from '../theme';
+import { useGlassTarget } from './glass';
 
 export const Glow = memo(function Glow({ tone = 'hero', style }: { tone?: keyof typeof gradients; style?: ViewStyle }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, ''); // ids are shared across the page on web, so each glow needs its own
-  const g = gradients[tone];
+  const g = gradients[tone], target = useGlassTarget();
   return (
-    <View pointerEvents="none" importantForAccessibility="no-hide-descendants" aria-hidden style={[StyleSheet.absoluteFill, style]}>
+    // Inside a GlassScope the gradient is the blur target, so the glass on top of it frosts it.
+    <BlurTargetView ref={target ?? undefined} pointerEvents="none" importantForAccessibility="no-hide-descendants" aria-hidden style={[StyleSheet.absoluteFill, style]}>
       <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
         <Defs>
           <LinearGradient id={'l' + id} x1="0" y1="0" x2="1" y2="1">
@@ -23,6 +26,6 @@ export const Glow = memo(function Glow({ tone = 'hero', style }: { tone?: keyof 
         <Rect x="0" y="0" width="100" height="100" fill={`url(#l${id})`} />
         <Rect x="0" y="0" width="100" height="100" fill={`url(#r${id})`} />
       </Svg>
-    </View>
+    </BlurTargetView>
   );
 });

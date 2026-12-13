@@ -10,6 +10,7 @@ import { screenText } from '../../../shared/screens.js';
 import { useSession } from '../state/session';
 import { Icon, IconName, Logo } from './brand';
 import { Glow } from './glow';
+import { Glass } from './glass';
 
 const Dark = createContext(false); // true on plum screens (warnings, receipts, the UPI hand-off)
 export const useType = () => type((useSession(s => s.me?.profile.textSize) ?? 1) as 1 | 2 | 3, useWindowDimensions().fontScale);
@@ -178,11 +179,13 @@ export function Rupees({ paise, size, color = colors.ink }: { paise: number; siz
   const [whole, part] = (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).split('.');
   return <Text adjustsFontSizeToFit numberOfLines={1} style={{ fontFamily: fonts.serif, fontSize: size, lineHeight: size * 1.2, letterSpacing: tight(size) * 1.4, color }}>{'₹' + whole}<Text style={{ opacity: .55 }}>{'.' + part}</Text></Text>;
 }
-// glass: on the plum gradient.
+// glass: frosted, on the gradient (inside a GlassScope).
 export function Pill({ children, tone = 'sage' }: { children: string; tone?: 'sage' | 'blush' | 'glass' }) {
   const L = useL(), ty = useType();
-  const [bg, fg] = tone === 'sage' ? [colors.sage, colors.sageInk] : tone === 'glass' ? ['#FFFFFF26', colors.cream] : [colors.blush, colors.maroon];
-  return <View style={[s.pill, { backgroundColor: bg }]}><Text style={{ fontFamily: fonts.medium, fontSize: ty.small * .9, lineHeight: ty.small * 1.35, color: fg }}>{L(children)}</Text></View>;
+  const words = (fg: string) => <Text style={{ fontFamily: fonts.medium, fontSize: ty.small * .9, lineHeight: ty.small * 1.35, color: fg }}>{L(children)}</Text>;
+  if (tone === 'glass') return <Glass radius={999} style={s.glassPill}>{words(colors.cream)}</Glass>;
+  const [bg, fg] = tone === 'sage' ? [colors.sage, colors.sageInk] : [colors.blush, colors.maroon];
+  return <View style={[s.pill, { backgroundColor: bg }]}>{words(fg)}</View>;
 }
 // The main button on the gradient: a cream pill with a plum arrow at its end, as one control.
 export function GoButton({ label, onPress, busy, disabled }: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean }) {
@@ -222,6 +225,7 @@ const s = StyleSheet.create({
   go: { minHeight: 68, borderRadius: radius.pill, backgroundColor: colors.cream, flexDirection: 'row', alignItems: 'center', padding: 6 },
   goArrow: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.maroon, alignItems: 'center', justifyContent: 'center' },
   pill: { alignSelf: 'flex-start', borderRadius: radius.pill, paddingHorizontal: space.m - 4, paddingVertical: space.xs },
+  glassPill: { alignSelf: 'flex-start', paddingHorizontal: space.m - 4, paddingVertical: space.xs },
   check: { flexDirection: 'row', alignItems: 'flex-start', gap: space.m, minHeight: 56, paddingVertical: space.xs },
   box: { width: 30, height: 30, borderRadius: 8, borderWidth: 1.5, borderColor: colors.maroon, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
   ring: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },

@@ -15,17 +15,17 @@ export const gradients = {
   card: { stops: [['0', '#111111'], ['0.5', '#3A0A24'], ['1', '#6A0035']] as [string, string][], glow: ['0.9', '0.95'], glowColor: '#9A1050', glowOpacity: 0.15 }
 };
 export const plumDeep = '#111111';
-// One sans family, like the reference shots: Manrope medium for headings and amounts (`serif` is the display
-// face, the name is kept so screens need no change), regular for text. Loaded in app/_layout.tsx.
-// Manrope covers Latin only; Hindi, Tamil and Bengali letters fall back to the phone's Noto fonts.
-export const fonts = { serif: 'Manrope_500Medium', serifMedium: 'Manrope_600SemiBold', sans: 'Manrope_400Regular', medium: 'Manrope_600SemiBold' };
+// Unbounded, a wide futuristic face, for headings and amounts (`serif` is the display face; the name is kept so
+// screens need no change). Manrope for sentences and buttons, so long lines stay easy to read. Loaded in app/_layout.tsx.
+// Both cover Latin only; Hindi, Tamil and Bengali letters fall back to the phone's Noto fonts.
+export const fonts = { serif: 'Unbounded_500Medium', serifMedium: 'Unbounded_600SemiBold', sans: 'Manrope_400Regular', medium: 'Manrope_600SemiBold' };
 export const tight = (size: number) => -Math.round(size * .025 * 10) / 10; // headline letter spacing, a little tighter as in the references
 const SCALE = { 1: 1, 2: 1.15, 3: 1.3 } as const;
 // Three text sizes (profile text size 1–3), on top of the phone's own font size (fontScale). Together they stop at 1.6,
 // and big titles at 1.15, so long Tamil words still fit on one line and buttons stay on the screen.
 export const type = (step: 1 | 2 | 3 = 1, fontScale = 1) => {
   const total = (SCALE[step] ?? 1) * fontScale, k = Math.min(total, 1.6) / fontScale, big = Math.min(total, 1.15) / fontScale;
-  return { small: 16 * k, body: 19 * k, lead: 24 * Math.min(k, 1.3 / fontScale), title: 34 * big, amount: 56 * big };
+  return { small: 16 * k, body: 19 * k, lead: 24 * Math.min(k, 1.3 / fontScale), title: 30 * big, amount: 50 * big };
 };
 export const space = { xs: 4, s: 8, m: 16, l: 24, xl: 40 };
 export const radius = { field: 16, card: 22, button: 20, pill: 999 };
