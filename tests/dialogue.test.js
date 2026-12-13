@@ -103,7 +103,7 @@ test('short clear answers skip the AI', () => {
 });
 
 test('lines render in every language', () => {
-  for (const lang of ['hi', 'ta', 'bn', 'en']) {
+  for (const lang of ['hi', 'ta', 'bn', 'kn', 'en']) {
     const c = { ...toConfirm('electricity', bill, lang) };
     const r = step(c, { type: 'tap', action: 'stop' });
     for (const s of r.say) assert.ok(lineText(lang, s).length > 0);

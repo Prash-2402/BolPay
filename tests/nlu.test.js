@@ -79,7 +79,7 @@ test('unexpected AI fields are ignored',() => {
   assert.equal(cleanResult(null,'hi',facts),null);
 });
 test('only everyday lines vary, and each alternative keeps its placeholders',() => {
-  for (const lang of ['hi','ta','bn','en']) for (const [key,options] of Object.entries(VARIANTS[lang])) {
+  for (const lang of ['hi','ta','bn','kn','en']) for (const [key,options] of Object.entries(VARIANTS[lang])) {
     assert.ok(['greet','confirmIntent','notHeard','unknown','more'].includes(key));
     for (const option of options) assert.deepEqual(option.match(/\{\w+\}/g),STRINGS[lang][key].match(/\{\w+\}/g));
   }
@@ -87,7 +87,7 @@ test('only everyday lines vary, and each alternative keeps its placeholders',() 
   assert.equal(varied('hi','askPin'),t('hi','askPin'));
 });
 test('spoken replies are split into short parts without losing any words',() => {
-  for (const lang of ['hi','ta','bn','en']) for (const line of [...Object.values(STRINGS[lang]),Object.values(STRINGS[lang]).join(' ')]) {
+  for (const lang of ['hi','ta','bn','kn','en']) for (const line of [...Object.values(STRINGS[lang]),Object.values(STRINGS[lang]).join(' ')]) {
     const parts = splitSpeech(line);
     assert.equal(parts.join(' '),line.trim().replace(/\s+/g,' '));
     assert.ok(parts.every(part => part.length <= 120));
@@ -96,7 +96,7 @@ test('spoken replies are split into short parts without losing any words',() => 
   assert.deepEqual(splitSpeech(''),[]);
 });
 test('every language contains the same message keys and interpolates variables',() => {
-  for (const lang of ['hi','ta','bn','en']) {
+  for (const lang of ['hi','ta','bn','kn','en']) {
     assert.deepEqual(Object.keys(STRINGS[lang]),Object.keys(STRINGS.hi));
     assert.match(t(lang,'billRead',{item:'XYZ',amt:840,date:'Dec'}),/840/);
     assert.doesNotMatch(t(lang,'billRead',{item:'XYZ',amt:840,date:'Dec'}),/\{/);

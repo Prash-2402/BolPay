@@ -1,5 +1,7 @@
-// Text on the app's screens, keyed by the English line: [Hindi, Tamil, Bengali]. Needs a native-speaker check.
+// Text on the app's screens, keyed by the English line: [Hindi, Tamil, Bengali]; Kannada is added from
+// kn.js at the end. Needs a native-speaker check.
 // Spoken lines stay in strings.js, because the server only speaks those.
+import { SCREENS } from './kn.js';
 const T = {
   'Back': ['वापस', 'பின்செல்', 'ফিরে যান'],
   'Continue': ['आगे बढ़ें', 'தொடரவும்', 'এগিয়ে যান'],
@@ -21,6 +23,7 @@ const T = {
   'Language, voice and text size': ['भाषा, आवाज़ और अक्षरों का आकार', 'மொழி, குரல் மற்றும் எழுத்து அளவு', 'ভাষা, কণ্ঠ আর লেখার মাপ'],
   'Language': ['भाषा', 'மொழி', 'ভাষা'],
   'How fast BolPay speaks': ['BolPay कितनी तेज़ी से बोले', 'BolPay பேசும் வேகம்', 'BolPay কত তাড়াতাড়ি বলবে'],
+  'Add this voice to the phone': ['यह आवाज़ फ़ोन में जोड़ें', 'இந்தக் குரலை மொபைலில் சேர்க்கவும்', 'এই কণ্ঠ ফোনে যোগ করুন'],
   'Text size': ['अक्षरों का आकार', 'எழுத்து அளவு', 'লেখার মাপ'],
   'Normal': ['सामान्य', 'சாதாரணம்', 'সাধারণ'],
   'Slow': ['धीरे', 'மெதுவாக', 'ধীরে'],
@@ -313,7 +316,8 @@ const T = {
   'This code is not valid.': ['यह कोड मान्य नहीं है।', 'இந்தக் குறியீடு செல்லாது.', 'এই কোড বৈধ নয়।'],
   'Links, numbers and money talk are not allowed in circles.': ['यहाँ लिंक, नंबर और पैसों की बात की अनुमति नहीं है।', 'வட்டங்களில் இணைப்புகள், எண்கள், பணப் பேச்சு அனுமதியில்லை.', 'এখানে লিঙ্ক, নম্বর বা টাকার কথা লেখা যাবে না।']
 };
-const ORDER = { hi: 0, ta: 1, bn: 2 };
+for (const [english, kannada] of Object.entries(SCREENS)) T[english][3] = kannada;
+const ORDER = { hi: 0, ta: 1, bn: 2, kn: 3 };
 export const SCREEN_LINES = T;
 
 // Returns the line in the chosen language; text that is not listed (names, amounts) comes back unchanged.

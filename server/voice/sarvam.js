@@ -1,7 +1,7 @@
 // Sarvam AI speech to text (saaras:v4) and text to speech (bulbul), from docs.sarvam.ai as read on 2026-12-12.
 // Never logs audio, text or the key. send(url, options) makes the call; the server passes one that counts daily use.
 const BASE = 'https://api.sarvam.ai';
-const CODES = { hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', en: 'en-IN' };
+const CODES = { hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', kn: 'kn-IN', en: 'en-IN' };
 
 export function createSarvam({ key, send, model = 'bulbul:v3', speaker = '' }) {
   const headers = { 'api-subscription-key': key };

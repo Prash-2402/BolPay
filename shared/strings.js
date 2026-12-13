@@ -1,3 +1,4 @@
+import * as KN from './kn.js'; // all Kannada text
 export const STRINGS = {
   "hi": {
     "ready": "बोलने के लिए बड़ा बटन दबाइए।",
@@ -169,12 +170,14 @@ export const STRINGS = {
   }
 };
 
-export const LOCALES = { hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', en: 'en-IN' };
+STRINGS.kn = KN.SPOKEN;
+export const LOCALES = { hi: 'hi-IN', kn: 'kn-IN', ta: 'ta-IN', bn: 'bn-IN', en: 'en-IN' };
 export const ITEM_NAMES = {
   en: { electricity: 'electricity', water: 'water', gas: 'gas', mobile: 'mobile recharge' },
   hi: { electricity: 'बिजली', water: 'पानी', gas: 'गैस', mobile: 'मोबाइल रिचार्ज' },
   ta: { electricity: 'மின்சாரம்', water: 'தண்ணீர்', gas: 'கேஸ்', mobile: 'மொபைல் ரீசார்ஜ்' },
-  bn: { electricity: 'বিদ্যুৎ', water: 'জল', gas: 'গ্যাস', mobile: 'মোবাইল রিচার্জ' }
+  bn: { electricity: 'বিদ্যুৎ', water: 'জল', gas: 'গ্যাস', mobile: 'মোবাইল রিচার্জ' },
+  kn: KN.ITEMS
 };
 export const ENGLISH = { electricity: 'Electricity', water: 'Water', gas: 'Gas', mobile: 'Mobile recharge' };
 export const labels = {
@@ -231,6 +234,8 @@ export const VARIANTS = {
     more: ['আর কোনো বিল দেখবেন?', 'আর কিছু করবেন?']
   }
 };
+VARIANTS.kn = KN.OTHER_WAYS;
+labels.kn = KN.LABELS;
 const turns = {};
 // Takes turns between the original line and its alternatives.
 export function varied(lang, key, vars) {

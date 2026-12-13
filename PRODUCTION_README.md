@@ -17,7 +17,7 @@ Status labels used below:
 | Code | https://github.com/Prash-2402/BolPay (public, branch `main`) |
 | Live demo | https://bolpay-072y.onrender.com (Render, Docker) |
 | Last submitted code | Commit `40fdc96` (round 2, submitted by 30 Nov 2026) |
-| Languages | English, Hindi, Tamil, Bengali |
+| Languages | English, Hindi, Kannada, Tamil, Bengali |
 | Server | Node.js, built-in modules only, no npm packages |
 | Front end | Plain HTML, CSS and JavaScript modules, no build step |
 | Tests | `npm test`: 375 passing |

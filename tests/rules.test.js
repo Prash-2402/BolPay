@@ -6,7 +6,7 @@ import { initial, step, lineText, needsAi, STATES } from '../shared/dialogue.js'
 import { STRINGS, t } from '../shared/strings.js';
 import { NEXT, MESSAGE } from '../server/payments/state.js';
 
-const LANGS = ['en', 'hi', 'ta', 'bn'];
+const LANGS = ['en', 'hi', 'ta', 'bn', 'kn'];
 const files = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(dir + '/' + e.name) : [dir + '/' + e.name]);
 const app = files('app/src').map(f => [f, readFileSync(f, 'utf8')]);
 const server = files('server').filter(f => f.endsWith('.js')).map(f => [f, readFileSync(f, 'utf8')]);
@@ -50,7 +50,7 @@ test('rules 7 and 9: no secrets, speech or codes in logs or in the app', () => {
 });
 
 test('rule 10: a bill can be paid by talking without any AI, in every language', () => {
-  const words = { en: ['electricity bill', 'yes', 'yes pay it'], hi: ['बिजली का बिल', 'हाँ', 'हाँ भर दो'], ta: ['மின்சார பில்', 'ஆமாம்', 'சரி கட்டுங்க'], bn: ['বিদ্যুৎ বিল', 'হ্যাঁ', 'হ্যাঁ দিয়ে দাও'] };
+  const words = { en: ['electricity bill', 'yes', 'yes pay it'], hi: ['बिजली का बिल', 'हाँ', 'हाँ भर दो'], ta: ['மின்சார பில்', 'ஆமாம்', 'சரி கட்டுங்க'], bn: ['বিদ্যুৎ বিল', 'হ্যাঁ', 'হ্যাঁ দিয়ে দাও'], kn: ['ವಿದ್ಯುತ್ ಬಿಲ್', 'ಹೌದು', 'ಹೌದು ಕಟ್ಟಿ'] };
   for (const lang of LANGS) {
     const [ask, right, pay] = words[lang];
     let r = step(initial(lang), { type: 'heard', text: ask });
@@ -73,7 +73,7 @@ test('rules 11 and 20: only a confirmed payment has a "paid" or "received" messa
 });
 
 test('rule 12: no payment state claims that no money was taken', () => {
-  const claim = { en: /no money|not.* taken/i, hi: /पैसे नहीं कटे/, ta: /எடுக்கப்படவில்லை/, bn: /কাটা হয়নি/ };
+  const claim = { en: /no money|not.* taken/i, hi: /पैसे नहीं कटे/, ta: /எடுக்கப்படவில்லை/, bn: /কাটা হয়নি/, kn: /ಕಡಿತವಾಗಿಲ್ಲ/ };
   for (const lang of LANGS) {
     assert.match(STRINGS[lang].payFail, claim[lang]); // the pattern does find the claim in the practice line
     for (const key of new Set(Object.values(MESSAGE))) assert.doesNotMatch(t(lang, key), claim[lang], lang + ' ' + key);

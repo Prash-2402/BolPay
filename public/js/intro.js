@@ -2,10 +2,11 @@ const steps = {
   en: ['Speak', 'Listen', 'Say yes', 'Start'],
   hi: ['बोलिए', 'सुनिए', 'हाँ कहिए', 'शुरू करें'],
   ta: ['பேசுங்கள்', 'கேளுங்கள்', 'ஆம் சொல்லுங்கள்', 'தொடங்குங்கள்'],
+  kn: ['ಮಾತನಾಡಿ', 'ಕೇಳಿ', 'ಹೌದು ಎನ್ನಿ', 'ಪ್ರಾರಂಭಿಸಿ'],
   bn: ['বলুন', 'শুনুন', 'হ্যাঁ বলুন', 'শুরু করুন'],
 };
 
-// "Speak" in many Indian languages, for the background only. BolPay itself supports English, Hindi, Tamil and Bengali.
+// "Speak" in many Indian languages, for the background only. BolPay itself supports English, Hindi, Kannada, Tamil and Bengali.
 const speakWords = [
   ['hi','बोलिए'], ['ta','பேசுங்கள்'], ['bn','বলুন'], ['te','మాట్లాడండి'], ['gu','બોલો'], ['kn','ಮಾತನಾಡಿ'], ['pa','ਬੋਲੋ'],
   ['ml','സംസാരിക്കൂ'], ['or','କୁହନ୍ତୁ'], ['mr','बोला'], ['ur','بولیے'], ['as','কওক'], ['ne','बोल्नुहोस्'], ['en','Speak']

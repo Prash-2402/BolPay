@@ -7,13 +7,14 @@ import { api } from '../../api/client';
 import { loadBills } from '../../api/bills';
 import { Screen, BigButton, Body, Field, IconButton, PracticeBanner, Row, Section, billName, rupees, useL, useT, useType } from '../../components/ui';
 import { Icon, IconName, Logo, ScriptWall } from '../../components/brand';
+import { VoiceCheck } from '../../components/voice-check';
 import { scanner } from '../../components/scanner';
 import { useSession } from '../../state/session';
 import { colors, fonts, space } from '../../theme';
 import { SpeechUnavailable, micAllowed, prepare } from '../../voice/voice';
 import { useTalk } from '../../voice/use-talk';
 import { initial, step, lineText } from '../../../../shared/dialogue.js';
-import { detectIntent, detectPaidQuestion, detectYesNo } from '../../../../shared/nlu.js';
+import { detectIntent, detectPaidQuestion, detectQrRequest, detectYesNo } from '../../../../shared/nlu.js';
 import { indiaMonth, paidPaise } from '../../../../shared/money.js';
 import { formatDate } from '../../../../shared/strings.js';
 
@@ -90,6 +91,9 @@ export default function Home() {
       while (talk.alive(my)) {
         if (!heard) { heard = await talk.listen(my); if (!heard) return; }
         quiet = heard.length ? 0 : quiet + 1;
+        // "Scan" and "get paid" open their screens. Nothing is paid without a yes there.
+        const qr = ['IDLE', 'ASK_BILL', 'DONE_ASK_MORE'].includes(ctx.current.state) ? heard.map(x => detectQrRequest(x)).find(Boolean) : null;
+        if (qr && (qr === 'receive' || scanner)) { ctx.current = initial(lang); talk.stop(); router.push(qr === 'scan' ? '/scan' : '/get-paid'); return; }
         let r: any = step({ ...ctx.current, lang: ctx.current.state === 'IDLE' ? lang : ctx.current.lang }, heard.length ? { type: 'heard', text: pick(heard) } : { type: 'silence' });
         heard = null; ctx.current = r.ctx;
         useSession.getState().speakIn(r.ctx.lang);
@@ -154,6 +158,7 @@ export default function Home() {
         </View>
         <View style={s.below}>
           {typing ? <><Field label="Type what you would say" value={text} onChangeText={setText} onSubmitEditing={send} returnKeyType="send" /><BigButton label="Send" disabled={!text.trim()} onPress={send} /></> : null}
+          <VoiceCheck />
           {requests}
           {scanner ? <Row icon="send" title="Scan and pay" onPress={() => router.push('/scan')} /> : null}
           <Row icon="money" title="Get paid" detail="Show a code that anyone can scan" onPress={() => router.push('/get-paid')} />

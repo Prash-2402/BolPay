@@ -31,13 +31,15 @@ These problems are our starting assumptions. BolPay has not been tested with old
 | **The older person** | One large microphone, large text, spoken amounts and simple yes or no choices |
 | **A family helper** | Payment updates, requests to pay a bill, and a second approval for large payments. Only ever with the older person's agreement |
 
-It supports **Hindi, Tamil, Bengali and English**, including mixed speech such as "bijli ka bill".
+It supports **Hindi, Kannada, Tamil, Bengali and English**, including mixed speech such as "bijli ka bill".
 
 ## What you can do
 
 - **Pay bills** for electricity, water and gas, and recharge a mobile.
 - **Hear the amount** before paying. An unusually high bill needs a second yes.
 - **See your money:** what you paid this month, receipts and complaints.
+- **Scan and pay** real UPI QR codes: BolPay reads out the name and amount, waits for a yes, then opens the person's own UPI app.
+- **Get paid** by showing a UPI QR code for an exact amount.
 - **Connect family** by QR code or invite code. The older person confirms every link and can remove it at any time.
 - **Send money to family**, only to saved people and only after a 24-hour wait.
 - **Ask how much you paid** this month or last month, by voice.
@@ -158,7 +160,7 @@ Everything in practice mode works without keys. Keys go only in `.env`, which is
 npm test
 ```
 
-There are 447 tests. They cover understanding speech in four languages, consent, payment rules, family permissions, webhooks and translations. The server tests need `DATABASE_URL_TEST`. They **wipe that database**, so use a separate one. Without it, they are skipped.
+There are 472 tests. They cover understanding speech in five languages, consent, payment rules, family permissions, webhooks and translations. The server tests need `DATABASE_URL_TEST`. They **wipe that database**, so use a separate one. Without it, they are skipped.
 
 ## Project layout
 

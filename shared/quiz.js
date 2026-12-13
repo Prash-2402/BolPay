@@ -1,5 +1,6 @@
 // One question or riddle a day for circles. Each line: [English, Hindi, Tamil, Bengali]; the first answer is the right one.
 // Only well-known facts and riddles that work in all four languages. Needs a native-speaker check.
+import { QUIZ_LINES } from './kn.js'; // Kannada
 export const QUIZ = [
   [['Which is India\'s national bird?', 'भारत का राष्ट्रीय पक्षी कौन सा है?', 'இந்தியாவின் தேசியப் பறவை எது?', 'ভারতের জাতীয় পাখি কোনটি?'],
     ['Peacock', 'मोर', 'மயில்', 'ময়ূর'],
@@ -114,7 +115,8 @@ export const QUIZ = [
     ['Diwali', 'दिवाली', 'தீபாவளி', 'দীপাবলি'],
     ['Onam', 'ओणम', 'ஓணம்', 'ওনাম']]
 ];
-const COLUMN = { en: 0, hi: 1, ta: 2, bn: 3 };
+QUIZ.forEach((item, i) => item.forEach((line, j) => { line[4] = QUIZ_LINES[i][j]; }));
+const COLUMN = { en: 0, hi: 1, ta: 2, bn: 3, kn: 4 };
 
 // The same question for everyone on one day in India, with the right answer in a different place from day to day.
 export function quizOfDay(lang, now = Date.now()) {

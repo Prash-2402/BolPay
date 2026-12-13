@@ -7,7 +7,7 @@ import { QUIZ } from '../shared/quiz.js';
 const OFF_TOPIC_LIMIT = 5;
 const PAUSE_MS = 2 * 60 * 1000;
 const MAX_REMEMBERED = 1000;
-const PICKER_LINES = { hi: 'भाषा चुनिए', ta: 'மொழியைத் தேர்ந்தெடுக்கவும்', bn: 'ভাষা বেছে নিন', en: 'Choose a language' };
+const PICKER_LINES = { hi: 'भाषा चुनिए', ta: 'மொழியைத் தேர்ந்தெடுக்கவும்', bn: 'ভাষা বেছে নিন', kn: 'ಭಾಷೆ ಆಯ್ಕೆ ಮಾಡಿ', en: 'Choose a language' };
 
 const DATE = '[\\p{L}\\p{M}\\p{N} ]{3,25}';
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -20,8 +20,8 @@ const patterns = Object.fromEntries(Object.keys(STRINGS).map(lang => {
     item: '(?:' + Object.values(ITEM_NAMES[lang]).map(escape).join('|') + ')'
   };
   const lines = [...Object.values(STRINGS[lang]), ...Object.values(labels[lang]), ...Object.values(VARIANTS[lang]).flat(), PICKER_LINES[lang],
-    ...Object.entries(SCREEN_LINES).map(([en, lines]) => lang === 'en' ? en : lines[['hi', 'ta', 'bn'].indexOf(lang)]),
-    ...QUIZ.flat().map(line => line[['en', 'hi', 'ta', 'bn'].indexOf(lang)])];
+    ...Object.entries(SCREEN_LINES).map(([en, lines]) => lang === 'en' ? en : lines[['hi', 'ta', 'bn', 'kn'].indexOf(lang)]),
+    ...QUIZ.flat().map(line => line[['en', 'hi', 'ta', 'bn', 'kn'].indexOf(lang)])];
   return [lang, lines.map(line => new RegExp('^' + tidy(line).split(/(\{\w+\})/)
     .map(part => /^\{\w+\}$/.test(part) ? values[part.slice(1, -1)] ?? '(?!)' : escape(part)).join('') + '$', 'u'))];
 }));

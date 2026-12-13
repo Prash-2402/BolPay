@@ -54,7 +54,7 @@ test('amounts: whole paise only', () => {
 });
 
 test('the name and amount are read out with a warning, and only a clear yes pays', () => {
-  for (const lang of ['en', 'hi', 'ta', 'bn']) {
+  for (const lang of ['en', 'hi', 'ta', 'bn', 'kn']) {
     const r = step({ ...initial(lang), state: 'FETCHING', intent: 'scan' }, { type: 'bill', bill: { name: 'Ravi Stores', amount: 10, lastMonthAmount: null, due: null } });
     const said = lineText(lang, r.say[0]);
     assert.ok(said.includes('Ravi Stores') && said.includes('10'), said);

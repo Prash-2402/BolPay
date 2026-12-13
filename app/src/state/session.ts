@@ -4,8 +4,8 @@ import { create } from 'zustand';
 import { api, ApiError, onRotate, setTokens } from '../api/client';
 import { registerPush } from './push';
 
-export type Lang = 'en' | 'hi' | 'ta' | 'bn';
-export const LANGS: [Lang, string, string][] = [['hi', 'हिन्दी', 'भाषा चुनिए'], ['ta', 'தமிழ்', 'மொழியைத் தேர்ந்தெடுக்கவும்'], ['bn', 'বাংলা', 'ভাষা বেছে নিন'], ['en', 'English', 'Choose a language']];
+export type Lang = 'en' | 'hi' | 'ta' | 'bn' | 'kn';
+export const LANGS: [Lang, string, string][] = [['hi', 'हिन्दी', 'भाषा चुनिए'], ['kn', 'ಕನ್ನಡ', 'ಭಾಷೆ ಆಯ್ಕೆ ಮಾಡಿ'], ['ta', 'தமிழ்', 'மொழியைத் தேர்ந்தெடுக்கவும்'], ['bn', 'বাংলা', 'ভাষা বেছে নিন'], ['en', 'English', 'Choose a language']];
 type Me = { user: { id: string; phone: string }; profile: { name: string | null; lang: Lang; mode: 'elder' | 'helper'; textSize: number; voiceSpeed: 'slow' | 'normal' }; serverMode: { payments: string; bills: string; realMoney?: boolean } };
 
 type S = {

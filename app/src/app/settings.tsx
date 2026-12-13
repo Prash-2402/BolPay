@@ -1,6 +1,7 @@
 // Language, voice speed and text size. Each choice is used at once, saved to the profile and heard.
 import { useEffect } from 'react';
 import { Choice, Notice, Screen, Section } from '../components/ui';
+import { VoiceCheck } from '../components/voice-check';
 import { useAction } from '../components/use-action';
 import { LANGS, useSession } from '../state/session';
 import { speak, stopSpeaking } from '../voice/voice';
@@ -22,6 +23,7 @@ export default function Settings() {
       <Notice>{message}</Notice>
       <Section>Language</Section>
       <Choice options={LANGS.map(([code, name]) => [code, name] as const)} value={lang} onChange={code => choose({ lang: code })} />
+      <VoiceCheck />
       <Section>How fast BolPay speaks</Section>
       <Choice options={SPEEDS} value={me?.profile.voiceSpeed ?? 'normal'} onChange={voiceSpeed => choose({ voiceSpeed })} />
       <Section>Text size</Section>

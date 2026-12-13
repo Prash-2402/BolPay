@@ -829,3 +829,11 @@ One commit per item. No new migration. One new app package, `expo-camera` (secti
 - **Get paid** (`server/receive`): a QR for an exact amount that any UPI app can scan. Only the receiver can say it came; that also closes the payer's order.
 - Migration 005. No new package and no new APK. 462 tests pass, type check clean, walked through in a web copy.
 - **Not checked:** any real UPI app, or anything on a phone. Screenshot blocking (`extras/`) does not cover `/scan-pay` yet.
+
+### 2026-12-13: Kannada, and voice gaps closed
+- **Kannada (`kn`)** everywhere: all text in `shared/kn.js`; understanding in `shared/nlu.js` (bills, yes and no, doubt, numbers such as "ನೂರ ತೊಂಬತ್ತೊಂಬತ್ತು", corrections, commands, monthly total); phone speech `kn-IN`, Sarvam and Gemini; the web demo. `tests/kannada.test.js`. Needs a native-speaker check.
+- Kannada joins "no" to the verb (ಕಟ್ಟಬೇಡಿ) and uses "do" after any noun (ಮಗನಿಗೆ ಫೋನ್ ಮಾಡಿ, "call my son"), so "do" is a yes only beside words about paying.
+- **A phone without a voice for the language** used to stay silent. The app now asks the server for that line (`needed`), and Home and Settings show how to add the voice. A line the server refuses, such as a scanned name, no longer turns its voice off for ten minutes.
+- "Scan" and "get paid" open those screens by voice, and the question after the UPI app is spoken and answered by voice.
+- Checked with real audio through the server (Gemini): 8 of 8 English phrases and 1 of 1 Kannada phrase understood, about 2 seconds each. Gemini's free voice limit (10 a day) stopped more Kannada audio. A Kannada payment was walked through by typing in a web copy; every main screen fits in Kannada.
+- **Not checked:** speaking and listening on a phone in Kannada, Hindi, Tamil or Bengali.

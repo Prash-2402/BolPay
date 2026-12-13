@@ -17,7 +17,7 @@ export function paidPaise(items, category = null) {
     .reduce((sum, i) => sum + i.amountPaise, 0);
 }
 export function formatRupees(paise, lang = 'en') {
-  const locale = { hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', en: 'en-IN' }[lang] || 'en-IN';
+  const locale = { hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', kn: 'kn-IN', en: 'en-IN' }[lang] || 'en-IN';
   const whole = paise % 100 === 0;
   return '₹' + (paise / 100).toLocaleString(locale, { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 });
 }

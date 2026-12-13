@@ -7,8 +7,8 @@
   --line: #33241F40;
   --cream-line: #F5EFDB59;
   --lift: 0 18px 40px -18px #33241F73;
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Noto Serif Devanagari", "Noto Serif Tamil", "Noto Serif Bengali", "Nirmala UI", serif;
-  --sans: "Noto Sans", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Bengali", "Nirmala UI", system-ui, sans-serif;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Noto Serif Devanagari", "Noto Serif Kannada", "Noto Serif Tamil", "Noto Serif Bengali", "Nirmala UI", serif;
+  --sans: "Noto Sans", "Noto Sans Devanagari", "Noto Sans Kannada", "Noto Sans Tamil", "Noto Sans Bengali", "Nirmala UI", system-ui, sans-serif;
 }
 
 /* ---------- Base ---------- */

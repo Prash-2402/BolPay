@@ -5,6 +5,11 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { BigButton, Body, Notice, Screen, Title, useT } from '../../components/ui';
 import { api, API_URL, ApiError } from '../../api/client';
 import { colors } from '../../theme';
+import { TalkBar } from '../../components/talk-bar';
+import { useSession } from '../../state/session';
+import { micAllowed } from '../../voice/voice';
+import { useTalk } from '../../voice/use-talk';
+import { detectYesNo } from '../../../../shared/nlu.js';
 
 const DONE = ['BILL_CONFIRMED', 'SENT_UNVERIFIED', 'RECEIVED_CONFIRMED', 'DISPUTED', 'UPI_FAILED', 'BILL_FAILED', 'REFUND_PENDING', 'REFUNDED', 'EXPIRED', 'CANCELLED'];
 
@@ -50,16 +55,7 @@ export default function Upi() {
       <Notice>{error}</Notice>
     </Screen>
   );
-  if (asking) return (
-    <Screen dark center footer={<>
-      <BigButton label="Yes, it was successful" busy={busy} onPress={() => tell('sent')} />
-      <BigButton label="No, it failed" kind="secondary" disabled={busy} onPress={() => tell('failed')} />
-      <BigButton label="Not sure" kind="quiet" disabled={busy} onPress={() => tell('unsure')} />
-    </>}>
-      <Title center>{t('scanAsk')}</Title>
-      <Notice>{error}</Notice>
-    </Screen>
-  );
+  if (asking) return <AskResult busy={busy} error={error} onTell={tell} />;
   return (
     <Screen dark center footer={<>
       {upi?.askResult && opened ? <BigButton label="Yes, it was successful" busy={busy} onPress={() => tell('sent')} /> : null}
@@ -68,6 +64,38 @@ export default function Upi() {
     </>}>
       {error ? null : <ActivityIndicator size="large" color={colors.cream} />}
       <Title center>{error ? 'Payment not started' : link && !opened && !upi?.checkoutPath ? 'Finish in your UPI app' : t('state.upiPending')}</Title>
+      <Notice>{error}</Notice>
+    </Screen>
+  );
+}
+
+// Spoken as well as shown. Anything that is not a clear yes or no waits for a tap.
+function AskResult({ busy, error, onTell }: { busy: boolean; error: string; onTell: (answer: 'sent' | 'failed' | 'unsure') => void }) {
+  const lang = useSession(s => s.lang), t = useT(), talk = useTalk(lang);
+  const ask = async () => {
+    const my = talk.begin();
+    try {
+      const canHear = await micAllowed().catch(() => false);
+      for (let i = 0; i < 2; i++) {
+        if (!(await talk.say(my, t('scanAsk'), lang)) || !canHear) break;
+        const texts = await talk.listen(my);
+        if (!texts) return;
+        const answer = texts.length ? detectYesNo(texts[0], lang) : null;
+        if (answer) { talk.stop(); onTell(answer === 'yes' ? 'sent' : 'failed'); return; }
+      }
+    } catch {}
+    if (talk.alive(my)) talk.stop();
+  };
+  useEffect(() => { ask(); return () => talk.stop(); }, []);
+  const tap = (answer: 'sent' | 'failed' | 'unsure') => () => { talk.stop(); onTell(answer); };
+  return (
+    <Screen dark center footer={<>
+      <TalkBar dark mic={talk.mic} partial={talk.partial} onPress={() => (talk.mic === 'listening' ? talk.finish() : ask())} />
+      <BigButton label="Yes, it was successful" busy={busy} onPress={tap('sent')} />
+      <BigButton label="No, it failed" kind="secondary" disabled={busy} onPress={tap('failed')} />
+      <BigButton label="Not sure" kind="quiet" disabled={busy} onPress={tap('unsure')} />
+    </>}>
+      <Title center>{t('scanAsk')}</Title>
       <Notice>{error}</Notice>
     </Screen>
   );

@@ -36,13 +36,15 @@ function fileFor(text: string, lang: string) {
   for (const ch of lang + '|' + text) { const c = ch.codePointAt(0)!; a = (a * 33 + c) >>> 0; b = (b * 31 + c) >>> 0; }
   return new File(Paths.cache, 'say1-' + a.toString(36) + b.toString(36) + '.wav');
 }
-function clip(text: string, lang: string): Promise<string> {
+class NotAllowed extends Error {} // a line the server will not say, such as a name from a scanned code
+function clip(text: string, lang: string, needed = false): Promise<string> {
   const file = fileFor(text, lang);
   const busy = loading.get(file.uri);
   if (busy) return busy;
   if (file.exists) return Promise.resolve(file.uri);
   const work = (async () => {
-    const res = await fetch(API_URL + '/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang }) });
+    const res = await fetch(API_URL + '/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang, ...(needed ? { needed } : {}) }) });
+    if (res.status === 400) throw new NotAllowed();
     if (!res.ok) throw new Error('tts ' + res.status);
     const bytes = new Uint8Array(await res.arrayBuffer());
     file.create({ overwrite: true }); await file.write(bytes);
@@ -61,12 +63,26 @@ const serverSpeaks = () => {
 };
 const useOwnVoice = () => { off.until = Date.now() + 10 * 60000; };
 
+// Some phones have no Kannada or Tamil voice, and Android then says nothing at all, or reads it in an English voice.
+const THREE_LETTER: Record<string, string> = { hin: 'hi', kan: 'kn', tam: 'ta', ben: 'bn', eng: 'en' };
+let voices: Promise<Set<string> | null> | null = null;
+export const forgetVoices = () => { voices = null; };
+export function phoneHasVoice(lang: string): Promise<boolean> {
+  voices ??= Speech.getAvailableVoicesAsync().then(list => {
+    const found = new Set(list.map(v => v.language.toLowerCase().split(/[-_]/)[0]).map(code => THREE_LETTER[code] ?? code));
+    if (!found.size) voices = null; // the speech engine is still starting: ask again next time
+    return found.size ? found : null;
+  }).catch(() => { voices = null; return null; });
+  return voices.then(found => !found || found.has(lang));
+}
+
 // Fetches likely next lines in the background, one at a time.
 export async function prepare(lines: string[], lang: string) {
   if (!(await serverSpeaks())) return;
-  for (const line of lines) { try { await clip(line, lang); } catch { useOwnVoice(); return; } }
+  for (const line of lines) { try { await clip(line, lang); } catch (e) { if (e instanceof NotAllowed) continue; useOwnVoice(); return; } }
 }
 
+const NEEDED_MS = 12000; // the phone cannot say it at all, so waiting for the server is better than silence
 const WAIT_MS = 1500; // after this the phone's own voice speaks instead, so nobody waits in silence
 let current: { stop: () => void } | null = null;
 export function stopSpeaking() { current?.stop(); current = null; }
@@ -89,8 +105,12 @@ export async function speak(text: string, lang: string, slower = false): Promise
   let stopped = false, end = () => {}, cleanup = () => {};
   const me = { stop() { stopped = true; cleanup(); end(); } };
   current = me;
-  const ready = Date.now() < off.until ? null : serverSpeaks().then(yes => (yes ? clip(text, lang) : null)).catch(() => { useOwnVoice(); return null; });
-  const uri = ready && await Promise.race([ready, new Promise<null>(r => setTimeout(() => r(null), WAIT_MS))]);
+  const ready = Date.now() < off.until ? null : serverSpeaks().then(yes => (yes ? clip(text, lang) : null)).catch(e => { if (!(e instanceof NotAllowed)) useOwnVoice(); return null; });
+  let uri = ready && await Promise.race([ready, new Promise<null>(r => setTimeout(() => r(null), WAIT_MS))]);
+  if (!uri && !stopped && !(await phoneHasVoice(lang))) {
+    trace('say: this phone has no voice for', lang);
+    uri = await Promise.race([clip(text, lang, true).catch(() => null), new Promise<null>(r => setTimeout(() => r(null), NEEDED_MS))]);
+  }
   if (stopped) return false;
   trace('say:', uri ? 'server voice' : 'phone voice', lang);
   await new Promise<void>(resolve => {

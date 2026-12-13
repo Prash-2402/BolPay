@@ -10,19 +10,19 @@ const fill = (line,vars) => line.replace(/\{(\w+)\}/g,(_,name) => vars[name]);
 
 test('every line the app can say may be spoken in every language',() => {
   const scope = createScope();
-  for (const lang of ['hi','ta','bn','en']) {
+  for (const lang of ['hi','ta','bn','kn','en']) {
     for (const line of [...Object.values(STRINGS[lang]),...Object.values(labels[lang]),...Object.values(VARIANTS[lang]).flat()]) {
       // A name from a scanned code could say anything, so only the phone's own voice reads it, never the paid ones.
       if (line.includes('{name}')) { assert.ok(!scope.maySpeak(lang,line.replace('{name}','Ravi').replace('{amt}','10'))); continue; }
       assert.ok(scope.maySpeak(lang,fill(line,values(lang))),lang + ': ' + line);
     }
   }
-  for (const [lang,line] of [['hi','भाषा चुनिए'],['ta','மொழியைத் தேர்ந்தெடுக்கவும்'],['bn','ভাষা বেছে নিন'],['en','Choose a language']]) assert.ok(scope.maySpeak(lang,line));
+  for (const [lang,line] of [['hi','भाषा चुनिए'],['ta','மொழியைத் தேர்ந்தெடுக்கவும்'],['bn','ভাষা বেছে নিন'],['kn','ಭಾಷೆ ಆಯ್ಕೆ ಮಾಡಿ'],['en','Choose a language']]) assert.ok(scope.maySpeak(lang,line));
 });
 
 test('due dates are accepted in every month',() => {
   const scope = createScope();
-  for (const lang of ['hi','ta','bn','en']) for (let month = 0; month < 12; month++) {
+  for (const lang of ['hi','ta','bn','kn','en']) for (let month = 0; month < 12; month++) {
     const date = formatDate(lang,new Date(2027,month,28));
     assert.ok(scope.maySpeak(lang,t(lang,'billRead',{ ...values(lang),date })),date);
     assert.equal(cleanFacts({ dueDate:date },lang).dueDate,date);

@@ -1,7 +1,7 @@
 import { query } from '../db/pool.js';
 import { HttpError } from '../http/errors.js';
 
-const LANGS = ['en', 'hi', 'ta', 'bn'];
+const LANGS = ['en', 'hi', 'ta', 'bn', 'kn'];
 
 export async function getMe(userId) {
   const { rows } = await query(`SELECT u.id, u.phone, p.name, p.lang, p.voice_id, p.voice_speed, p.text_size, p.simple_mode, p.mode,
