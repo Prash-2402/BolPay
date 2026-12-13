@@ -14,7 +14,7 @@
 
 ## Why it exists
 
-Many older people find payment apps hard to use: small text, English labels, menus and forms. Many depend on a child or neighbour to pay for electricity, water, gas and mobile recharges, or they queue at a counter. They are also common targets for payment fraud.
+Many older people find payment apps hard to use: small text, English labels, menus and forms. Many depend on a child or neighbour to pay for electricity, water, gas and mobile recharges, or they queue at a counter. They are also common targets for payment fraud .
 
 BolPay is built around a conversation instead of a menu:
 
