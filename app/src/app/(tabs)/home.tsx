@@ -18,6 +18,7 @@ import { detectIntent, detectPaidQuestion, detectYesNo } from '../../../../share
 import { indiaMonth, paidPaise } from '../../../../shared/money.js';
 import { formatDate } from '../../../../shared/strings.js';
 import { matchShops, shopAmountPaise } from '../../../../shared/shop-voice.js';
+import { useSilent } from '../../state/silent';
 
 // Rings spread from the mic while BolPay listens.
 function Rings({ on }: { on: boolean }) {
@@ -49,6 +50,7 @@ export default function Home() {
   const [bills, setBills] = useState<any[]>([]);
   const [arrivals, setArrivals] = useState<any[]>([]);
   const shops = useRef<any[]>([]);
+  const silent = useSilent();
   useFocusEffect(useCallback(() => {
     api('/api/notifications').then(r => setNotes(r.notifications.filter((n: any) => n.waiting).slice(0, 3))).catch(() => {});
     api('/api/family/transfers').then(r => setArrivals(r.transfers)).catch(() => {});
@@ -166,6 +168,8 @@ export default function Home() {
           <Glow tone="card" />
           <View style={s.top}>
             <View style={s.brand}><Logo height={30} color={colors.cream} /><Text style={s.name}>BolPay</Text></View>
+            <IconButton name={silent.on ? 'muted' : 'sound'} label={silent.on ? 'Replies are only shown. Tap to hear them.' : 'Replies are spoken. Tap to only show them.'} color={colors.cream}
+              onPress={() => { const on = !silent.on; silent.set(on); setReply(L(on ? 'Silent mode on. Replies are shown, not spoken.' : 'Silent mode off. Replies are spoken again.')); }} />
             <IconButton name="shield" label="Help and safety" color={colors.cream} onPress={() => router.push('/safety')} />
           </View>
           <View style={s.head}>
