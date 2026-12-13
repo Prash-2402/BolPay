@@ -312,6 +312,41 @@ test('ask a helper to pay: not a viewer, one request, the amount they saw, never
   assert.equal(h.items[0].paidByFamily, true); assert.equal(h.items[0].state, 'BILL_CONFIRMED'); assert.equal(h.paidPaise, 0);
 });
 
+test('pay requests: decline, take back, 7-day expiry, and status on both sides', { skip }, async () => {
+  const elder = await user('9000000047'); const stranger = await user('9000000049');
+  const he = await linked(elder, '9000000048', 'helper'); await m.family.confirmLink(elder.id, he.linkId);
+  const f = await billOf(elder, 'water');
+  const ask = () => m.family.createPayRequest(elder.id, { saved_bill_id: f.savedBillId, helper_id: he.mem.id });
+  const status = async (id, who = 'elder') => (who === 'elder' ? await m.family.listAskedRequests(elder.id) : await m.family.listPayRequests(he.mem.id)).find(r => r.id === id).status;
+  // Declined: the elder sees it, it cannot be paid or declined again, and others cannot touch it.
+  const r1 = await ask();
+  await rejects(m.family.declinePayRequest(stranger.id, r1.id), 'not_found');
+  await rejects(m.family.declinePayRequest(elder.id, r1.id), 'not_found');
+  await m.family.declinePayRequest(he.mem.id, r1.id);
+  assert.equal(await status(r1.id), 'declined'); assert.equal(await status(r1.id, 'helper'), 'declined');
+  await rejects(m.family.declinePayRequest(he.mem.id, r1.id), 'not_found');
+  await rejects(m.family.acceptPayRequest(he.mem.id, r1.id, 'k', f.amountPaise), 'not_found');
+  // Taken back by the elder only.
+  const r2 = await ask(); assert.notEqual(r2.id, r1.id);
+  await rejects(m.family.cancelPayRequest(he.mem.id, r2.id), 'not_found');
+  await m.family.cancelPayRequest(elder.id, r2.id);
+  assert.equal(await status(r2.id, 'helper'), 'cancelled');
+  // Nobody answered in 7 days: closed, cannot be paid, and asking again makes a new request.
+  const r3 = await ask();
+  await m.pool.query("UPDATE pay_requests SET created_at = now() - interval '8 days' WHERE id = $1", [r3.id]);
+  assert.equal(await status(r3.id), 'expired');
+  await rejects(m.family.acceptPayRequest(he.mem.id, r3.id, 'k', f.amountPaise), 'not_found');
+  await rejects(m.family.declinePayRequest(he.mem.id, r3.id), 'not_found');
+  const r4 = await ask(); assert.notEqual(r4.id, r3.id);
+  // Paid: both sides see it.
+  const { orderId } = await m.family.acceptPayRequest(he.mem.id, r4.id, 'k4', f.amountPaise);
+  assert.equal(await status(r4.id), 'accepted');
+  await m.orders.startUpi(he.mem.id, orderId); await m.orders.demoComplete(he.mem.id, orderId, 'success');
+  assert.equal(await status(r4.id), 'paid'); assert.equal(await status(r4.id, 'helper'), 'paid');
+  // A stranger sees none of the elder's requests.
+  assert.deepEqual(await m.family.listAskedRequests(stranger.id), []);
+});
+
 test('complaints: only where money may have moved, one open per order', { skip }, async () => {
   const u = await user('9000000022'); const f = await billOf(u, 'electricity');
   const o = await m.orders.createOrder(u.id, u.dev, order(f));
