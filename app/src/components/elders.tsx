@@ -8,7 +8,7 @@ const SKIN_A = '#B98260', SKIN_B = '#A16C4C', HAIR = '#D8D1CA', HAIR_SHADE = '#B
 const XML = `<svg viewBox="0 0 360 400" fill="none" stroke-linecap="round" stroke-linejoin="round">
   <defs><clipPath id="round"><circle cx="180" cy="215" r="165"/></clipPath></defs>
   <circle cx="180" cy="215" r="165" fill="#FFFFFF"/>
-  <circle cx="180" cy="215" r="165" fill="#FDE6D6" opacity=".35"/>
+  <circle cx="180" cy="215" r="165" fill="#F6DCE7" opacity=".35"/>
   <g transform="translate(212 34)">
     <rect width="118" height="70" rx="24" fill="#17120F"/>
     <path d="M28 70 18 92 46 70" fill="#17120F"/>
@@ -22,8 +22,8 @@ const XML = `<svg viewBox="0 0 360 400" fill="none" stroke-linecap="round" strok
     <path d="M236 197q34-34 12-78" opacity=".55"/>
   </g>
   <g clip-path="url(#round)">
-  <path d="M40 400c0-78 28-116 88-120 60 4 88 42 88 120z" fill="#B8380F"/>
-  <path d="M84 292c26 30 62 52 104 64l10 44h-38c-14-40-48-74-82-94z" fill="#D9541A"/>
+  <path d="M40 400c0-78 28-116 88-120 60 4 88 42 88 120z" fill="#6A0035"/>
+  <path d="M84 292c26 30 62 52 104 64l10 44h-38c-14-40-48-74-82-94z" fill="#8A0A45"/>
   <path d="M84 292c26 30 62 52 104 64" stroke="#E0AE4C" stroke-width="7"/>
   <path d="M112 280h32v-26h-32z" fill="${SKIN_A}"/>
   <path d="M112 282q16 12 32 0" stroke="#7C4B3A" stroke-width="2" opacity=".5"/>
@@ -51,7 +51,7 @@ const XML = `<svg viewBox="0 0 360 400" fill="none" stroke-linecap="round" strok
   <path d="M202 300c-16 2-22-18-18-40l10-28" stroke="#D7C7AE" stroke-width="2" opacity=".6"/>
   <g transform="rotate(-18 214 214)">
     <rect x="199" y="186" width="30" height="54" rx="7" fill="#17120F"/>
-    <rect x="203" y="192" width="22" height="40" rx="3" fill="#FDE6D6"/>
+    <rect x="203" y="192" width="22" height="40" rx="3" fill="#F6DCE7"/>
     <path d="M211 208v10m6-14v18" stroke="#17120F" stroke-width="2.5"/>
   </g>
   <circle cx="196" cy="234" r="12" fill="${SKIN_B}"/>

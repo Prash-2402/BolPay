@@ -1,20 +1,20 @@
-// Light grey pages, near-black buttons and text, white cards, and a deep red into orange gradient for heroes.
+// Light grey pages, near-black buttons and text, white cards, and a near-black into wine gradient for heroes.
 // The old names stay so every screen picks up the new colours: `maroon` is now the near-black, `cream` is white,
-// and `blush` is a soft peach for icon badges.
+// and `blush` is a soft pink for icon badges.
 export const colors = {
   maroon: '#17120F', cream: '#FFFFFF', ivory: '#F3F1EF', ink: '#17120F', muted: '#6B6560',
   line: '#E6E1DD', creamLine: '#FFFFFF4D', creamSoft: '#FFFFFFD9',
-  card: '#FFFFFF', blush: '#FDE6D6', sage: '#DFF1DC', sageInk: '#1E6B2F', accent: '#D9541A',
+  card: '#FFFFFF', blush: '#F6DCE7', sage: '#DFF1DC', sageInk: '#1E6B2F', accent: '#8A0A45',
   ok: '#1E6B3A', danger: '#A11D1D', white: '#FFFFFF'
 };
-// Deep red into orange with a warm peach glow. The lightest stop is kept dark enough that white text stays
-// at least 4.5:1 on it; the bright orange of the reference shots would not be readable for older eyes.
+// Near-black at the top left into deep wine-magenta at the bottom right, with only a faint glow.
+// Every stop is dark, so white text is well above 4.5:1 everywhere on it.
 // hero: full screens (boot, intro). card: the top of home and sign-in screens. plumDeep: the floating tab bar.
 export const gradients = {
-  hero: { stops: [['0', '#3D0A04'], ['0.4', '#8A1C0A'], ['0.78', '#B8380F'], ['1', '#C94A16']] as [string, string][], glow: ['0.5', '0.36'], glowColor: '#FFB070', glowOpacity: 0.3 },
-  card: { stops: [['0', '#2A0703'], ['0.55', '#8A1C0A'], ['1', '#C94A16']] as [string, string][], glow: ['0.9', '0.95'], glowColor: '#FFB070', glowOpacity: 0.28 }
+  hero: { stops: [['0', '#111111'], ['0.35', '#2A0B1C'], ['0.7', '#4A0628'], ['1', '#6A0035']] as [string, string][], glow: ['0.85', '0.95'], glowColor: '#9A1050', glowOpacity: 0.18 },
+  card: { stops: [['0', '#111111'], ['0.5', '#3A0A24'], ['1', '#6A0035']] as [string, string][], glow: ['0.9', '0.95'], glowColor: '#9A1050', glowOpacity: 0.15 }
 };
-export const plumDeep = '#141110';
+export const plumDeep = '#111111';
 // One sans family, like the reference shots: Manrope medium for headings and amounts (`serif` is the display
 // face, the name is kept so screens need no change), regular for text. Loaded in app/_layout.tsx.
 // Manrope covers Latin only; Hindi, Tamil and Bengali letters fall back to the phone's Noto fonts.

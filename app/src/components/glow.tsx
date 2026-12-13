@@ -12,7 +12,7 @@ export const Glow = memo(function Glow({ tone = 'hero', style }: { tone?: keyof 
     <View pointerEvents="none" importantForAccessibility="no-hide-descendants" aria-hidden style={[StyleSheet.absoluteFill, style]}>
       <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
         <Defs>
-          <LinearGradient id={'l' + id} x1="0" y1="0" x2="0.35" y2="1">
+          <LinearGradient id={'l' + id} x1="0" y1="0" x2="1" y2="1">
             {g.stops.map(([at, color]) => <Stop key={at} offset={at} stopColor={color} />)}
           </LinearGradient>
           <RadialGradient id={'r' + id} cx={g.glow[0]} cy={g.glow[1]} r="0.62">
