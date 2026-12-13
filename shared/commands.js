@@ -51,7 +51,7 @@ export const TASKS = {
   recharge: 'recharge a mobile phone', send: 'send or give money to a family member or a person', shops: 'pay a shop that was saved before', add_shop: 'save a new shop',
   scan: 'scan a QR code to pay', receive: 'show my own QR code so others can pay me', history: 'see past payments or what was spent', balance: 'see how much money is in the bank account',
   family: 'see family members', invite_family: 'add or invite a family member', pay_for_family: "pay a bill that belongs to someone else, such as a mother's electricity bill", requests: 'see bills that family asked me to pay', asked: 'see requests I sent to family',
-  reminders: 'set or see reminders for bills', circle: 'messages and friends', new_circle: 'start a group of friends', quiz: "today's question or a quiz", news: "today's news headlines", pension: 'government pension schemes',
+  reminders: 'set or see reminders for bills', read_bill: 'read a paper bill, or get its details from a photo', circle: 'messages and friends', new_circle: 'start a group of friends', quiz: "today's question or a quiz", news: "today's news headlines", pension: 'government pension schemes',
   safety: 'someone asked for an OTP, PIN or money, a strange caller or message, a scam, or fear of losing money', lessons: 'learn how to stay safe from scams', limits: 'change the payment limit', complaints: 'a complaint about a payment',
   settings: 'language, voice, speed or text size', home: 'the first screen',
   bigger: 'make the writing bigger', smaller: 'make the writing smaller', stop_payments: 'stop or block all payments', language: 'speak in another language', none: 'nothing above fits, it is unclear, or they are lost and need to be told what they can do'

@@ -19,18 +19,19 @@ export default function Pay() {
   }, []));
   return (
     <Screen tab title="Pay" say={bills.filter(b => b.amountPaise != null && b.lastState !== 'BILL_CONFIRMED').map(b => billName(lang, b.category) + ', ' + (amountInWords(lang, b.amountPaise) ?? rupees(b.amountPaise))).join('. ') + '.'}
-      hear={texts => { const kind = texts.map(t => detectIntent(t)).find(Boolean), bill = bills.find(b => b.category === kind); if (!bill) return false; router.push({ pathname: '/pay/[billId]', params: { billId: bill.id } }); return true; }}>
+      hear={texts => { const kind = texts.map(t => detectIntent(t)).find(Boolean), bill = bills.find(b => b.category === kind && b.lastState !== 'BILL_CONFIRMED') ?? bills.find(b => b.category === kind); if (!bill) return false; router.push({ pathname: '/pay/[billId]', params: { billId: bill.id } }); return true; }}>
       {scanner ? <Row icon="send" title="Scan and pay" onPress={() => router.push('/scan')} /> : null}
       <Row icon="money" title="Get paid" detail="Show a code that anyone can scan" onPress={() => router.push('/get-paid')} />
       <Notice>{error}</Notice>
       {bills.map(b => {
         const paid = b.lastState === 'BILL_CONFIRMED';
-        return <Row key={b.id} icon={b.category as IconName} title={billName(lang, b.category)} detail={!paid && b.dueDate ? L('Due {date}', { date: formatDate(lang, new Date(b.dueDate)) }) : b.biller}
+        return <Row key={b.id} icon={b.category as IconName} title={b.scanned ? b.biller : billName(lang, b.category)} detail={!paid && b.dueDate ? L('Due {date}', { date: formatDate(lang, new Date(b.dueDate)) }) : b.biller}
           right={b.amountPaise != null ? rupees(b.amountPaise) : undefined} rightDetail={paid ? 'Paid' : undefined}
           onPress={() => router.push({ pathname: '/pay/[billId]', params: { billId: b.id } })} />;
       })}
       <Row icon="mobile" title={billName(lang, 'mobile')} onPress={() => router.push('/pay/recharge')} />
       <Row icon="shop" title="Shops" detail="Pay a shop you saved" onPress={() => router.push('/shops')} />
+      <Row icon="receipt" title="Read my bill" detail="Take a photo or upload it" onPress={() => router.push('/pay/read-bill')} />
       <Row icon="bell" title="Bill reminders" detail="Set your own reminders" onPress={() => router.push('/reminders')} />
       <PracticeBanner />
     </Screen>

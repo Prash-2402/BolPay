@@ -90,14 +90,16 @@ export default function Reminders() {
 
   if (open) return (
     <Screen back title={name(open)} footer={<>
-      {open.category && BILLS.includes(open.category) ? <BigButton label="Pay this bill now" onPress={() => router.push('/pay')} /> : null}
+      {open.paid ? null : open.savedBillId ? <BigButton label="Pay this bill now" onPress={() => router.push({ pathname: '/pay/[billId]', params: { billId: open.savedBillId } })} />
+        : open.category === 'mobile' ? <BigButton label="Pay this bill now" onPress={() => router.push('/pay/recharge')} />
+        : open.category && BILLS.includes(open.category) ? <BigButton label="Pay this bill now" busy={busy} onPress={() => call(async () => { const list = (await api('/api/bills')).bills.filter((b: any) => b.category === open.category), b = list.find((x: any) => x.lastState !== 'BILL_CONFIRMED') ?? list[0]; if (b) router.push({ pathname: '/pay/[billId]', params: { billId: b.id } }); else router.push('/pay'); })} /> : null}
       {open.status !== 'done' ? <BigButton label="Mark as done" kind="secondary" busy={busy} onPress={() => call(() => api('/api/reminders/' + open.id + '/done', { method: 'POST' }), () => setOpen(null))} /> : null}
     </>}>
       <Card>
         <View style={{ gap: space.xs }}>
           <Title>{open.onceDate ? L('Once, on {date}', { date: formatDate(lang, new Date(open.onceDate + 'T00:00:00')) }) : L('Every month on day {day}', { day: open.dayOfMonth })}</Title>
           <Body>{L('Next: {date}', { date: formatDate(lang, new Date(open.dueDate + 'T00:00:00')) })}</Body>
-          <Body muted>{L(STATUS[open.status as keyof typeof STATUS])}</Body>
+          <Body muted>{open.paid ? L('Paid') : L(STATUS[open.status as keyof typeof STATUS])}</Body>
         </View>
       </Card>
       <Body muted>{open.onceDate ? L('Marking it done does not pay the bill. It only stops this reminder.') : L('Marking it done does not pay the bill. It only stops the reminder for this month.')}</Body>
@@ -116,7 +118,7 @@ export default function Reminders() {
       {list?.map(r => (
         <Row key={r.id} icon={(r.category && BILLS.includes(r.category) ? r.category : 'bell') as IconName} title={name(r)}
           detail={r.onceDate ? L('Only once') : L('Day {day} of every month', { day: r.dayOfMonth })}
-          right={formatDate(lang, new Date(r.dueDate + 'T00:00:00'))} rightDetail={L(STATUS[r.status as keyof typeof STATUS])} onPress={() => setOpen(r)} />
+          right={formatDate(lang, new Date(r.dueDate + 'T00:00:00'))} rightDetail={r.paid ? 'Paid' : L(STATUS[r.status as keyof typeof STATUS])} onPress={() => setOpen(r)} />
       ))}
     </Screen>
   );

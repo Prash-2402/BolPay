@@ -8,6 +8,8 @@ import { createScope, cleanFacts } from './scope.js';
 import { cleanReply, cleanResult } from '../public/js/assistant.js';
 import { handleApi } from './routes.js';
 import { hasDb } from './db/pool.js';
+import { createKeys, keyList } from './backup-keys.js';
+import { BILL_FIELDS, BILL_PHOTO_BYTES, BILL_PROMPT, cleanBill, photoType } from './bills/read-photo.js';
 import { createSarvam, preferred } from './voice/sarvam.js';
 import { voiceFor } from '../shared/voices.js';
 import { TASKS } from '../shared/commands.js';
@@ -28,7 +30,8 @@ const accessCode = process.env.DEMO_ACCESS_CODE?.trim() ?? '';
 // A code that is too short also turns AI off anywhere, so it never looks protected when it is not.
 const isPublic = Boolean(process.env.RENDER);
 const aiAllowed = accessCode ? accessCode.length >= MIN_CODE_LENGTH : !isPublic || process.env.AI_WITHOUT_CODE?.trim() === 'true';
-const geminiKey = aiAllowed ? readKey('GEMINI_API_KEY', 'your_gemini_api_key_here') : '';
+const geminiKeys = createKeys(aiAllowed ? keyList(readKey('GEMINI_API_KEY', 'your_gemini_api_key_here'), process.env.GEMINI_BACKUP_KEYS) : []);
+const geminiKey = geminiKeys.count > 0; // whether Gemini can be used at all
 const sarvamKey = aiAllowed ? readKey('SARVAM_API_KEY', '') : '';
 const wisprKey = aiAllowed ? readKey('WISPR_API_KEY', 'your_wispr_api_key_here') : '';
 if (!aiAllowed) console.warn('AI features are off. Set DEMO_ACCESS_CODE to at least ' + MIN_CODE_LENGTH + ' characters, or leave it empty and set AI_WITHOUT_CODE=true.');
@@ -70,8 +73,10 @@ async function send(url, options) {
 const postJson = (url, headers, body, signal) =>
   send(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal });
 
-const askInteractions = (body, signal) => postJson(geminiEndpoint,
-  { 'x-goog-api-key': geminiKey, 'Api-Revision': '2026-05-20' }, { store: false, ...body }, signal);
+const askInteractions = (body, signal) => {
+  if (limits.dailyLimitReached()) throw new UpstreamError(429); // BolPay's own limit: another key must not get round it
+  return geminiKeys.use(body.model, key => postJson(geminiEndpoint, { 'x-goog-api-key': key, 'Api-Revision': '2026-05-20' }, { store: false, ...body }, signal), signal);
+};
 const outputParts = (result, type) => (result.steps ?? []).filter(step => step.type === 'model_output')
   .flatMap(step => step.content ?? []).filter(part => part.type === type);
 const outputJson = result => JSON.parse(outputParts(result, 'text').map(part => part.text).join(''));
@@ -260,6 +265,21 @@ async function pickCommand(req, res) {
   } catch { return json(res, 200, NOTHING); }
 }
 
+// Reads a photo of a bill (server/bills/read-photo.js). bill is null when the photo is not a bill.
+async function readBill(req, res) {
+  const data = await readJson(req, res, BILL_PHOTO_BYTES);
+  if (!data) return;
+  const photo = typeof data.photo === 'string' ? data.photo : '', mime = photoType(photo);
+  if (!mime || !/^[A-Za-z0-9+/]+=*$/.test(photo)) return json(res, 400, { error: 'invalid_photo' });
+  if (!geminiKey) return json(res, 503, { error: 'key_not_set' });
+  const signal = AbortSignal.timeout(25000);
+  try {
+    const out = outputJson(await askInteractions({ model: geminiModel, input: [{ type: 'text', text: BILL_PROMPT }, { type: mime === 'application/pdf' ? 'document' : 'image', data: photo, mime_type: mime }],
+      generation_config: { thinking_level: 'minimal', max_output_tokens: 500 }, response_format: { type: 'text', mime_type: 'application/json', schema: { type: 'object', properties: BILL_FIELDS, required: Object.keys(BILL_FIELDS) } } }, signal));
+    return json(res, 200, { bill: cleanBill(out) });
+  } catch (error) { return upstreamFailed(res, 'bill photo', error, signal); }
+}
+
 // Press and hold: one word or a short line in another language. Nothing is stored.
 async function translate(req, res) {
   const data = await readJson(req, res, 8000);
@@ -441,10 +461,11 @@ const server = http.createServer(async (req, res) => {
     }
     if (route.startsWith('/api/') && await handleApi(req, res, route, clientAddress(req))) return;
     if (req.method === 'POST' && route === '/api/unlock') return await unlock(req, res);
-    if (req.method === 'POST' && ['/api/stt', '/api/assistant', '/api/tts', '/api/command', '/api/translate'].includes(route) && !mayUseAi(req, res)) return;
+    if (req.method === 'POST' && ['/api/stt', '/api/assistant', '/api/tts', '/api/command', '/api/translate', '/api/read-bill'].includes(route) && !mayUseAi(req, res)) return;
     if (req.method === 'POST' && route === '/api/stt') return await transcribe(req, res);
     if (req.method === 'POST' && route === '/api/assistant') return await converse(req, res);
     if (req.method === 'POST' && route === '/api/command') return await pickCommand(req, res);
+    if (req.method === 'POST' && route === '/api/read-bill') return await readBill(req, res);
     if (req.method === 'POST' && route === '/api/translate') return await translate(req, res);
     if (req.method === 'POST' && route === '/api/tts') return await speakText(req, res);
     if (!['GET', 'HEAD'].includes(req.method)) return json(res, 405, { error: 'method' });

@@ -7,8 +7,9 @@ import { dueDate, reminderStatus, sendToday, indiaToday } from '../../shared/rem
 
 const MAX = 30;
 const CATEGORIES = ['electricity', 'water', 'gas', 'mobile', 'broadband', 'dth', 'lpg', 'insurance', 'tax', 'rent', 'other'];
-const COLS = `id, user_id, title, category, day_of_month, to_char(once_date, 'YYYY-MM-DD') AS once_date, lead_days, paused_at,
-  to_char(last_sent_for, 'YYYY-MM-DD') AS last_sent_for, to_char(done_for, 'YYYY-MM-DD') AS done_for`;
+const COLS = `id, user_id, title, category, day_of_month, to_char(once_date, 'YYYY-MM-DD') AS once_date, lead_days, paused_at, saved_bill_id,
+  to_char(last_sent_for, 'YYYY-MM-DD') AS last_sent_for, to_char(done_for, 'YYYY-MM-DD') AS done_for,
+  EXISTS (SELECT 1 FROM orders o WHERE o.saved_bill_id = user_reminders.saved_bill_id AND o.state = 'BILL_CONFIRMED') AS paid`;
 
 function clean(body, partial = false) {
   const out = {};
@@ -33,7 +34,7 @@ function clean(body, partial = false) {
   return out;
 }
 const shown = (r, today = indiaToday()) => ({ id: String(r.id), title: r.title, category: r.category, dayOfMonth: r.day_of_month, onceDate: r.once_date,
-  leadDays: r.lead_days, dueDate: dueDate(r, today), status: reminderStatus(r, today), userEntered: true });
+  leadDays: r.lead_days, dueDate: dueDate(r, today), status: r.paid ? 'done' : reminderStatus(r, today), userEntered: true, savedBillId: r.saved_bill_id && String(r.saved_bill_id), paid: Boolean(r.paid) });
 const mine = async (userId, id) => {
   const r = (await query(`SELECT ${COLS} FROM user_reminders WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`, [id, userId])).rows[0];
   if (!r) throw new HttpError(404, 'not_found');
@@ -48,12 +49,13 @@ export async function listReminders(userId) {
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 }
 
-export async function createReminder(userId, body) {
+// savedBillId: the scanned bill this is for; only the server sets it.
+export async function createReminder(userId, body, savedBillId = null) {
   const v = clean(body || {});
   const n = (await query('SELECT count(*)::int AS n FROM user_reminders WHERE user_id = $1 AND deleted_at IS NULL', [userId])).rows[0].n;
   if (n >= MAX) throw new HttpError(400, 'too_many', 'You can keep up to 30 reminders.');
-  const r = (await query(`INSERT INTO user_reminders (user_id, title, category, day_of_month, once_date, lead_days) VALUES ($1,$2,$3,$4,$5,$6) RETURNING ${COLS}`,
-    [userId, v.title, v.category, v.day_of_month, v.once_date, v.lead_days])).rows[0];
+  const r = (await query(`INSERT INTO user_reminders (user_id, title, category, day_of_month, once_date, lead_days, saved_bill_id) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING ${COLS}`,
+    [userId, v.title, v.category, v.day_of_month, v.once_date, v.lead_days, savedBillId])).rows[0];
   return shown(r);
 }
 

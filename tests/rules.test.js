@@ -83,3 +83,28 @@ test('rule 12: no payment state claims that no money was taken', () => {
   for (const [file, text] of app) assert.doesNotMatch(text, /payFail/, file);
   assert.ok(lineText('en', { key: 'state.upiPending' }).includes('pay again'));
 });
+
+test('a photo of a bill: only real pictures, clean values, and nothing guessed', async () => {
+  const { cleanBill, photoType } = await import('../server/bills/read-photo.js');
+  const b64 = (...bytes) => Buffer.from([...bytes, ...Array(20).fill(0)]).toString('base64');
+  assert.equal(photoType(b64(0xff, 0xd8, 0xff)), 'image/jpeg'); assert.equal(photoType(Buffer.from('<svg onload=x>').toString('base64')), null); assert.equal(photoType(''), null); assert.equal(photoType(Buffer.from('%PDF-1.4 and the rest of the file').toString('base64')), 'application/pdf');
+  const bill = { is_bill: true, kind: 'electricity', company: 'BESCOM <b>', consumer_no: 'AB-12/34;', amount: 1240.5, due_date: '2026-12-20' };
+  assert.deepEqual(cleanBill(bill), { kind: 'electricity', company: 'BESCOM b', consumerNo: 'AB-12/34', amountPaise: 124050, dueDate: '2026-12-20' });
+  assert.deepEqual([cleanBill({ ...bill, amount: 0 }).amountPaise, cleanBill({ ...bill, due_date: '2026-02-30' }).dueDate, cleanBill({ ...bill, due_date: '20/12/2026' }).dueDate, cleanBill({ ...bill, kind: 'loan' }).kind], [null, null, null, 'other']);
+  assert.equal(cleanBill({ ...bill, is_bill: false }), null); assert.equal(cleanBill(null), null);
+});
+
+test('backup AI keys: the next one answers, a failed one rests, and no key is ever logged', async () => {
+  const { createKeys, keyList } = await import('../server/backup-keys.js');
+  assert.deepEqual(keyList('a', ' b, a\n c ,,'), ['a', 'b', 'c']); assert.deepEqual(keyList('', undefined), []);
+  let time = 0; const logs = [], asked = [], keys = createKeys(['first-secret', 'second-secret', 'third-secret'], { now: () => time, log: (...x) => logs.push(x.join(' ')) });
+  const fail = { 'first-secret': 429, 'second-secret': 403 };
+  const ask = async key => { asked.push(key); if (fail[key]) throw Object.assign(new Error('x'), { status: fail[key] }); return key; };
+  assert.equal(await keys.use('m', ask), 'third-secret'); assert.equal(asked.length, 3);
+  asked.length = 0; assert.equal(await keys.use('m', ask), 'third-secret'); assert.deepEqual(asked, ['third-secret']); // the others rest
+  delete fail['first-secret']; time = 6 * 60000; assert.equal(await keys.use('m', ask), 'first-secret'); // back to the first after its rest
+  assert.equal(await createKeys(['first-secret']).use('m', ask), 'first-secret');
+  await assert.rejects(keys.use('m', async () => { throw Object.assign(new Error('x'), { status: 404 }); }), e => e.status === 404);
+  await assert.rejects(createKeys(['a', 'b'], { log: () => {} }).use('m', async () => { throw Object.assign(new Error('x'), { status: 429 }); }), e => e.status === 429); // all failed
+  assert.ok(logs.length); assert.ok(!logs.some(l => /secret/.test(l)));
+});

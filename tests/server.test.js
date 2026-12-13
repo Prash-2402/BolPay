@@ -928,3 +928,29 @@ test('E5: the payment partner is called with no lock held; a failed call can be 
     delete process.env.CASHFREE_PG_APP_ID; delete process.env.CASHFREE_PG_SECRET;
   }
 });
+
+test('a scanned bill is a real bill in the app: listed, reminded, paid once, and only its owner sees it', { skip }, async () => {
+  const u = await user('9000000071'), other = await user('9000000072');
+  const due = new Date(Date.now() + 8 * 86400000).toISOString().slice(0, 10);
+  const photo = { kind: 'electricity', company: 'BESCOM', consumer_no: 'W3EH48213', amount_paise: 157800, due_date: due };
+  for (const [bad, code] of [[{ amount_paise: 0 }, 'bad_amount'], [{ amount_paise: 1.5 }, 'bad_amount'], [{ due_date: '2026-02-30' }, 'bad_date'], [{ company: ' ' }, 'bad_company']]) await rejects(m.bills.addScannedBill(u.id, { ...photo, ...bad }), code);
+  const { id } = await m.bills.addScannedBill(u.id, photo);
+  assert.equal((await m.bills.addScannedBill(u.id, photo)).id, id); // the same bill again is not a second bill
+  await m.userReminders.createReminder(u.id, { title: 'BESCOM', category: 'electricity', once_date: due }, id);
+  const mine = async () => (await m.bills.listBills(u.id)).find(b => b.id === id);
+  assert.deepEqual([(await mine()).biller, (await mine()).amountPaise, (await mine()).scanned], ['BESCOM', 157800, true]);
+  assert.ok(!(await m.bills.listBills(other.id)).some(b => b.id === id));
+  await rejects(m.bills.fetchSavedBill(other.id, id), 'not_found');
+  const f = await m.bills.fetchSavedBill(u.id, id);
+  assert.deepEqual([f.amountPaise, f.dueDate, f.unusual], [157800, due, false]);
+  const body = { kind: 'bill', saved_bill_id: id, amount_paise: 157800 };
+  const { issueChallenge } = await import('../server/payments/challenge.js');
+  const { challenge } = await issueChallenge(u.id, u.dev, body);
+  const o = await m.orders.createOrder(u.id, u.dev, { ...body, idempotency_key: 'scanned-bill-1', consent: { utterance: 'yes', lang: 'en', amount_paise: 157800, scam_answer: 'no', challenge } });
+  await m.orders.startUpi(u.id, o.id); await m.orders.demoComplete(u.id, o.id, 'success');
+  assert.equal((await mine()).lastState, 'BILL_CONFIRMED');
+  const r = (await m.userReminders.listReminders(u.id)).find(x => x.savedBillId === id);
+  assert.deepEqual([r.paid, r.status], [true, 'done']);
+  await rejects(m.bills.addScannedBill(u.id, photo), 'already_paid');
+  process.env.BILL_PROVIDER = 'other'; await rejects(m.bills.addScannedBill(u.id, photo), 'not_ready'); process.env.BILL_PROVIDER = 'demo'; // never with real bills
+});

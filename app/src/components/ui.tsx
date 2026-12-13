@@ -36,7 +36,7 @@ export function useT() {
   return (key: string, vars?: Record<string, unknown>) => tr(lang, key, vars);
 }
 // 'Electricity' rather than the mid-sentence 'electricity' used in spoken lines.
-export const billName = (lang: string, category: string): string => (lang === 'en' ? (ENGLISH as any)[category] : (ITEM_NAMES as any)[lang]?.[category]) ?? category;
+export const billName = (lang: string, category: string): string => category === 'other' ? screenText(lang, 'Bill') : (lang === 'en' ? (ENGLISH as any)[category] : (ITEM_NAMES as any)[lang]?.[category]) ?? category;
 export const rupees = (paise: number) => rupeesIn(useSession.getState().lang, paise, regional());
 export const digits = (value: string | number) => (regional() ? localDigits(useSession.getState().lang, value) : String(value));
 

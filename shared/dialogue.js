@@ -278,7 +278,7 @@ import { t, varied, ITEM_NAMES, formatDate } from './strings.js';
 export function lineText(lang, s) {
   if (s.key === 'aiReply') return String(s.vars?.text ?? ''); // AI replies are checked on the server before speaking
   const v = { ...(s.vars || {}) };
-  if (v.intent) v.item = ITEM_NAMES[lang][v.intent];
+  if (v.intent) v.item = ITEM_NAMES[lang][v.intent] ?? ''; // a scanned bill of another kind is just "your bill"
   if (v.due) v.date = formatDate(lang, new Date(v.due));
-  return s.varied ? varied(lang, s.key, v) : t(lang, s.key, v);
+  return (s.varied ? varied(lang, s.key, v) : t(lang, s.key, v)).replace(/ {2,}/g, ' ');
 }

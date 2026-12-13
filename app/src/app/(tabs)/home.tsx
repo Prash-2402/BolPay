@@ -99,8 +99,10 @@ export default function Home() {
     const { intent, state } = next.ctx;
     if (intent === 'mobile' && ['ASK_AMOUNT', 'CONFIRM_PAY'].includes(state)) { router.push('/pay/recharge'); return true; }
     if (state !== 'FETCHING') return false;
-    let bill = bills.find(b => b.category === intent);
-    if (!bill) await loadBills(list => { bill = list.find(b => b.category === intent); }).catch(() => {});
+    // The one still to be paid, when there are two of a kind.
+    const of = (list: any[]) => list.find(b => b.category === intent && b.lastState !== 'BILL_CONFIRMED') ?? list.find(b => b.category === intent);
+    let bill = of(bills);
+    if (!bill) await loadBills(list => { bill = of(list); }).catch(() => {});
     if (!bill) { setReply(t('billUnavailable')); return true; }
     router.push({ pathname: '/pay/[billId]', params: { billId: bill.id } });
     return true;
@@ -240,9 +242,9 @@ export default function Home() {
             <Pressable accessibilityRole="button" onPress={() => router.push('/pay')} style={s.all}><Text style={s.allText}>{L('View all')}</Text></Pressable></View> : null}
           <View style={s.tiles}>
             {due.slice(0, 4).map(b => (
-              <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={[billName(lang, b.category), b.amountPaise != null ? rupees(b.amountPaise) : '', b.dueDate ? L('Due {date}', { date: formatDate(lang, new Date(b.dueDate)) }) : ''].filter(Boolean).join(', ')}
+              <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={[billName(lang, b.category), b.scanned ? b.biller : '', b.amountPaise != null ? rupees(b.amountPaise) : '', b.dueDate ? L('Due {date}', { date: formatDate(lang, new Date(b.dueDate)) }) : ''].filter(Boolean).join(', ')}
                 onPress={() => router.push({ pathname: '/pay/[billId]', params: { billId: b.id } })} style={({ pressed }) => [s.tile, pressed && { backgroundColor: colors.blush }]}>
-                <View style={s.tileTop}><Text numberOfLines={1} style={[s.tileName, { fontSize: ty.small }]}>{billName(lang, b.category)}</Text><Icon name={b.category as IconName} size={22} color={colors.muted} /></View>
+                <View style={s.tileTop}><Text numberOfLines={1} style={[s.tileName, { fontSize: ty.small }]}>{b.scanned ? b.biller : billName(lang, b.category)}</Text><Icon name={b.category as IconName} size={22} color={colors.muted} /></View>
                 {b.amountPaise != null ? <Rupees paise={b.amountPaise} size={ty.lead * .8} /> : <Text style={[s.tileName, { fontSize: ty.small }]}>{b.biller}</Text>}
                 {b.dueDate ? <Text style={[s.tileDue, { fontSize: ty.small * .85 }]}>{L('Due {date}', { date: formatDate(lang, new Date(b.dueDate)) })}</Text> : null}
               </Pressable>

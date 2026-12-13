@@ -18,11 +18,11 @@ async function withLock(id, fn) {
 
 function istNow(now = new Date()) { const d = new Date(now.getTime() + 5.5 * 3600000); return { h: d.getUTCHours(), m: d.getUTCMinutes() }; }
 
-// Bill reminders 3 days and 1 day before due, at 9:00 IST.
+// Bill reminders 3 days and 1 day before due, at 9:00 IST. Scanned bills have their own reminder (user-reminders.js).
 async function billReminders(c) {
   const { rows } = await c.query(`SELECT s.user_id, s.id, b.name, f.amount_paise, f.due_date FROM saved_bills s JOIN billers b ON b.id = s.biller_id
     JOIN LATERAL (SELECT * FROM bill_fetches WHERE saved_bill_id = s.id ORDER BY id DESC LIMIT 1) f ON true
-    WHERE s.deleted_at IS NULL AND f.due_date - (now() AT TIME ZONE 'Asia/Kolkata')::date IN (1, 3)
+    WHERE s.deleted_at IS NULL AND b.provider <> 'scanned' AND f.due_date - (now() AT TIME ZONE 'Asia/Kolkata')::date IN (1, 3)
       AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.saved_bill_id = s.id AND o.state = 'BILL_CONFIRMED' AND o.created_at > now() - interval '20 days')
       AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.saved_bill_id = s.id AND r.kind = 'due' AND r.sent_at > now() - interval '20 hours')`);
   for (const r of rows) {

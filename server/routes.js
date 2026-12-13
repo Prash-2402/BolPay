@@ -7,7 +7,7 @@ import { hasDb } from './db/pool.js';
 import { startOtp, verifyOtp } from './auth/otp.js';
 import { signIn, refreshSession, signOut, signOutEverywhere } from './auth/sessions.js';
 import { getMe, updateProfile, setPushToken } from './users/profiles.js';
-import { seedDemoBills, listBillersFor, listBills, addBill, fetchSavedBill } from './bills/saved-bills.js';
+import { seedDemoBills, listBillersFor, listBills, addBill, addScannedBill, fetchSavedBill } from './bills/saved-bills.js';
 import { issueChallenge } from './payments/challenge.js';
 import { payReady, openOrders, createOrder, getOrder, startUpi, cancelOrder, merchantResult, demoComplete, history, listTransfers, confirmReceived, raiseComplaint, listComplaints } from './payments/orders.js';
 import { createScan, returned } from './scan/scan.js';
@@ -58,6 +58,12 @@ router.get('/api/bills', auth(async (req, res, { who }) => send(res, 200, { bill
 router.post('/api/bills', auth(async (req, res, { who }) => {
   const b = await readBody(req);
   send(res, 201, await addBill(who.userId, b.for_user_id || who.userId, { billerId: b.biller_id, consumerRef: b.consumer_ref, nickname: b.nickname }));
+}));
+router.post('/api/bills/scanned', auth(async (req, res, { who }) => {
+  const b = await readBody(req), bill = await addScannedBill(who.userId, b);
+  // Its reminder too, unless the last date is already here. A full reminder list never loses the bill.
+  if (bill.isNew) await createReminder(who.userId, { title: String(b.company), category: b.kind, once_date: b.due_date, lead_days: 1 }, bill.id).catch(() => {});
+  send(res, 201, { id: bill.id });
 }));
 router.post('/api/bills/:id/fetch', auth(async (req, res, { who, params }) => send(res, 200, await fetchSavedBill(who.userId, params.id))));
 
