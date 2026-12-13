@@ -16,7 +16,7 @@ export const tookVoice = () => { const { on } = useByVoice.getState(); if (on) u
 
 export type Command = { go?: string; do?: string; operator?: string | null; amount?: number | null; lang?: string; words?: string[] };
 const PATHS: Record<string, string> = {
-  pension: '/pension',
+  shops: '/shops', add_shop: '/shops/add', pension: '/pension', news: '/circle/news',
   home: '/home', bills: '/pay', family: '/family', circle: '/circle', history: '/money', safety: '/safety', settings: '/settings', scan: '/scan', receive: '/get-paid', quiz: '/circle/quiz',
   requests: '/family/requests', limits: '/safety/limits', complaints: '/safety/complaint', send: '/family/send', recharge: '/pay/recharge', new_circle: '/circle/create'
 };

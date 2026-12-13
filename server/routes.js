@@ -16,6 +16,7 @@ import { query as dbQuery } from './db/pool.js';
 import { listMerchants, addMerchant, renameMerchant, removeMerchant } from './payments/merchants.js';
 import { assessRisk, recordRiskChoice } from './payments/risk.js';
 import { listReminders, createReminder, updateReminder, setReminderState } from './reminders/user-reminders.js';
+import { todaysNews } from './news/news.js';
 import { cashfreePg } from './payments/webhooks.js';
 import { stopAll, getSafety, setLimits, unlock } from './safety/safety.js';
 import { listFamily, createInvite, acceptInvite, confirmLink, setRole, removeLink, listPayees, addPayee, decideApproval, createPayRequest, listPayRequests, acceptPayRequest, listAskedRequests, declinePayRequest, cancelPayRequest, payForElder, elderBills } from './family/family.js';
@@ -59,6 +60,7 @@ router.post('/api/bills', auth(async (req, res, { who }) => {
 }));
 router.post('/api/bills/:id/fetch', auth(async (req, res, { who, params }) => send(res, 200, await fetchSavedBill(who.userId, params.id))));
 
+router.get('/api/news', auth(async (req, res) => send(res, 200, await todaysNews())));
 router.get('/api/pay/ready', auth(async (req, res, { who }) => send(res, 200, await payReady(who.userId))));
 router.post('/api/orders', auth(async (req, res, { who }) => send(res, 201, await createOrder(who.userId, who.deviceId, await readBody(req)))));
 router.get('/api/orders/:id', auth(async (req, res, { who, params }) => send(res, 200, await getOrder(who.userId, params.id))));

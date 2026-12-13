@@ -638,7 +638,7 @@ test('cashfree live mode never collects real money for sample bills, recharges o
     for (const kind of ['recharge', 'family']) assert.throws(() => m.orders.paymentProvider(kind), { code: 'not_ready' });
     assert.equal(calls.length, 0);
   }, { CASHFREE_ENV: 'production' });
-  await withCashfree(() => ({}), async () => assert.equal(m.orders.paymentProvider('family').name, 'demo')); // test mode: practice, not the shop's account
+  await withCashfree(() => ({}), async () => assert.equal(m.orders.paymentProvider('family').name, 'cashfree')); // test mode: test money, not the shop's account
 });
 
 const scanOrder = (s, paise, extra = {}) => ({ kind: 'scan', scan_id: s.scanId, amount_paise: paise, idempotency_key: 'scan-' + (++n) + '-xxxx', consent: { utterance: 'haan', lang: 'hi', amount_paise: paise, scam_answer: 'no', ...extra } });

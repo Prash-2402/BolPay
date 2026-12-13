@@ -6,12 +6,15 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Amount, BigButton, Body, Field, Notice, Screen, Section, useL } from '../../components/ui';
 import { PaymentBlocked, usePayment } from '../../components/pay';
 import { api, ApiError } from '../../api/client';
+import { useSession } from '../../state/session';
 import { space } from '../../theme';
+import { amountInWords } from '../../../../shared/regional.js';
+import { chosenAmount, detectYesNo } from '../../../../shared/nlu.js';
 
 export default function Shop() {
   const { id, amount: spoken } = useLocalSearchParams<{ id: string; amount?: string }>();
-  const L = useL();
-  const [shop, setShop] = useState<any>(null); const [amount, setAmount] = useState(spoken ?? ''); const [confirm, setConfirm] = useState(false);
+  const L = useL(), lang = useSession(s => s.lang);
+  const [shop, setShop] = useState<any>(null); const [amount, setAmount] = useState(spoken ?? ''); const [confirm, setConfirm] = useState(Number(spoken) > 0); // an amount that was said is read back at once
   const [manage, setManage] = useState(false); const [nickname, setNickname] = useState(''); const [message, setMessage] = useState('');
   const paise = Math.round(Number(amount) * 100) || 0;
   const payment = usePayment({ kind: 'merchant', merchant_id: id }, paise);
@@ -26,7 +29,7 @@ export default function Shop() {
   if (payment.blocked) return <PaymentBlocked blocked={payment.blocked} />;
   if (payment.question) return payment.question;
   if (shop === false) return <Screen back title="Shops"><Body muted>This shop is no longer saved.</Body></Screen>;
-  if (!shop) return <Screen back title="Shops"><Notice>{message}</Notice></Screen>;
+  if (!shop) return <Screen back mute title="Shops"><Notice>{message}</Notice></Screen>;
   if (manage) return (
     <Screen back title={shop.nickname} footer={<>
       <BigButton label="Save name" disabled={nickname.trim().length < 2} onPress={() => act('/rename', { nickname })} />
@@ -36,8 +39,9 @@ export default function Shop() {
       <Notice>{message}</Notice>
     </Screen>
   );
+  const payLine = (amountPaise: number) => L('Pay {name}', { name: shop.payeeName || shop.nickname }) + ', ' + (amountInWords(lang, amountPaise) ?? amountPaise / 100) + '. ' + L('Say yes to pay, or no.');
   if (!confirm) return (
-    <Screen back title={L('How much for {name}?', { name: shop.nickname })} footer={<>
+    <Screen back say={L('How much for {name}?', { name: shop.nickname })} hear={texts => { const a = texts.map(x => chosenAmount(x, lang)).find(Boolean); if (!a) return false; setAmount(String(a)); setConfirm(true); return payLine(a * 100); }} title={L('How much for {name}?', { name: shop.nickname })} footer={<>
       <BigButton label="Continue" disabled={paise <= 0} onPress={() => setConfirm(true)} />
       <BigButton label="Rename or remove" kind="quiet" onPress={() => setManage(true)} />
     </>}>
@@ -46,7 +50,7 @@ export default function Shop() {
     </Screen>
   );
   return (
-    <Screen back center footer={<>{payment.paused ? null : <BigButton label="Yes, pay" busy={payment.busy} onPress={() => payment.pay()} />}<BigButton label="No" kind="secondary" onPress={() => setConfirm(false)} /></>}>
+    <Screen back center say={payLine(paise)} hear={(texts, now) => { const a = detectYesNo(texts[0], now); if (a === 'yes' && paise > 0) { payment.pay(texts[0]); return true; } if (a === 'no') { setConfirm(false); return true; } return false; }} footer={<>{payment.paused ? null : <BigButton label="Yes, pay" busy={payment.busy} onPress={() => payment.pay()} />}<BigButton label="No" kind="secondary" onPress={() => setConfirm(false)} /></>}>
       <View style={{ alignItems: 'center', gap: space.s }}>
         <Body center>{L('Pay {name}', { name: shop.payeeName || shop.nickname })}</Body>
         <Amount paise={paise} />

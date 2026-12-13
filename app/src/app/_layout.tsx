@@ -11,6 +11,18 @@ import { useSession } from '../state/session';
 import { ON_WEB, PHONE_WIDTH } from '../components/wide';
 import { colors } from '../theme';
 
+// Website only: a page left open while a new version goes live asks for screens that no longer exist, and would turn blank.
+// It loads the new version instead, at most once a minute.
+if (ON_WEB && typeof window !== 'undefined') {
+  const renew = (what: unknown) => {
+    if (!/_expo\/static|loading module|loading chunk/i.test(String((what as any)?.message ?? what))) return;
+    try { if (Date.now() - Number(sessionStorage.getItem('bolpay.renewed')) < 60000) return; sessionStorage.setItem('bolpay.renewed', String(Date.now())); } catch { return; }
+    window.location.reload();
+  };
+  window.addEventListener('unhandledrejection', e => renew(e.reason));
+  window.addEventListener('error', e => renew((e.target as any)?.src || e.message), true);
+}
+
 export default function Layout() {
   const load = useSession(s => s.load);
   useEffect(() => { load(); }, [load]);

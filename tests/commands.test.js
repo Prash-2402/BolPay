@@ -96,3 +96,8 @@ test('"I was scammed" stops payments from any screen, in every language', () => 
     assert.deepEqual(detectCommandFor(text, lang), { do: 'scam' }, text);
   assert.notEqual(detectCommandFor('pay the mosambi juice shop', 'en')?.do, 'scam');
 });
+
+test('saving a shop by voice opens the shop scanner, not the one for paying', () => {
+  for (const [lang, text] of [['en', 'scan and save the shop'], ['en', 'save a shop'], ['en', 'add a new shop'], ['hi', 'दुकान सेव करो'], ['kn', 'ಅಂಗಡಿ ಉಳಿಸಿ']]) assert.equal(detectCommandFor(text, lang)?.go, 'add_shop', text);
+  assert.equal(detectCommandFor('open shops', 'en')?.go, 'shops'); assert.equal(detectCommandFor('scan the shop code', 'en')?.go, 'scan');
+});

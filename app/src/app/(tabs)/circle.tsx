@@ -56,6 +56,7 @@ export default function Circle() {
         <BigButton label="Yes, join" busy={busy} onPress={() => join(true)} />
         <BigButton label="No" kind="secondary" onPress={() => { setPreview(null); setToken(''); }} />
       </Card> : null}
+      <Row icon="receipt" title="Today's news" detail="Headlines from official sources" onPress={() => router.push('/circle/news')} />
       <Row icon="question" title="Today's question" onPress={() => router.push('/circle/quiz')} />
       {circles && !circles.length ? <Body muted>Join your senior centre or friends with a code from the organiser.</Body> : null}
       {circles?.map(c => <Row key={c.id} icon="circle" title={c.name}

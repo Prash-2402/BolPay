@@ -23,11 +23,8 @@ export function paymentProvider(kind) {
   const name = process.env.PAYMENT_PROVIDER || 'demo';
   if (name === 'demo') return demoPay;
   if (name === 'cashfree') {
-    // A gateway pays a business, so money for family must not go through it. It stays practice until direct UPI is built.
-    if (kind === 'family') {
-      if (cashfreePay.isLive()) throw new HttpError(503, 'not_ready', 'Sending money to family is not ready yet.');
-      return demoPay;
-    }
+    // A gateway pays a business, not a person, so real money for family must never go through it. Test money may.
+    if (kind === 'family' && cashfreePay.isLive()) throw new HttpError(503, 'not_ready', 'Sending money to family is not ready yet.');
     // Sample bills are never really paid, so real money must never be collected for them.
     if (kind && cashfreePay.isLive() && (kind === 'recharge' ? !isLiveRecharge() : (process.env.BILL_PROVIDER || 'demo') === 'demo')) throw new HttpError(503, 'not_ready', 'Real payments are not ready for this bill.');
     return cashfreePay;
@@ -136,6 +133,8 @@ export async function getOrder(userId, orderId) {
   const events = (await query('SELECT to_state, source, created_at FROM payment_events WHERE order_id = $1 ORDER BY id', [o.id])).rows;
   const receipt = (await query('SELECT id, reference, biller_ref, created_at FROM receipts WHERE order_id = $1', [o.id])).rows[0] || null;
   return { id: String(o.id), kind: o.kind, billId: o.saved_bill_id && String(o.saved_bill_id), biller: o.biller, amountPaise: Number(o.amount_paise), state: o.state, message: (o.kind === 'scan' && SCAN_MESSAGE[o.state]) || (o.kind === 'merchant' && o.state === 'RECEIVED_CONFIRMED' ? 'state.shopPaid' : MESSAGE[o.state]) || null,
+    // practice: nobody paid anything. sandbox: Cashfree's test money. null: real.
+    test: String(o.provider_order_id).startsWith('demo_') ? 'practice' : String(o.provider_order_id).startsWith('bp_') && !cashfreePay.isLive() ? 'sandbox' : null,
     createdAt: o.created_at, timeline: events, receipt: receipt && { ...receipt, id: String(receipt.id) } };
 }
 
@@ -195,11 +194,17 @@ export async function cancelOrder(userId, orderId) {
 }
 
 // UPI money received: pay the biller, receipt only after the biller confirms (rule 20).
+// The family member is asked whether it came. The sender does not have to wait for the answer.
+async function askFamily(orderId) {
+  const to = (await query('SELECT l.member_id FROM orders o JOIN payees p ON p.id = o.payee_id JOIN family_links l ON l.id = p.family_link_id WHERE o.id = $1', [orderId])).rows[0];
+  if (to) await notify(to.member_id, 'transfer', 'Did the money arrive?', 'Your family member sent you money. Please check your bank account.', { orderId: String(orderId) }).catch(() => {});
+}
+
 export async function afterUpiPaid(orderId, source, eventId) {
   const first = await tx(c => transition(c, orderId, 'UPI_PAID', source, eventId));
   if (first.duplicate) return; // replayed provider event
   const o = (await query('SELECT o.*, b.provider_biller_id FROM orders o LEFT JOIN saved_bills s ON s.id = o.saved_bill_id LEFT JOIN billers b ON b.id = s.biller_id WHERE o.id = $1', [orderId])).rows[0];
-  if (o.kind === 'family') return;
+  if (o.kind === 'family') { await tx(c => transition(c, orderId, 'SENT_UNVERIFIED', source)); await askFamily(orderId); return; }
   await tx(c => transition(c, orderId, 'BILL_PENDING', source));
   await finishBill(o, source);
 }
@@ -228,8 +233,7 @@ export async function demoComplete(userId, orderId, result) {
   // Family transfers: BolPay cannot see the result, so the family member must confirm (10.5).
   if (result === 'success' && o.kind === 'family') {
     await tx(c => transition(c, o.id, 'SENT_UNVERIFIED', 'app'));
-    const to = (await query('SELECT l.member_id FROM orders o JOIN payees p ON p.id = o.payee_id JOIN family_links l ON l.id = p.family_link_id WHERE o.id = $1', [o.id])).rows[0];
-    await notify(to.member_id, 'transfer', 'Did the money arrive?', 'Your family member sent you money. Please check your bank account.', { orderId: String(o.id) }).catch(() => {});
+    await askFamily(o.id);
   } else if (result === 'success') await afterUpiPaid(o.id, 'app', null);
   else await tx(c => transition(c, o.id, 'UPI_FAILED', 'app'));
   return getOrder(userId, orderId);

@@ -1,3 +1,4 @@
+- **New session? Read `HANDOVER.md` first**: current state and what to fix next.
 - Before any work, read `IMPLEMENTATION.md` (the agreed build plan for the Android app) and `PRODUCTION_README.md` (product, current state, safety rules). Where they disagree on structure or tools, `IMPLEMENTATION.md` wins.
 - Do not write code for the plan until the user says the code word **green**.
 - Packages: the server may use `pg` only; the Expo app may use the packages listed in `IMPLEMENTATION.md` section 6. Ask the user before adding any other package.

@@ -6,6 +6,8 @@ const starts = list => { const words = tokens(list); return new RegExp('^(?:' + 
 const SHOW = starts(`show open go see view read take dikha dikhao khol kholo le chalo दिखा खोल जाओ जाना चलो देख पढ़ सुना ತೋರಿಸ ತೆರೆ ಹೋಗ ನೋಡ ಓದ காட்ட திற போக செல் பார் படி দেখা দেখাও খোল যাও যাব পড়
   കാണി തുറ പോക വായി दाखव उघड वाच बघ చూపి చూపించ తెరు వెళ్ చదువ`);
 const PLACES = {
+  shops: starts('shop shops store stores dukan dukaan दुकान ಅಂಗಡಿ கடை দোকান കട దుకాణ షాప్'),
+  news: starts('news headline samachar khabar समाचार खबर ख़बर बातम्या बातमी ಸುದ್ದಿ ವಾರ್ತೆ செய்திகள் খবর সংবাদ വാർത്ത వార్త'),
   pension: starts('pension penshan पेंशन पेन्शन वृद्धावस्था ಪಿಂಚಣಿ ಪೆನ್ಷನ್ ಮಾಸಾಶನ பென்ஷன் ஓய்வூதிய পেনশন পেনশান ভাতা പെൻഷൻ పెన్షన్ పింఛ'),
   complaints: starts('complain complaint shikayat शिकायत ದೂರು புகார் অভিযোগ പരാതി तक्रार ఫిర్యాదు'),
   limits: starts('limit limits सीमा लिमिट ಮಿತಿ ಲಿಮಿಟ್ வரம்பு সীমা পরিসীমা പരിധി मर्यादा పరిమితి'),
@@ -23,6 +25,7 @@ const BILLS = starts('bill bills बिल ಬಿಲ್ பில் বিল �
 const SEND = starts('send bhej bhejo भेज पाठव ಕಳುಹಿಸ ಕಳಿಸ அனுப்ப পাঠা অয അയയ് അയക്ക పంపి పంపు పంపాల');
 const MONEY = starts('money fund paise paisa rupee rupees paisay पैसे पैसा रुपये रुपए ಹಣ ದುಡ್ಡು ರೂಪಾಯಿ பணம் ரூபாய் টাকা പണം രൂപ డబ్బు రూపాయ');
 const OTHER_THINGS = starts('message photo picture voice note invite code complaint receipt link मैसेज संदेश फोटो ಸಂದೇಶ ಫೋಟೋ செய்தி மெசேஜ் মেসেজ ছবি സന്ദേശ സందేశ'); // sent, but not money
+const SAVE = starts('save add new register jodo सेव जोड़ जोड नई नया नवीन जतन ಉಳಿಸ ಸೇರಿಸ ಹೊಸ சேமி சேர் புதிய সেভ যোগ নতুন സേവ് ചേർ പുതിയ సేవ్ చేర్చ కొత్త భద్ర');
 const STOP = starts('stop band block रोक रोको बंद थांबव ನಿಲ್ಲಿಸ ಬಂದ್ நிறுத்த বন্ধ നിർത്ത ఆపు ఆపండి ఆపివే');
 const ALL = starts('all every sab sabhi sare सब सभी सारे सर्व ಎಲ್ಲ எல்லா সব সমস্ত എല്ലാ అన్ని');
 const PAYMENTS = starts('payment payments भुगतान पेमेंट पेमेंट्स ಪಾವತಿ ಪೇಮೆಂಟ್ கட்டண பேமெண்ட் পেমেন্ট പേയ്മെന്റ് ഇടപാട് चुकवणे చెల్లింపు పేమెంట్');
@@ -38,7 +41,7 @@ const VI = new Set(tokens('vi वी वीआई ವಿ வி ভি വി �
 export const detectOperator = text => Object.keys(OPERATORS).find(name => tokens(text).some(w => OPERATORS[name].test(w) || (name === 'vi' && VI.has(w)))) ?? null;
 
 // The only things the AI helper may choose from when the words above are not enough.
-export const COMMAND_NAMES = [...Object.keys(PLACES), 'bills', 'send', 'recharge', 'scan', 'receive', 'new_circle', 'electricity', 'water', 'gas', 'none'];
+export const COMMAND_NAMES = [...Object.keys(PLACES), 'bills', 'send', 'recharge', 'scan', 'receive', 'new_circle', 'add_shop', 'electricity', 'water', 'gas', 'none'];
 
 // Returns null when it is not a command, so the caller can treat the words as an answer instead.
 //   { go: 'family' } · { go: 'recharge', operator, amount } · { go: 'send', amount, words }
@@ -54,6 +57,7 @@ export function detectCommandFor(value, lang) {
   if (language && language !== lang) return { do: 'language', lang: language };
   if (words.length <= 3 && has(BACK)) return { do: 'back' };
   if (detectYesNo(text, lang) === 'no') return null; // "not now, family will do it" is an answer
+  if (has(PLACES.shops) && has(SAVE)) return { go: 'add_shop' }; // before "scan", which is for paying
   const qr = detectQrRequest(text);
   if (qr) return { go: qr };
   const intent = detectIntent(text), operator = detectOperator(text);

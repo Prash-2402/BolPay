@@ -1,26 +1,28 @@
 // Scan a shop's UPI QR and name it. Only plain upi://pay codes are accepted (shared/shop-qr.js). Nothing is paid here.
-import { useEffect, useRef, useState } from 'react';
-import { Linking, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { View } from 'react-native';
 import { router } from 'expo-router';
-import { BigButton, Body, Card, Field, Notice, Screen, Title } from '../../components/ui';
-import { ON_WEB } from '../../components/wide';
-import { scanner } from '../../components/scanner';
+import { BigButton, Body, Card, Field, Notice, Screen, Title, useL } from '../../components/ui';
+import { CodeCamera } from '../../components/code-camera';
 import { api, ApiError } from '../../api/client';
 import { parseUpiQr, maskVpa } from '../../../../shared/shop-qr.js';
+import { detectYesNo } from '../../../../shared/nlu.js';
 import { space } from '../../theme';
 
 export default function AddShop() {
-  const [allowed, setAllowed] = useState<boolean | null>(null);
+  const L = useL();
   const [qr, setQr] = useState(''); const [found, setFound] = useState<{ vpa: string; name: string } | null>(null);
   const [nickname, setNickname] = useState(''); const [message, setMessage] = useState(''); const [changed, setChanged] = useState(false); const [busy, setBusy] = useState(false);
   const done = useRef(false);
-  useEffect(() => { scanner?.Camera.requestCameraPermissionsAsync().then(p => setAllowed(p.granted), () => setAllowed(false)); }, []);
   const read = ({ data }: { data: string }) => {
     if (done.current) return;
     const p = parseUpiQr(data) as any;
     if (!p.ok) { setMessage('This QR code cannot be used for paying a shop.'); return; }
     done.current = true; setQr(data); setFound({ vpa: p.vpa, name: p.name }); setNickname(p.name); setMessage('');
   };
+  // Without a camera, or when the code will not scan: the UPI ID printed under the shop's code.
+  const [typed, setTyped] = useState(''), [typing, setTyping] = useState(false), [offer, setOffer] = useState(false);
+  const useTyped = () => read({ data: 'upi://pay?pa=' + encodeURIComponent(typed.trim().toLowerCase()) });
   const save = async (confirm_change = false) => {
     setBusy(true); setMessage('');
     try { await api('/api/merchants', { method: 'POST', body: JSON.stringify({ qr, nickname, confirm_change }) }); router.back(); }
@@ -30,7 +32,8 @@ export default function AddShop() {
     } finally { setBusy(false); }
   };
   if (found) return (
-    <Screen back title="Save this shop" footer={<>
+    <Screen back title="Save this shop" say={L('Save {name}? Say yes to save, or no.', { name: nickname || found.name || maskVpa(found.vpa) })}
+      hear={(texts, lang) => { const a = detectYesNo(texts[0], lang); if (a === 'yes' && !changed && nickname.trim().length >= 2) { save(); return true; } if (a === 'no') { router.back(); return true; } return false; }} footer={<>
       {changed ? <BigButton label="Save the new UPI ID anyway" kind="danger" busy={busy} onPress={() => save(true)} />
         : <BigButton label="Save shop" busy={busy} disabled={nickname.trim().length < 2} onPress={() => save()} />}
       <BigButton label="Scan again" kind="secondary" disabled={busy} onPress={() => { done.current = false; setFound(null); setChanged(false); setMessage(''); }} />
@@ -47,17 +50,13 @@ export default function AddShop() {
     </Screen>
   );
   return (
-    <Screen back title="Scan the shop's QR code">
-      {allowed && scanner ? <>
-        <Body>Hold the phone so the square code is inside the frame.</Body>
-        <View importantForAccessibility="no-hide-descendants" style={{ height: 360, borderRadius: 8, overflow: 'hidden' }}>
-          <scanner.CameraView style={{ flex: 1 }} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={read} />
-        </View>
-      </> : allowed === false ? <>
-        <Notice>BolPay needs the camera to scan.</Notice>
-        {ON_WEB ? null : <BigButton label="Open phone settings" kind="secondary" onPress={() => Linking.openSettings()} />}
-      </> : null}
+    <Screen back mute title="Scan the shop's QR code">
+      <CodeCamera onRead={read} onStuck={() => setOffer(true)} />
       <Notice>{message}</Notice>
+      {typing ? <>
+        <Field label="The shop's UPI ID, such as name@bank" value={typed} onChangeText={setTyped} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" maxLength={130} />
+        <BigButton label="Continue" disabled={!typed.includes('@')} onPress={useTyped} />
+      </> : offer ? <BigButton label="Type the UPI ID instead" kind="quiet" onPress={() => setTyping(true)} /> : null}
     </Screen>
   );
 }
