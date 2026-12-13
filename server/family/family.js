@@ -8,7 +8,7 @@ import { seal, open, mask } from '../crypto.js';
 import { audit } from '../audit/audit.js';
 import { transition } from '../payments/state.js';
 import { notify } from '../notify/notify.js';
-import { fetchSavedBill } from '../bills/saved-bills.js';
+import { fetchSavedBill, listBills } from '../bills/saved-bills.js';
 
 const ROLES = ['viewer', 'helper', 'approver'];
 const INVITE_MS = 7 * 86400000;
@@ -193,14 +193,49 @@ export async function acceptPayRequest(helperId, requestId, idempotencyKey, seen
     // One at a time for each bill, so two helpers (or a double tap) cannot both pay it.
     await c.query('SELECT id FROM saved_bills WHERE id = $1 FOR UPDATE', [req.saved_bill_id]);
     if (!(await c.query("SELECT 1 FROM pay_requests WHERE id = $1 AND state = 'open'", [requestId])).rows.length) throw new HttpError(404, 'not_found');
-    const paid = (await c.query(`SELECT 1 FROM orders WHERE saved_bill_id = $1 AND (state IN ('APPROVED','UPI_PENDING','UPI_PAID','BILL_PENDING') OR (state = 'BILL_CONFIRMED' AND created_at > $2))`, [req.saved_bill_id, req.created_at])).rows.length;
-    if (paid) throw new HttpError(409, 'already_paid', 'This bill is already paid or being paid.');
-    const o = (await c.query("INSERT INTO orders (user_id, kind, saved_bill_id, amount_paise, state, idempotency_key, paid_by_user_id) VALUES ($1,'bill',$2,$3,'CREATED',$4,$5) RETURNING id",
-      [req.elder_id, req.saved_bill_id, bill.amountPaise, 'req-' + requestId + '-' + String(idempotencyKey || '').slice(0, 40), helperId])).rows[0];
-    await c.query("INSERT INTO payment_events (order_id, from_state, to_state, source) VALUES ($1, NULL, 'CREATED', 'app')", [o.id]);
-    await transition(c, o.id, 'APPROVED', 'app');
+    const o = await helperOrder(c, helperId, req.elder_id, req.saved_bill_id, bill, req.created_at, 'req-' + requestId + '-' + String(idempotencyKey || '').slice(0, 40));
     await c.query("UPDATE pay_requests SET state = 'accepted', order_id = $1 WHERE id = $2", [o.id, requestId]);
     await audit(c, helperId, 'pay_request.accepted', 'order:' + o.id, { amountPaise: bill.amountPaise });
     return { orderId: String(o.id), amountPaise: bill.amountPaise, biller: bill.biller };
   });
+}
+
+// The helper's order for the elder's bill, paid from the helper's own UPI app. Refuses a bill that is already
+// paid (since `since`) or being paid. Runs inside the caller's transaction, with the saved bill locked.
+async function helperOrder(c, helperId, elderId, savedBillId, bill, since, key) {
+  const dup = (await c.query('SELECT id FROM orders WHERE user_id = $1 AND idempotency_key = $2', [elderId, key])).rows[0];
+  if (dup) return dup;
+  const paid = (await c.query(`SELECT 1 FROM orders WHERE saved_bill_id = $1 AND (state IN ('APPROVED','UPI_PENDING','UPI_PAID','BILL_PENDING') OR (state = 'BILL_CONFIRMED' AND created_at > $2))`, [savedBillId, since])).rows.length;
+  if (paid) throw new HttpError(409, 'already_paid', 'This bill is already paid or being paid.');
+  const o = (await c.query("INSERT INTO orders (user_id, kind, saved_bill_id, amount_paise, state, idempotency_key, paid_by_user_id) VALUES ($1,'bill',$2,$3,'CREATED',$4,$5) RETURNING id",
+    [elderId, savedBillId, bill.amountPaise, key, helperId])).rows[0];
+  await c.query("INSERT INTO payment_events (order_id, from_state, to_state, source) VALUES ($1, NULL, 'CREATED', 'app')", [o.id]);
+  await transition(c, o.id, 'APPROVED', 'app');
+  return o;
+}
+
+// "Pay for family" without being asked: a helper or approver the elder confirmed pays one of the elder's bills
+// from their own UPI app, for the amount they saw. The elder is told once the bill is paid (orders.afterUpiPaid).
+export async function payForElder(helperId, { elder_id, saved_bill_id, idempotency_key, amount_paise }) {
+  const ok = (await query("SELECT 1 FROM family_links WHERE elder_id = $1 AND member_id = $2 AND role IN ('helper','approver') AND consent_at IS NOT NULL AND revoked_at IS NULL", [elder_id, helperId])).rows.length;
+  const own = ok && (await query('SELECT 1 FROM saved_bills WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL', [saved_bill_id, elder_id])).rows.length;
+  if (!own) throw new HttpError(404, 'not_found');
+  const key = String(idempotency_key || '');
+  if (key.length < 8 || key.length > 60) throw new HttpError(400, 'bad_idempotency_key');
+  const bill = await fetchSavedBill(helperId, saved_bill_id);
+  if (Number(amount_paise) !== bill.amountPaise) throw new HttpError(409, 'amount_changed', 'The bill amount changed. Please check it again.');
+  return tx(async c => {
+    await c.query('SELECT id FROM saved_bills WHERE id = $1 FOR UPDATE', [saved_bill_id]);
+    // Paid this month already counts as paid: a bill confirmed in the last 20 days is not paid again.
+    const o = await helperOrder(c, helperId, elder_id, saved_bill_id, bill, new Date(Date.now() - 20 * 24 * 3600000), 'for-' + key);
+    await audit(c, helperId, 'family.paid_for', 'order:' + o.id, { amountPaise: bill.amountPaise });
+    return { orderId: String(o.id), amountPaise: bill.amountPaise, biller: bill.biller };
+  });
+}
+
+// The elder's bills, for a helper or approver they confirmed. Consumer numbers stay masked.
+export async function elderBills(helperId, elderId) {
+  const ok = (await query("SELECT 1 FROM family_links WHERE elder_id = $1 AND member_id = $2 AND role IN ('helper','approver') AND consent_at IS NOT NULL AND revoked_at IS NULL", [elderId, helperId])).rows.length;
+  if (!ok) throw new HttpError(404, 'not_found');
+  return listBills(elderId);
 }

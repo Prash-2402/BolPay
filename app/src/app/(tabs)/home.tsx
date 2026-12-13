@@ -144,7 +144,7 @@ export default function Home() {
 
   const requests = [...arrivals.map(a => <Row key={'a' + a.id} icon="money" title="Did the money arrive?" detail={L('Sent by {name}', { name: a.from ?? L('Family member') })} right={rupees(a.amountPaise)}
     onPress={() => router.push({ pathname: '/family/received', params: { orderId: a.id, from: a.from ?? '', amount: String(a.amountPaise) } })} />), ...notes.map(n => <Row key={n.id} icon="bell" title={n.title} detail={n.body}
-    onPress={n.kind === 'pay_request' ? () => router.push('/family/requests') : () => router.push({ pathname: '/family/approve', params: { orderId: n.data?.orderId } })} />)];
+    onPress={n.kind === 'pay_request' ? () => router.push('/family/requests') : n.kind === 'paid_for_you' ? () => { api('/api/notifications/' + n.id + '/read', { method: 'POST' }).catch(() => {}); router.push({ pathname: '/pay/receipt/[id]', params: { id: n.data?.orderId } }); } : () => router.push({ pathname: '/family/approve', params: { orderId: n.data?.orderId } })} />)];
 
   if (helper) return (
     <Screen tab title={greet + (me?.profile.name ? ', ' + me.profile.name : '')}>

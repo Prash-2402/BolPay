@@ -9,7 +9,8 @@ Not committed: the README asks for review before any commit.
 - Done: Check balance (B), pension and scheme finder, family requests (A: decline, take back, 7-day expiry, status on both sides),
   saved shops (E: scan, save, pay by tap, rename/remove), Get Paid QR (D: UPI ID kept on the phone, optional amount, share link).
 - Also done: voice "pay my grocery shop 200" opens that shop with the amount filled in.
-- Not done: "Pay for family" without a request; Save QR as an image (needs a package);
+- Also done: "Pay for family" without being asked (helpers and approvers only); the elder is told after it is paid.
+- Not done: Save QR as an image (needs a package);
   news headlines (C: needs a licensed source); email receipts (F: needs an email provider and key).
 
 ## What the code has today (inspected)

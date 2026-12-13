@@ -13,8 +13,8 @@ import { listMerchants, addMerchant, renameMerchant, removeMerchant } from './pa
 import { listPlans } from './bills/recharge.js';
 import { cashfreePg } from './payments/webhooks.js';
 import { stopAll, getSafety, setLimits, unlock } from './safety/safety.js';
-import { listFamily, createInvite, acceptInvite, confirmLink, setRole, removeLink, listPayees, addPayee, decideApproval, createPayRequest, listPayRequests, acceptPayRequest, listAskedRequests, declinePayRequest, cancelPayRequest } from './family/family.js';
-import { listNotifications } from './notify/notify.js';
+import { listFamily, createInvite, acceptInvite, confirmLink, setRole, removeLink, listPayees, addPayee, decideApproval, createPayRequest, listPayRequests, acceptPayRequest, listAskedRequests, declinePayRequest, cancelPayRequest, payForElder, elderBills } from './family/family.js';
+import { listNotifications, markRead } from './notify/notify.js';
 import { saveMedia, readMedia } from './media/store.js';
 import { listCircles, createCircle, createCircleInvite, joinCircle, listPosts, addPost, react, report, block, unblock, listBlocked, leaveCircle, checkin } from './circle/circle.js';
 
@@ -85,11 +85,14 @@ router.get('/api/pay-requests', auth(async (req, res, { who }) => send(res, 200,
 router.get('/api/pay-requests/asked', auth(async (req, res, { who }) => send(res, 200, { requests: await listAskedRequests(who.userId) })));
 router.post('/api/pay-requests/:id/decline', auth(async (req, res, { who, params }) => send(res, 200, await declinePayRequest(who.userId, params.id))));
 router.post('/api/pay-requests/:id/cancel', auth(async (req, res, { who, params }) => send(res, 200, await cancelPayRequest(who.userId, params.id))));
+router.get('/api/family/elders/:id/bills', auth(async (req, res, { who, params }) => send(res, 200, { bills: await elderBills(who.userId, params.id) })));
+router.post('/api/family/pay-for', auth(async (req, res, { who }) => send(res, 201, await payForElder(who.userId, await readBody(req)))));
 router.post('/api/pay-requests', auth(async (req, res, { who }) => send(res, 201, await createPayRequest(who.userId, await readBody(req)))));
 router.post('/api/pay-requests/:id/accept', auth(async (req, res, { who, params }) => {
   const b = await readBody(req);
   send(res, 200, await acceptPayRequest(who.userId, params.id, b.idempotency_key, b.amount_paise));
 }));
+router.post('/api/notifications/:id/read', auth(async (req, res, { who, params }) => send(res, 200, await markRead(who.userId, params.id))));
 router.get('/api/notifications', auth(async (req, res, { who }) => send(res, 200, { notifications: await listNotifications(who.userId) })));
 
 router.get('/api/circles', auth(async (req, res, { who }) => send(res, 200, { circles: await listCircles(who.userId) })));
