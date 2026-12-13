@@ -954,3 +954,15 @@ test('a scanned bill is a real bill in the app: listed, reminded, paid once, and
   await rejects(m.bills.addScannedBill(u.id, photo), 'already_paid');
   process.env.BILL_PROVIDER = 'other'; await rejects(m.bills.addScannedBill(u.id, photo), 'not_ready'); process.env.BILL_PROVIDER = 'demo'; // never with real bills
 });
+
+test('something locked with an old key never hides the other bills, and is never paid', { skip }, async () => {
+  const u = await user('9000000073');
+  const old = ['AAAAAAAAAAAAAAAA', 'AAAAAAAAAAAAAAAAAAAAAA==', 'AAAA'].join('.'), before = (await m.bills.listBills(u.id)).length;
+  await m.pool.query('UPDATE saved_bills SET consumer_ref = $1 WHERE id = (SELECT min(id) FROM saved_bills WHERE user_id = $2)', [old, u.id]);
+  assert.equal((await m.bills.listBills(u.id)).length, before);
+  const s = await m.merchants.addMerchant(u.id, { qr: 'upi://pay?pa=oldshop@ybl&pn=Old', nickname: 'Old shop' });
+  await m.pool.query('UPDATE saved_merchants SET vpa = $1 WHERE id = $2', [old, s.id]);
+  assert.deepEqual(await m.merchants.listMerchants(u.id), []);
+  await assert.rejects(m.merchants.merchantForPay(m.pool, u.id, s.id));
+  assert.equal((await m.merchants.addMerchant(u.id, { qr: 'upi://pay?pa=oldshop@ybl&pn=Old', nickname: 'Old shop', confirm_change: true })).vpa, 'ol•••••@ybl'); // scanned again, it works
+});

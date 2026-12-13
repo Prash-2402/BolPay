@@ -4,7 +4,7 @@ import { query, tx } from '../db/pool.js';
 import { HttpError } from '../http/errors.js';
 import { hashToken } from '../auth/tokens.js';
 import { normalizePhone } from '../auth/otp.js';
-import { seal, open, mask } from '../crypto.js';
+import { seal, mask, tryOpen } from '../crypto.js';
 import { audit } from '../audit/audit.js';
 import { transition } from '../payments/state.js';
 import { notify } from '../notify/notify.js';
@@ -89,7 +89,8 @@ export async function removeLink(userId, linkId) {
 export async function listPayees(userId) {
   const { rows } = await query(`SELECT p.id, p.family_link_id, p.name, p.vpa, p.usable_after FROM payees p JOIN family_links l ON l.id = p.family_link_id
     WHERE p.user_id = $1 AND l.revoked_at IS NULL ORDER BY p.id`, [userId]);
-  return rows.map(r => ({ id: String(r.id), linkId: String(r.family_link_id), name: r.name, vpa: mask(open(r.vpa)), usableAfter: mustWait(r.usable_after) ? r.usable_after : new Date(0) }));
+  // One whose UPI ID can no longer be read is left out, so the person is asked to add it again.
+  return rows.map(r => ({ ...r, vpa: tryOpen(r.vpa) })).filter(r => r.vpa).map(r => ({ id: String(r.id), linkId: String(r.family_link_id), name: r.name, vpa: mask(r.vpa), usableAfter: mustWait(r.usable_after) ? r.usable_after : new Date(0) }));
 }
 
 // Rule 14: when a wait is set, a new payee can be paid only after it. Name comes from the server.

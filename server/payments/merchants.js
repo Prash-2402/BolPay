@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { query, tx } from '../db/pool.js';
 import { HttpError } from '../http/errors.js';
-import { seal, open } from '../crypto.js';
+import { seal, open, tryOpen } from '../crypto.js';
 import { audit } from '../audit/audit.js';
 import { parseUpiQr, maskVpa } from '../../shared/shop-qr.js';
 
@@ -15,7 +15,7 @@ const shown = r => ({ id: String(r.id), nickname: r.nickname, payeeName: r.payee
 
 export async function listMerchants(userId) {
   const { rows } = await query('SELECT * FROM saved_merchants WHERE user_id = $1 AND deleted_at IS NULL ORDER BY nickname', [userId]);
-  return rows.map(shown);
+  return rows.filter(r => tryOpen(r.vpa)).map(shown); // one that can no longer be read must be scanned again
 }
 
 // Saves a scanned QR. If a shop with this nickname is already saved with a different UPI ID, the person must
@@ -27,7 +27,7 @@ export async function addMerchant(userId, { qr, nickname, confirm_change }) {
   if (nick.length < 2) throw new HttpError(400, 'bad_nickname', 'Please give the shop a name.');
   const hash = hashVpa(p.vpa);
   const existing = (await query('SELECT * FROM saved_merchants WHERE user_id = $1 AND deleted_at IS NULL', [userId])).rows;
-  const same = existing.find(r => r.vpa_hash === hash);
+  const same = existing.filter(r => tryOpen(r.vpa)).find(r => r.vpa_hash === hash);
   if (same) return { ...shown(same), duplicate: true };
   const clash = existing.find(r => r.nickname.toLowerCase() === nick.toLowerCase());
   if (clash && !confirm_change) throw new HttpError(409, 'upi_changed', 'This shop is already saved with a different UPI ID. Ask the shopkeeper before you save the new one.');

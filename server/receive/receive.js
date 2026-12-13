@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { query, tx } from '../db/pool.js';
 import { HttpError } from '../http/errors.js';
-import { seal, open } from '../crypto.js';
+import { seal, open, tryOpen } from '../crypto.js';
 import { signValue } from '../auth/tokens.js';
 import { audit } from '../audit/audit.js';
 import { transition } from '../payments/state.js';
@@ -13,7 +13,7 @@ const SHOWN_MS = 15 * 60000;
 
 export async function getReceiver(userId) {
   const r = (await query('SELECT name, vpa FROM receive_profiles WHERE user_id = $1', [userId])).rows[0];
-  return { name: r?.name ?? null, vpa: r ? maskVpa(open(r.vpa)) : null };
+  return { name: r?.name ?? null, vpa: r && tryOpen(r.vpa) ? maskVpa(tryOpen(r.vpa)) : null };
 }
 
 export async function saveReceiver(userId, { name, vpa }) {

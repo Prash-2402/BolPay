@@ -22,4 +22,8 @@ export function open(sealed) {
   return Buffer.concat([d.update(data), d.final()]).toString('utf8');
 }
 
+// For lists: something sealed with an earlier key gives null, so one old entry cannot hide everything else. Paying always
+// uses open(), which refuses.
+export function tryOpen(sealed) { try { return open(sealed); } catch { return null; } }
+
 export function mask(text) { const s = String(text); return s.length <= 4 ? '****' : '*'.repeat(s.length - 4) + s.slice(-4); }

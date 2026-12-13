@@ -1,5 +1,5 @@
 import { query, tx } from '../db/pool.js';
-import { seal, open, mask } from '../crypto.js';
+import { seal, tryOpen, mask } from '../crypto.js';
 import { HttpError } from '../http/errors.js';
 import { unusual } from '../../shared/billers.js';
 import * as demo from './providers/demo.js';
@@ -55,7 +55,7 @@ export async function addScannedBill(userId, body = {}) {
     const b = (await c.query(`INSERT INTO billers (provider, provider_biller_id, name, category, verified) VALUES ('scanned', $1, $2, $3, false)
       ON CONFLICT (provider, provider_biller_id) DO UPDATE SET name = excluded.name RETURNING id`, [userId + ':' + category + ':' + company.toLowerCase(), company, category])).rows[0];
     const same = (await c.query(`SELECT s.id, s.consumer_ref, EXISTS (SELECT 1 FROM orders o WHERE o.saved_bill_id = s.id AND o.state = 'BILL_CONFIRMED') AS paid FROM saved_bills s
-      WHERE s.user_id = $1 AND s.biller_id = $2 AND s.deleted_at IS NULL AND EXISTS (SELECT 1 FROM bill_fetches f WHERE f.saved_bill_id = s.id AND f.due_date = $3)`, [userId, b.id, due])).rows.find(r => open(r.consumer_ref) === ref);
+      WHERE s.user_id = $1 AND s.biller_id = $2 AND s.deleted_at IS NULL AND EXISTS (SELECT 1 FROM bill_fetches f WHERE f.saved_bill_id = s.id AND f.due_date = $3)`, [userId, b.id, due])).rows.find(r => tryOpen(r.consumer_ref) === ref);
     if (same?.paid) throw new HttpError(409, 'already_paid', 'This bill is already paid or being paid.');
     const id = same?.id ?? (await c.query('INSERT INTO saved_bills (user_id, biller_id, consumer_ref, nickname, created_by) VALUES ($1,$2,$3,$4,$1) RETURNING id', [userId, b.id, seal(ref), company.slice(0, 40)])).rows[0].id;
     await c.query("INSERT INTO bill_fetches (saved_bill_id, amount_paise, due_date, provider_ref) VALUES ($1,$2,$3,'photo')", [id, amount, due]);
@@ -84,7 +84,7 @@ export async function listBills(userId) {
     LEFT JOIN LATERAL (SELECT * FROM bill_fetches WHERE saved_bill_id = s.id ORDER BY id DESC LIMIT 1) f ON true
     WHERE s.user_id = $1 AND s.deleted_at IS NULL ORDER BY f.due_date NULLS LAST, s.id`, [userId]);
   return rows.map(r => ({ id: String(r.id), nickname: r.nickname, biller: r.biller, category: r.category, verified: r.verified, scanned: r.scanned,
-    consumer: mask(open(r.consumer_ref)), amountPaise: r.amount_paise == null ? null : Number(r.amount_paise),
+    consumer: mask(tryOpen(r.consumer_ref) ?? ''), amountPaise: r.amount_paise == null ? null : Number(r.amount_paise),
     dueDate: r.due_date, fetchedAt: r.fetched_at, lastState: r.last_state }));
 }
 
