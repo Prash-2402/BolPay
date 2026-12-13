@@ -6,6 +6,7 @@ const starts = list => { const words = tokens(list); return new RegExp('^(?:' + 
 const SHOW = starts(`show open go see view read take dikha dikhao khol kholo le chalo दिखा खोल जाओ जाना चलो देख पढ़ सुना ತೋರಿಸ ತೆರೆ ಹೋಗ ನೋಡ ಓದ காட்ட திற போக செல் பார் படி দেখা দেখাও খোল যাও যাব পড়
   കാണി തുറ പോക വായി दाखव उघड वाच बघ చూపి చూపించ తెరు వెళ్ చదువ`);
 const PLACES = {
+  pension: starts('pension penshan पेंशन पेन्शन वृद्धावस्था ಪಿಂಚಣಿ ಪೆನ್ಷನ್ ಮಾಸಾಶನ பென்ஷன் ஓய்வூதிய পেনশন পেনশান ভাতা പെൻഷൻ పెన్షన్ పింఛ'),
   complaints: starts('complain complaint shikayat शिकायत ದೂರು புகார் অভিযোগ പരാതി तक्रार ఫిర్యాదు'),
   limits: starts('limit limits सीमा लिमिट ಮಿತಿ ಲಿಮಿಟ್ வரம்பு সীমা পরিসীমা പരിധി मर्यादा పరిమితి'),
   requests: starts('request requests अनुरोध ಕೋರಿಕೆ கோரிக்கை অনুরোধ അഭ്യർത്ഥന विनंती అభ్యర్థన'),
@@ -59,6 +60,7 @@ export function detectCommandFor(value, lang) {
   if (intent) return null; // a bill: the conversation on Home handles it
   if (has(BILLS) && has(SHOW)) return { go: 'bills' };
   // A place needs "show" or "open", or to be said almost on its own, so ordinary sentences do not move the screen.
+  if (has(PLACES.pension)) return { go: 'pension' }; // the word means nothing else here
   if (!has(SHOW) && words.length > 3) return null;
   const place = Object.keys(PLACES).find(name => has(PLACES[name]));
   return place ? { go: place } : null;

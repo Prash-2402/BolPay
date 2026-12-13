@@ -337,7 +337,7 @@ test('cashfree webhook: signature, age and tampering', { skip }, async () => {
   assert.equal(verifyWebhook(body, sig, ts), true);
   assert.equal(verifyWebhook(body + ' ', sig, ts), false);
   assert.equal(verifyWebhook(body, sig, String(Number(ts) - 600)), false);
-  assert.equal(verifyWebhook(body, 'x' + sig.slice(1), ts), false);
+  assert.equal(verifyWebhook(body, (sig[0] === 'x' ? 'y' : 'x') + sig.slice(1), ts), false);
   delete process.env.CASHFREE_PG_SECRET;
 });
 

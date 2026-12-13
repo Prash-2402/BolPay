@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
-import { Amount, BigButton, Body, Choice, Field, Notice, PracticeBanner, Row, Screen, digits, rupees, useL } from '../../components/ui';
+import { Amount, Facts, BigButton, Body, Choice, Field, Notice, PracticeBanner, Row, Screen, digits, rupees, useL } from '../../components/ui';
 import { Icon } from '../../components/brand';
 import { PaymentBlocked, usePayment } from '../../components/pay';
 import { useConfirmTalk } from '../../components/confirm-talk';
@@ -75,10 +75,9 @@ export default function Recharge() {
     <Screen back center mute footer={<>{payment.paused ? null : <><TalkBar mic={talk.mic} partial={talk.partial} onPress={talk.tapBar} /><BigButton label="Yes, pay" busy={payment.busy} onPress={() => talk.tap('yes')} /></>}<BigButton label="No" kind="secondary" onPress={() => { talk.stop(); setPick(null); }} /></>}>
       <View style={{ alignItems: 'center', gap: space.s }}>
         <Icon name="mobile" size={52} color={colors.maroon} weight={1.3} />
-        <Body center>{company + ' · ' + number}</Body>
         <Amount paise={pick.pricePaise} />
-        <Body center muted>{[pick.days && L('{days} days', { days: digits(pick.days) }), pick.data].filter(Boolean).join(' · ')}</Body>
       </View>
+      <Facts rows={[['Mobile company', company], ['Number', number], ['Plan', [pick.days && L('{days} days', { days: digits(pick.days) }), pick.data].filter(Boolean).join(' · ')], ['Fee', 'No BolPay fee'], ['Paid with', 'Your UPI app']]} />
       <Notice>{payment.error}</Notice>
       <PracticeBanner />
     </Screen>

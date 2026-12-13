@@ -39,7 +39,7 @@ const ICONS = {
 export type IconName = keyof typeof ICONS;
 
 export const Icon = memo(function Icon({ name, size = 26, color = colors.ink, weight = 1.6 }: { name: IconName; size?: number; color?: string; weight?: number }) {
-  return <SvgXml width={size} height={size} xml={`<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${weight}" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`} />;
+  return <SvgXml style={{ flexShrink: 0 }} width={size} height={size} xml={`<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${weight}" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`} />;
 });
 
 export const Logo = memo(function Logo({ height = 40, color = colors.maroon }: { height?: number; color?: string }) {

@@ -25,8 +25,8 @@ const SCALE = { 1: 1, 2: 1.15, 3: 1.3 } as const;
 // and big titles at 1.15, so long Tamil words still fit on one line and buttons stay on the screen.
 export const type = (step: 1 | 2 | 3 = 1, fontScale = 1) => {
   const total = (SCALE[step] ?? 1) * fontScale, k = Math.min(total, 1.6) / fontScale, big = Math.min(total, 1.15) / fontScale;
-  return { small: 16 * k, body: 19 * k, lead: 24 * Math.min(k, 1.3 / fontScale), title: 30 * big, amount: 50 * big };
+  return { small: 15 * k, body: 17 * k, lead: 21 * Math.min(k, 1.3 / fontScale), title: 25 * big, amount: 42 * big };
 };
-export const space = { xs: 4, s: 8, m: 16, l: 24, xl: 40 };
-export const radius = { field: 16, card: 22, button: 20, pill: 999 };
+export const space = { xs: 4, s: 8, m: 16, l: 20, xl: 32 };
+export const radius = { field: 14, card: 18, button: 16, pill: 999 };
 export const COMPANION_NAME = 'Saathi'; // placeholder, chosen later

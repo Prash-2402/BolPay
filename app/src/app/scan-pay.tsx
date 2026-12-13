@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Amount, BigButton, Body, Field, Notice, Screen, Title, useL } from '../components/ui';
+import { Amount, Facts, BigButton, Body, Field, Notice, Screen, Title, useL } from '../components/ui';
 import { PaymentBlocked, usePayment } from '../components/pay';
 import { useConfirmTalk } from '../components/confirm-talk';
 import { TalkBar } from '../components/talk-bar';
@@ -52,8 +52,8 @@ export default function ScanPay() {
       <View style={{ alignItems: 'center', gap: space.s }}>
         <Title center>{L('Pay {name}', { name })}</Title>
         <Amount paise={paise} />
-        <Body center muted>{vpa}</Body>
       </View>
+      <Facts rows={[['To', name], ['UPI ID', vpa], ['Fee', 'No BolPay fee'], ['Paid with', 'Your UPI app']]} />
       {payment.error ? <Notice>{payment.error}</Notice> : typeInApp ? <Notice>Type this same amount in your UPI app.</Notice> : null}
       <Body center muted>This name is written in the code. Check it again in your UPI app.</Body>
       <Body center muted>This is real money, from your own UPI app.</Body>

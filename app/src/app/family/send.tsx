@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Amount, BigButton, Body, Field, Notice, PracticeBanner, Row, Screen, Section, rupees, shortTime, useL } from '../../components/ui';
+import { Amount, Facts, BigButton, Body, Field, Notice, PracticeBanner, Row, Screen, Section, rupees, shortTime, useL } from '../../components/ui';
 import { useByVoice } from '../../voice/navigate';
 import { PaymentBlocked, usePayment } from '../../components/pay';
 import { api } from '../../api/client';
@@ -47,7 +47,8 @@ export default function Send() {
   return (
     <Screen back center say={L('Send to {name}', { name: payee.name }) + ', ' + (amountInWords(lang, paise) ?? rupees(paise)) + '. ' + L('Say yes to send, or no.')}
       hear={(texts, now) => { const answer = detectYesNo(texts[0], now); if (answer === 'yes' && paise > 0) { payment.pay(texts[0]); return true; } if (answer === 'no') { setConfirm(false); setPayee(null); return true; } return false; }} footer={<>{payment.paused ? null : <BigButton label="Yes, send" busy={payment.busy} onPress={() => payment.pay()} />}<BigButton label="No" kind="secondary" onPress={() => { setConfirm(false); setPayee(null); }} /></>}>
-      <View style={{ alignItems: 'center', gap: space.s }}><Body center>{L('Send to {name}', { name: payee.name })}</Body><Amount paise={paise} /><Body center muted>{payee.vpa}</Body></View>
+      <View style={{ alignItems: 'center', gap: space.s }}><Body center>{L('Send to {name}', { name: payee.name })}</Body><Amount paise={paise} /></View>
+      <Facts rows={[['To', payee.name], ['UPI ID', payee.vpa], ['Fee', 'No BolPay fee'], ['Paid with', 'Your UPI app']]} />
       <Notice>{payment.error}</Notice>
       <PracticeBanner />
     </Screen>

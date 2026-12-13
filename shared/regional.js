@@ -40,4 +40,4 @@ export function numberInWords(lang, n) {
   return [th && THOUSAND[lang](SMALL[lang](th), n % 1000 > 0, th), h && HUNDRED[lang](h, rest > 0), rest && SMALL[lang](rest)].filter(Boolean).join(' ');
 }
 export const amountInWords = (lang, paise) => { const w = paise % 100 === 0 ? numberInWords(lang, paise / 100) : null; return w && w + ' ' + RUPEES[lang]; };
-export const rupeesIn = (lang, paise, regional = true) => { const text = '₹' + (paise / 100).toLocaleString('en-IN'); return regional ? localDigits(lang, text) : text; };
+export const rupeesIn = (lang, paise, regional = true) => { const text = '₹' + (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 }); return regional ? localDigits(lang, text) : text; };

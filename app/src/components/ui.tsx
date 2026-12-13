@@ -40,6 +40,8 @@ export const digits = (value: string | number) => (regional() ? localDigits(useS
 
 export const shortTime = (lang: string, at: string | Date) => new Date(at).toLocaleString(lang + '-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
+export const shortDate = (lang: string, at: string | Date) => new Date(at).toLocaleDateString(lang + '-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+
 type ScreenProps = { children?: ReactNode; title?: string; lead?: string; back?: boolean; dark?: boolean; hero?: boolean; center?: boolean; footer?: ReactNode; right?: ReactNode; tab?: boolean; say?: string; hear?: Hear; mute?: boolean };
 export const TAB_BAR_SPACE = 112; // room under content for the floating tab bar
 // One layout for every screen: optional back arrow and title, scrolling content, buttons fixed at the bottom.
@@ -121,7 +123,7 @@ export function BigButton({ label, onPress, kind = 'primary', disabled, icon, bu
     <Pressable accessibilityRole="button" accessibilityState={{ disabled, busy }} disabled={disabled || busy} onPress={onPress}
       style={({ pressed }) => [s.button, { backgroundColor: fill, borderColor: kind === 'secondary' ? strong : 'transparent', opacity: disabled ? .45 : pressed ? .8 : 1 }]}>
       {busy ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} color={fg} /> : null}
-      <Text style={{ fontFamily: fonts.medium, fontSize: ty.body, lineHeight: ty.body * 1.5, color: fg, textAlign: 'center', flexShrink: 1 }}>{L(label)}</Text>
+      <Text style={{ fontFamily: fonts.medium, fontSize: kind === 'quiet' ? ty.small : ty.body, lineHeight: ty.body * 1.5, color: fg, textAlign: 'center', flexShrink: 1 }}>{L(label)}</Text>
     </Pressable>
   );
 }
@@ -148,7 +150,7 @@ export function Row({ icon, title, detail, right, rightDetail, onPress }: { icon
   const line = dark ? colors.creamLine : colors.line;
   return (
     <NoHold><Pressable accessible accessibilityRole={onPress ? 'button' : undefined} onPress={onPress} onLongPress={() => openConvert([title, detail, right].filter(Boolean).map(x => L(x!)).join(' · '))} style={({ pressed }) => [s.row, { borderColor: line, backgroundColor: dark ? 'transparent' : colors.card, opacity: pressed ? .6 : 1 }]}>
-      {icon ? <View style={[s.badge, { backgroundColor: dark ? colors.creamLine : colors.blush }]}><Icon name={icon} size={26} color={dark ? colors.cream : colors.maroon} /></View> : null}
+      {icon ? <View style={[s.badge, { backgroundColor: dark ? colors.creamLine : colors.blush }]}><Icon name={icon} size={22} color={dark ? colors.cream : colors.maroon} /></View> : null}
       <View style={{ flex: 1 }}>
         <Body>{title}</Body>
         {detail ? <Body muted style={{ fontSize: ty.small, lineHeight: ty.small * 1.45 }}>{detail}</Body> : null}
@@ -169,7 +171,7 @@ export function Choice<T extends string | number>({ options, value, onChange, di
     <NoHold><View accessibilityRole="radiogroup" style={{ gap: space.s }}>
       {options.map(([key, label, detail]) => (
         <Pressable key={key} accessibilityRole="radio" accessibilityState={{ checked: key === value, disabled }} disabled={disabled} onPress={() => onChange(key)}
-          style={({ pressed }) => [s.row, { minHeight: 64, borderColor: key === value ? fg : dark ? colors.creamLine : colors.line, backgroundColor: dark ? 'transparent' : colors.card, opacity: pressed ? .6 : 1 }]}>
+          style={({ pressed }) => [s.row, { minHeight: 56, borderColor: key === value ? fg : dark ? colors.creamLine : colors.line, backgroundColor: dark ? 'transparent' : colors.card, opacity: pressed ? .6 : 1 }]}>
           <View style={[s.ring, { borderColor: fg }]}>{key === value ? <View style={[s.dot, { backgroundColor: fg }]} /> : null}</View>
           <View style={{ flex: 1 }}>
             <Body>{label}</Body>
@@ -178,6 +180,19 @@ export function Choice<T extends string | number>({ options, value, onChange, di
         </Pressable>
       ))}
     </View></NoHold>
+  );
+}
+// What a payment is, before the yes: one line each for who, how much, the fee and how it is paid.
+export function Facts({ rows }: { rows: [string, string | null | undefined][] }) {
+  const L = useL(), ty = useType();
+  return (
+    <View style={s.card}>
+      {rows.filter(([, value]) => value).map(([label, value]) => (
+        <View key={label} accessible style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.s }}>
+          <Body muted style={{ fontSize: ty.small }}>{label}</Body><Body style={{ fontSize: ty.small, flexShrink: 1, textAlign: 'right' }}>{L(value!)}</Body>
+        </View>
+      ))}
+    </View>
   );
 }
 export function Card({ children }: { children: ReactNode }) {
@@ -236,13 +251,13 @@ const s = StyleSheet.create({
   content: { paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: space.xl, gap: space.m, flexGrow: 1 },
   center: { justifyContent: 'center' },
   footer: { paddingHorizontal: space.l, paddingTop: space.m, gap: space.s + 4 },
-  button: { minHeight: 62, borderRadius: radius.button, borderWidth: 1.5, paddingHorizontal: space.l, paddingVertical: space.s, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s + 4 },
+  button: { minHeight: 56, borderRadius: radius.button, borderWidth: 1.5, paddingHorizontal: space.l, paddingVertical: space.s, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s + 4 },
   iconButton: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
-  row: { minHeight: 80, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s + 4, paddingHorizontal: space.m, borderWidth: 1, borderRadius: radius.card },
-  badge: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  field: { fontFamily: fonts.sans, minHeight: 64, paddingVertical: space.s, paddingHorizontal: space.m, borderWidth: 1.5, borderRadius: radius.field },
-  go: { minHeight: 68, borderRadius: radius.pill, backgroundColor: colors.cream, flexDirection: 'row', alignItems: 'center', padding: 6 },
-  goArrow: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.maroon, alignItems: 'center', justifyContent: 'center' },
+  row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s + 4, paddingHorizontal: space.m, borderWidth: 1, borderRadius: radius.card },
+  badge: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  field: { fontFamily: fonts.sans, minHeight: 56, paddingVertical: space.s, paddingHorizontal: space.m, borderWidth: 1.5, borderRadius: radius.field },
+  go: { minHeight: 64, borderRadius: radius.pill, backgroundColor: colors.cream, flexDirection: 'row', alignItems: 'center', padding: 6 },
+  goArrow: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.maroon, alignItems: 'center', justifyContent: 'center' },
   pill: { alignSelf: 'flex-start', borderRadius: radius.pill, paddingHorizontal: space.m - 4, paddingVertical: space.xs },
   glassPill: { alignSelf: 'flex-start', paddingHorizontal: space.m - 4, paddingVertical: space.xs },
   check: { flexDirection: 'row', alignItems: 'flex-start', gap: space.m, minHeight: 56, paddingVertical: space.xs },

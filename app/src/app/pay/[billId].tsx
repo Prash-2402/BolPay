@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Amount, BigButton, Body, Notice, PracticeBanner, Screen, billName, rupees, useL, useT } from '../../components/ui';
+import { Amount, Facts, BigButton, Body, Notice, PracticeBanner, Screen, billName, rupees, useL, useT } from '../../components/ui';
 import { Icon, IconName } from '../../components/brand';
 import { PaymentBlocked, usePayment } from '../../components/pay';
 import { useConfirmTalk } from '../../components/confirm-talk';
@@ -62,9 +62,8 @@ export default function Confirm() {
         <Icon name={bill.category as IconName} size={52} color={colors.maroon} weight={1.3} />
         <Body center>{billName(lang, bill.category)}</Body>
         <Amount paise={bill.amountPaise} />
-        <Body center muted>{bill.biller}</Body>
-        <Body center muted>{L('Due {date}', { date: formatDate(lang, new Date(bill.dueDate)) })}</Body>
       </View>
+      <Facts rows={[['To', bill.biller], ['Last date', formatDate(lang, new Date(bill.dueDate))], ['Fee', 'No BolPay fee'], ['Paid with', 'Your UPI app']]} />
       {payment.error ? <Notice>{payment.error}</Notice> : bill.unusual ? <Notice>{second ? t('billShock', { last }) : L('Much higher than last month ({amount}). Please check before paying.', { amount: rupees(bill.lastMonthPaise) })}</Notice> : null}
       {canAsk ? <BigButton label="Ask family to pay this" kind="quiet" icon="family" disabled={payment.busy} onPress={() => { talk.stop(); router.push({ pathname: '/family/ask', params: { billId } }); }} /> : null}
       <PracticeBanner />

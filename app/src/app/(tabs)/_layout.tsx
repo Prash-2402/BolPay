@@ -26,7 +26,7 @@ function FloatingBar({ state }: any) {
           <Pressable key={route.key} accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={L(tab[1])} onPress={press}
             style={({ pressed }) => [s.item, focused && s.on, pressed && !focused && { opacity: .6 }]}>
             <Icon name={tab[2]} size={24} color={fg} weight={focused ? 2.1 : 1.6} />
-            <Text allowFontScaling={false} numberOfLines={1} style={[s.label, { color: fg }]}>{L(tab[1])}</Text>
+            <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.8} style={[s.label, { color: fg }]}>{L(tab[1])}</Text>
           </Pressable>
         );
       })}
