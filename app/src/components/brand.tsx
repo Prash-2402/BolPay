@@ -31,7 +31,9 @@ const ICONS = {
   heart: '<path d="M12 20C5 15 3 12 3 8.500a4.500 4.500 0 0 1 9-1 4.500 4.500 0 0 1 9 1c0 3.500-2 6.500-9 11.500z"/>',
   thumb: '<path d="M7 11v9H3v-9zm0 0 4-8c2 0 3 1 3 3l-.5 4H19c1.500 0 2 1 2 2l-1.500 6c-.3 1.200-1 2-2.500 2H7"/>',
   settings: '<path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/>',
-  flag: '<path d="M5 21V4h13l-3 4 3 4H5"/>'
+  flag: '<path d="M5 21V4h13l-3 4 3 4H5"/>',
+  shop: '<path d="M3 9 5 4h14l2 5M3 9h18M3 9c0 2 1.500 3 3 3s3-1 3-3c0 2 1.500 3 3 3s3-1 3-3c0 2 1.500 3 3 3s3-1 3-3M5 12v8h14v-8M10 20v-5h4v5"/>',
+  qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M17 20h4M20 17v3"/>'
 };
 export type IconName = keyof typeof ICONS;
 

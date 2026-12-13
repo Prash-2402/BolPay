@@ -8,7 +8,8 @@ import { startOtp, verifyOtp } from './auth/otp.js';
 import { signIn, refreshSession, signOut, signOutEverywhere } from './auth/sessions.js';
 import { getMe, updateProfile, setPushToken } from './users/profiles.js';
 import { seedDemoBills, listBillersFor, listBills, addBill, fetchSavedBill } from './bills/saved-bills.js';
-import { payReady, createOrder, getOrder, startUpi, cancelOrder, demoComplete, history, listTransfers, confirmReceived, raiseComplaint, listComplaints } from './payments/orders.js';
+import { payReady, createOrder, getOrder, startUpi, cancelOrder, merchantResult, demoComplete, history, listTransfers, confirmReceived, raiseComplaint, listComplaints } from './payments/orders.js';
+import { listMerchants, addMerchant, renameMerchant, removeMerchant } from './payments/merchants.js';
 import { listPlans } from './bills/recharge.js';
 import { cashfreePg } from './payments/webhooks.js';
 import { stopAll, getSafety, setLimits, unlock } from './safety/safety.js';
@@ -48,6 +49,11 @@ router.get('/api/pay/ready', auth(async (req, res, { who }) => send(res, 200, aw
 router.post('/api/orders', auth(async (req, res, { who }) => send(res, 201, await createOrder(who.userId, who.deviceId, await readBody(req)))));
 router.get('/api/orders/:id', auth(async (req, res, { who, params }) => send(res, 200, await getOrder(who.userId, params.id))));
 router.post('/api/orders/:id/upi', auth(async (req, res, { who, params }) => send(res, 200, await startUpi(who.userId, params.id))));
+router.post('/api/orders/:id/shop-result', auth(async (req, res, { who, params }) => send(res, 200, await merchantResult(who.userId, params.id, (await readBody(req)).paid === true))));
+router.get('/api/merchants', auth(async (req, res, { who }) => send(res, 200, { merchants: await listMerchants(who.userId) })));
+router.post('/api/merchants', auth(async (req, res, { who }) => send(res, 201, await addMerchant(who.userId, await readBody(req)))));
+router.post('/api/merchants/:id/rename', auth(async (req, res, { who, params }) => send(res, 200, await renameMerchant(who.userId, params.id, await readBody(req)))));
+router.post('/api/merchants/:id/remove', auth(async (req, res, { who, params }) => send(res, 200, await removeMerchant(who.userId, params.id))));
 router.post('/api/orders/:id/cancel', auth(async (req, res, { who, params }) => send(res, 200, await cancelOrder(who.userId, params.id))));
 router.post('/api/demo/orders/:id/complete', auth(async (req, res, { who, params }) => {
   const { result } = await readBody(req);
