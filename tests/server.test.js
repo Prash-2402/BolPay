@@ -24,6 +24,7 @@ test.before(async () => {
     orders: await import('../server/payments/orders.js'),
     merchants: await import('../server/payments/merchants.js'),
     risk: await import('../server/payments/risk.js'),
+    userReminders: await import('../server/reminders/user-reminders.js'),
     state: await import('../server/payments/state.js'),
     safety: await import('../server/safety/safety.js'),
     family: await import('../server/family/family.js'),
@@ -441,6 +442,38 @@ test('risk warnings: plain rules on the person\'s own records, no false alarm on
   assert.deepEqual(await rules(other, 4500), ['new_recipient']);
   await rejects(m.risk.recordRiskChoice(u.id, { rules: ['made_up'], choice: 'continue' }), 'bad_choice');
   assert.deepEqual(await m.risk.recordRiskChoice(u.id, { rules: ['repeat_payment'], choice: 'cancel' }), { ok: true });
+});
+
+test('bill reminders: owner only, checked input, sent once per due date, pause and done', { skip }, async () => {
+  const u = await user('9000000058'); const other = await user('9000000059');
+  const R = m.userReminders;
+  await rejects(R.createReminder(u.id, { title: 'Electricity', day_of_month: 31 }), 'bad_date');
+  await rejects(R.createReminder(u.id, { title: 'Electricity', day_of_month: 5, once_date: '2099-01-01' }), 'bad_date');
+  await rejects(R.createReminder(u.id, { title: 'x', day_of_month: 5 }), 'bad_title');
+  const r = await R.createReminder(u.id, { title: 'Electricity bill', category: 'electricity', day_of_month: 5, lead_days: 2 });
+  assert.equal(r.userEntered, true);
+  // Another person cannot see or change it.
+  assert.deepEqual(await R.listReminders(other.id), []);
+  await rejects(R.updateReminder(other.id, r.id, { title: 'Mine' }), 'not_found');
+  await rejects(R.setReminderState(other.id, r.id, 'delete'), 'not_found');
+  // Sent once for a due date, and only to its owner; the notice has no amount or number in it.
+  const sendOn = day => m.pool.getPool().connect().then(async c => { try { return await R.sendUserReminders(c, day); } finally { c.release(); } });
+  const notes = async () => (await m.pool.query("SELECT body FROM notifications WHERE user_id = $1 AND kind = 'user_reminder'", [u.id])).rows;
+  await sendOn('2027-01-02'); assert.equal((await notes()).length, 0);   // too early
+  await sendOn('2027-01-03'); await sendOn('2027-01-03'); await sendOn('2027-01-04');
+  assert.equal((await notes()).length, 1);
+  assert.doesNotMatch((await notes())[0].body, /\d/);
+  // Paused: nothing is sent. Done: listed as done, and "done" never says paid.
+  await R.setReminderState(u.id, r.id, 'pause');
+  assert.equal((await R.listReminders(u.id))[0].status, 'paused');
+  await R.setReminderState(u.id, r.id, 'resume');
+  await R.setReminderState(u.id, r.id, 'done');
+  assert.ok(['done', 'upcoming'].includes((await R.listReminders(u.id))[0].status));
+  // Changing the day starts fresh.
+  const moved = await R.updateReminder(u.id, r.id, { day_of_month: 10 });
+  assert.equal(moved.dayOfMonth, 10); assert.notEqual(moved.status, 'done');
+  await R.setReminderState(u.id, r.id, 'delete');
+  assert.deepEqual(await R.listReminders(u.id), []);
 });
 
 test('complaints: only where money may have moved, one open per order', { skip }, async () => {

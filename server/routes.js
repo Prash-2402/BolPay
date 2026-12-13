@@ -11,6 +11,7 @@ import { seedDemoBills, listBillersFor, listBills, addBill, fetchSavedBill } fro
 import { payReady, createOrder, getOrder, startUpi, cancelOrder, merchantResult, demoComplete, history, listTransfers, confirmReceived, raiseComplaint, listComplaints } from './payments/orders.js';
 import { listMerchants, addMerchant, renameMerchant, removeMerchant } from './payments/merchants.js';
 import { assessRisk, recordRiskChoice } from './payments/risk.js';
+import { listReminders, createReminder, updateReminder, setReminderState } from './reminders/user-reminders.js';
 import { listPlans } from './bills/recharge.js';
 import { cashfreePg } from './payments/webhooks.js';
 import { stopAll, getSafety, setLimits, unlock } from './safety/safety.js';
@@ -47,6 +48,10 @@ router.post('/api/bills', auth(async (req, res, { who }) => {
 router.post('/api/bills/:id/fetch', auth(async (req, res, { who, params }) => send(res, 200, await fetchSavedBill(who.userId, params.id))));
 
 router.get('/api/pay/ready', auth(async (req, res, { who }) => send(res, 200, await payReady(who.userId, who.deviceId))));
+router.get('/api/reminders', auth(async (req, res, { who }) => send(res, 200, { reminders: await listReminders(who.userId) })));
+router.post('/api/reminders', auth(async (req, res, { who }) => send(res, 201, await createReminder(who.userId, await readBody(req)))));
+router.post('/api/reminders/:id', auth(async (req, res, { who, params }) => send(res, 200, await updateReminder(who.userId, params.id, await readBody(req)))));
+router.post('/api/reminders/:id/:action', auth(async (req, res, { who, params }) => send(res, 200, await setReminderState(who.userId, params.id, params.action))));
 router.post('/api/risk/check', auth(async (req, res, { who }) => send(res, 200, await assessRisk(who.userId, await readBody(req)))));
 router.post('/api/risk/choice', auth(async (req, res, { who }) => send(res, 200, await recordRiskChoice(who.userId, await readBody(req)))));
 router.post('/api/orders', auth(async (req, res, { who }) => send(res, 201, await createOrder(who.userId, who.deviceId, await readBody(req)))));
