@@ -22,12 +22,12 @@ Nothing here overrides `IMPLEMENTATION.md`; tasks that change the plan need the 
 
 ## Pending tasks (priority order)
 
-1. **Silent mode ("show, don't speak").** A setting, and a quick toggle on home, that shows replies on screen
+1. ~~**Silent mode ("show, don't speak").**~~ **Done** (commit 4511c0f; Settings, phone-only). Still open: a quick toggle on home. A setting, and a quick toggle on home, that shows replies on screen
    instead of speaking them. Default: amounts and names are never spoken when silent mode is on.
    Files: `app/src/state/session.ts` (profile field), server profile settings allow-list, `use-talk.ts`.
 2. **Spend questions by voice.** "How much did I spend on electricity this month / last month?" Read-only,
    answered from `/api/history`. Extend `detectPaidQuestion` into a spend intent; add translations and tests.
-3. **"I've been scammed" emergency phrase.** Map scam phrases (all four languages) to Stop all payments plus a
+3. ~~**"I've been scammed" emergency phrase.**~~ **Done** (commit a964c4c; stops all payments, 1930 helpline, tests). Map scam phrases (all four languages) to Stop all payments plus a
    support screen, the same as "band karo". Add NLU tests so a long sentence containing "scam" still triggers.
 4. **Pay all bills due this week.** One summary screen listing every due bill and the total, one spoken yes,
    then one UPI handoff per bill (UPI needs a PIN for each). Needs server work: one order per bill, same rules.
