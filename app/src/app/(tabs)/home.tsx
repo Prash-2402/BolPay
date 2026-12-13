@@ -17,6 +17,7 @@ import { initial, step, lineText } from '../../../../shared/dialogue.js';
 import { detectIntent, detectPaidQuestion, detectYesNo } from '../../../../shared/nlu.js';
 import { indiaMonth, paidPaise } from '../../../../shared/money.js';
 import { formatDate } from '../../../../shared/strings.js';
+import { matchShops, shopAmountPaise } from '../../../../shared/shop-voice.js';
 
 // Rings spread from the mic while BolPay listens.
 function Rings({ on }: { on: boolean }) {
@@ -47,10 +48,12 @@ export default function Home() {
   const [notes, setNotes] = useState<any[]>([]);
   const [bills, setBills] = useState<any[]>([]);
   const [arrivals, setArrivals] = useState<any[]>([]);
+  const shops = useRef<any[]>([]);
   useFocusEffect(useCallback(() => {
     api('/api/notifications').then(r => setNotes(r.notifications.filter((n: any) => n.waiting).slice(0, 3))).catch(() => {});
     api('/api/family/transfers').then(r => setArrivals(r.transfers)).catch(() => {});
     loadBills(setBills).catch(() => {});
+    api('/api/merchants').then(r => { shops.current = r.merchants; }).catch(() => {});
   }, []));
   const helper = me?.profile.mode === 'helper';
   const hour = new Date().getHours();
@@ -91,6 +94,18 @@ export default function Home() {
       while (talk.alive(my)) {
         if (!heard) { heard = await talk.listen(my); if (!heard) return; }
         quiet = heard.length ? 0 : quiet + 1;
+        // "Pay my grocery shop 200": open that saved shop. Its own screen shows the real name and amount and waits for a yes.
+        if (ctx.current.state === 'IDLE' && heard.length) {
+          const found = matchShops(pick(heard), shops.current);
+          if (found.length) {
+            const paise = shopAmountPaise(pick(heard));
+            const said = found.length > 1 ? L('Which shop? Tap its name.') : L('Opening {name}. Check the amount and say yes there.', { name: found[0].nickname });
+            setReply(said); await talk.say(my, said, lang, me?.profile.voiceSpeed === 'slow'); talk.stop();
+            if (found.length > 1) router.push('/shops');
+            else router.push({ pathname: '/shops/[id]', params: { id: found[0].id, ...(paise ? { amount: String(paise / 100) } : {}) } });
+            return;
+          }
+        }
         let r: any = step({ ...ctx.current, lang: ctx.current.state === 'IDLE' ? lang : ctx.current.lang }, heard.length ? { type: 'heard', text: pick(heard) } : { type: 'silence' });
         heard = null; ctx.current = r.ctx;
         useSession.getState().speakIn(r.ctx.lang);
