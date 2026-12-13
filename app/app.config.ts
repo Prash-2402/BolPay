@@ -8,7 +8,8 @@ const config: ExpoConfig = {
   slug: 'bolpay',
   scheme: 'bolpay',
   version: '0.1.0',
-  platforms: ['android'], // no web or iPhone version
+  // No web or iPhone version. WEB_PREVIEW=1 adds web only for looking at screens on a laptop (npm run web).
+  platforms: process.env.WEB_PREVIEW === '1' ? ['android', 'web'] : ['android'],
   icon: './assets/icon.png',
   orientation: 'portrait',
   userInterfaceStyle: 'light',
