@@ -50,6 +50,7 @@ function Panel({ say, hear, ask, onClose }: { say?: string; hear?: Hear; ask: bo
         if (typeof own === 'string') { if (!(await speak(own))) return; continue; }
         const command = await findCommand(texts, now());
         if (!talk.alive(my)) return;
+        if (command?.say) { if (!(await speak(command.say))) return; continue; }
         if (command) {
           if (await runCommand(command)) { talk.stop(); onClose(); return; }
           if (!(await speak(t(command.do === 'language' ? 'langSet' : 'okDone')))) return;

@@ -1,3 +1,5 @@
+// Opens with a demo code in the person's name, so it can be shown at once. Its UPI ID does not exist, so no real money can
+// reach anyone by it. "Use my own UPI ID" goes on to real codes:
 // Shows a UPI code for an exact amount. Any UPI app can scan it; the person being paid says whether the money came.
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -12,10 +14,13 @@ import { useSession } from '../state/session';
 import { chosenAmount, detectYesNo } from '../../../shared/nlu.js';
 import { paiseOf } from '../../../shared/upi-qr.js';
 
+// Any app can read it; a real UPI app will say the ID is not valid.
+const demoCode = (name: string) => 'upi://pay?pa=bolpay.demo@bolpaydemo&pn=' + encodeURIComponent(name) + '&cu=INR';
 type Shown = { id: string; name: string; amountPaise: number; qrText: string };
 
 export default function GetPaid() {
-  const L = useL();
+  const L = useL(), myName = useSession(s => s.me?.profile.name) || 'BolPay';
+  const [demo, setDemo] = useState(true);
   const [me, setMe] = useState<{ name: string | null; vpa: string | null } | null>(null); const [editing, setEditing] = useState(false);
   const [name, setName] = useState(''); const [vpa, setVpa] = useState(''); const [typed, setTyped] = useState('');
   const [shown, setShown] = useState<Shown | null>(null); const [state, setState] = useState('waiting'); const [from, setFrom] = useState<string | null>(null);
@@ -36,6 +41,16 @@ export default function GetPaid() {
   const answer = (received: boolean) => run(async () => setState((await api('/api/receive/' + shown!.id + '/answer', { method: 'POST', body: JSON.stringify({ received }) })).state));
   const again = () => { setShown(null); setTyped(''); };
 
+  if (demo) return (
+    <Screen back center title="Get paid" say={L('Ask them to scan this code to pay you.')} footer={<BigButton label="Use my own UPI ID" kind="quiet" onPress={() => setDemo(false)} />}>
+      <Title center>{myName}</Title>
+      <View accessible accessibilityRole="image" accessibilityLabel={L('Square code to scan')} style={{ alignSelf: 'center', backgroundColor: '#FFFFFF', padding: space.m, borderRadius: 18 }}>
+        <QRCode value={demoCode(myName)} size={250} color="#000000" backgroundColor="#FFFFFF" />
+      </View>
+      <Body center>Ask them to scan this code to pay you.</Body>
+      <Body center muted>Demo code. No real money moves.</Body>
+    </Screen>
+  );
   if (!me) return <Screen back title="Get paid">{message ? <Notice>{message}</Notice> : <ActivityIndicator size="large" color={colors.maroon} />}</Screen>;
   if (!me.vpa || editing) return (
     <Screen back title="Get paid" footer={<BigButton label="Save" busy={busy} disabled={!name.trim() || !vpa.includes('@')} onPress={save} />}>

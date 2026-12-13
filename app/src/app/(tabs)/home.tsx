@@ -130,6 +130,12 @@ export default function Home() {
         if (heard.length && !heard.some(x => detectScam(x)) && ['IDLE', 'ASK_BILL', 'DONE_ASK_MORE'].includes(ctx.current.state)) {
           const now = useSession.getState().lang, command = await findCommand(heard, now);
           if (!talk.alive(my)) return;
+          // Not a task yet: BolPay guides them and keeps listening.
+          if (command?.say) {
+            ctx.current = initial(now); heard = null; setReply(command.say);
+            if (!(await talk.say(my, command.say, now)) || typed) { if (talk.alive(my)) talk.stop(); return; }
+            continue;
+          }
           if (command) {
             ctx.current = initial(now);
             if (await runCommand(command)) { talk.stop(); return; }

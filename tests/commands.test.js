@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { findPerson } from '../shared/names.js';
-import { COMMAND_NAMES, detectCommandFor, detectOperator } from '../shared/commands.js';
+import { COMMAND_NAMES, TASKS, detectCommandFor, detectOperator } from '../shared/commands.js';
 import { detectIntent, detectLanguageName, detectScript, detectYesNo, looksMarathi, parseAmount } from '../shared/nlu.js';
 import { amountInWords, localDigits, plainDigits, rupeesIn } from '../shared/regional.js';
 import { VOICES, readChoices, voiceFor, writeChoice } from '../shared/voices.js';
@@ -100,4 +100,11 @@ test('"I was scammed" stops payments from any screen, in every language', () => 
 test('saving a shop by voice opens the shop scanner, not the one for paying', () => {
   for (const [lang, text] of [['en', 'scan and save the shop'], ['en', 'save a shop'], ['en', 'add a new shop'], ['hi', 'दुकान सेव करो'], ['kn', 'ಅಂಗಡಿ ಉಳಿಸಿ']]) assert.equal(detectCommandFor(text, lang)?.go, 'add_shop', text);
   assert.equal(detectCommandFor('open shops', 'en')?.go, 'shops'); assert.equal(detectCommandFor('scan the shop code', 'en')?.go, 'scan');
+});
+
+test('the AI can only choose tasks the app knows, and none of them is paying', () => {
+  for (const name of COMMAND_NAMES) assert.ok(TASKS[name], name);
+  for (const name of Object.keys(TASKS)) assert.doesNotMatch(name, /^(pay|approve|confirm|yes)$/);
+  assert.equal(detectCommandFor('remind me to pay the electricity bill on the fifth', 'en')?.go, 'reminders');
+  assert.equal(detectCommandFor('बिजली का बिल याद दिलाना', 'hi')?.go, 'reminders');
 });
