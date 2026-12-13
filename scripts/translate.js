@@ -22,6 +22,7 @@ const { SCREEN_LINES } = await import('../shared/screens.js');
 const { QUIZ } = await import('../shared/quiz.js');
 const extra = JSON.parse(readFileSync(new URL('./new-lines.json', import.meta.url), 'utf8'));
 
+const SIZE = Number(process.env.BATCH) || 45; // a smaller number helps when one line upsets a batch
 const slots = s => (s.match(/\{\w+\}/g) ?? []).sort().join();
 async function ask(lang, lines) {
   const prompt = `Translate these lines of a bill payment app for older people in India from English to ${NAMES[lang]}. Use simple, polite, everyday spoken ${NAMES[lang]} in its own script. ` +
@@ -37,8 +38,8 @@ async function ask(lang, lines) {
 // Asks in batches; a line that lost a placeholder or came back in another script is left in English.
 async function fill(lang, lines, put) {
   let kept = 0;
-  for (let i = 0; i < lines.length; i += 45) {
-    const part = lines.slice(i, i + 45);
+  for (let i = 0; i < lines.length; i += SIZE) {
+    const part = lines.slice(i, i + SIZE);
     for (let tries = 0; tries < 3; tries++) {
       try {
         const got = await ask(lang, part);
