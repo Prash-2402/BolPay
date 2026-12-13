@@ -58,6 +58,7 @@ export default function Shop() {
       </View>
       <Section>Your UPI app will show the shop's name from the bank. Check it before you type your PIN.</Section>
       <Notice>{payment.error}</Notice>
+      {payment.realUpi ? <Body center muted>This is real money, from your own UPI app.</Body> : <Body center muted>Practice mode. No real money moves.</Body>}
     </Screen>
   );
 }

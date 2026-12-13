@@ -8,6 +8,7 @@ import { scanner } from '../../components/scanner';
 import { api } from '../../api/client';
 import { ROLES } from '../family/invite';
 import { useSession } from '../../state/session';
+import { handoff } from '../../state/handoff';
 import { useByVoice } from '../../voice/navigate';
 import { space } from '../../theme';
 import { findPerson } from '../../../../shared/names.js';
@@ -33,7 +34,7 @@ export default function Family() {
     if (!person) return false;
     const amount = texts.map(x => chosenAmount(x, lang)).find(Boolean);
     useByVoice.setState({ on: true });
-    router.push({ pathname: '/family/send', params: { words: tokens(texts.join(' ')).join(' '), ...(amount ? { amount: String(amount) } : {}) } });
+    handoff.setSend({ words: tokens(texts.join(' ')).join(' '), ...(amount ? { amount: String(amount) } : {}) }); router.push('/family/send');
     return true;
   };
   return (

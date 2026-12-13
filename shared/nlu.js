@@ -100,7 +100,18 @@ const doubt = wordsOf(`kitna kitne kitni kya kyun kyon kaun kab kaise what why h
 const englishYes = /(?:^| )(?:go ahead|do it|pay it|pay now|pay the bill|please pay|make the payment|thats right|that s right|proceed|confirm|confirmed|correct|yup|absolutely|definitely)(?= |$)/;
 // Questions, and plans for the user or someone else to pay, are not approval: "I'll pay it myself".
 const englishDoubt = /^(?:(?:ok|okay|yes|so|well) )*(?:is|are|am|was|were|does|did|has|have|can|could|should|would|will|shall|do (?:i|you|we|they)) |(?:^| )i (?:ll|will|can|could|might|may|have|ve|am|m|already|paid)(?= |$)|(?:^| )(?:myself|himself|herself|son|daughter|wife|husband|father|mother|family|someone|somebody|else|he|she|they|him|her|them|let|ask|tell|show|explain|already|paid|too|much|many|expensive|unless|whether|should|think|after|before|until|next|week|month|days)(?= |$)/;
-const isDoubtful = text => /[?？]\s*["'”’]*\s*$/u.test(text) || tokens(text).some(word => doubt.includes(word) || kannadaDoubt(word) || joinedDoubt(word));
+// Someone else is telling them to pay: a caller, "the bank", the police. A yes beside these is not the person's own
+// decision, so BolPay asks again (found by eval/consent-benchmark.js: "koi bol raha hai jaldi karo" used to pay).
+const pressure = wordsOf(`bol bola boli bole bolte kaha kahaa keh kehte kehna police officer turant fauran caller said says saying told telling
+  बोल बोला बोली बोले बोलते कहा कह कहते पुलिस अफसर ऑफिसर तुरंत फ़ौरन
+  சொன்னார் சொன்னாங்க சொல்றாங்க சொல்கிறார் சொல்றார் போலீஸ் உடனே
+  చెప్పారు చెప్పాడు చెబుతున్నారు చెప్తున్నారు పోలీస్ వెంటనే
+  പറഞ്ഞു പറയുന്നു പറഞ്ഞത് പോലീസ് ഉടനെ
+  सांगितलं सांगितले सांगत पोलीस लगेच
+  বলছেন বলেছে বলল বলেছেন পুলিশ এখনই`);
+// Speech recognition sometimes splits a word: "yes terday" is "yesterday", not a yes.
+const timeWords = /(?:^| )(?:yesterday|terday|today|tonight)(?= |$)/;
+const isDoubtful = text => tokens(text).some(word => pressure.includes(word)) || timeWords.test(tokens(text).join(' ')) || /[?？]\s*["'”’]*\s*$/u.test(text) || tokens(text).some(word => doubt.includes(word) || kannadaDoubt(word) || joinedDoubt(word));
 const someWords = wordsOf('kichu কিছু কয়েক');
 // Refusal always wins. Questions, conditions and requests for something different are never consent, so the app asks again.
 export function detectYesNo(text, lang) {

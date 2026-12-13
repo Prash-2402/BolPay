@@ -8,7 +8,8 @@ import { startOtp, verifyOtp } from './auth/otp.js';
 import { signIn, refreshSession, signOut, signOutEverywhere } from './auth/sessions.js';
 import { getMe, updateProfile, setPushToken } from './users/profiles.js';
 import { seedDemoBills, listBillersFor, listBills, addBill, fetchSavedBill } from './bills/saved-bills.js';
-import { payReady, createOrder, getOrder, startUpi, cancelOrder, merchantResult, demoComplete, history, listTransfers, confirmReceived, raiseComplaint, listComplaints } from './payments/orders.js';
+import { issueChallenge } from './payments/challenge.js';
+import { payReady, openOrders, createOrder, getOrder, startUpi, cancelOrder, merchantResult, demoComplete, history, listTransfers, confirmReceived, raiseComplaint, listComplaints } from './payments/orders.js';
 import { createScan, returned } from './scan/scan.js';
 import { getReceiver, saveReceiver, createRequest, getRequest, answerRequest } from './receive/receive.js';
 import { listPlans, OPERATORS } from './bills/recharge.js';
@@ -61,10 +62,12 @@ router.post('/api/bills', auth(async (req, res, { who }) => {
 router.post('/api/bills/:id/fetch', auth(async (req, res, { who, params }) => send(res, 200, await fetchSavedBill(who.userId, params.id))));
 
 router.get('/api/news', auth(async (req, res) => send(res, 200, await todaysNews())));
-router.get('/api/pay/ready', auth(async (req, res, { who }) => send(res, 200, await payReady(who.userId))));
+router.get('/api/pay/ready', auth(async (req, res, { who }) => send(res, 200, await payReady(who.userId, who.deviceId))));
+router.post('/api/pay/challenge', auth(async (req, res, { who }) => send(res, 201, await issueChallenge(who.userId, who.deviceId, await readBody(req)))));
+router.get('/api/orders/open', auth(async (req, res, { who }) => send(res, 200, { orders: await openOrders(who.userId) })));
 router.post('/api/orders', auth(async (req, res, { who }) => send(res, 201, await createOrder(who.userId, who.deviceId, await readBody(req)))));
 router.get('/api/orders/:id', auth(async (req, res, { who, params }) => send(res, 200, await getOrder(who.userId, params.id))));
-router.post('/api/orders/:id/upi', auth(async (req, res, { who, params }) => send(res, 200, await startUpi(who.userId, params.id, ownAddress(req)))));
+router.post('/api/orders/:id/upi', auth(async (req, res, { who, params }) => send(res, 200, await startUpi(who.userId, params.id, ownAddress(req), who.deviceId))));
 router.get('/api/reminders', auth(async (req, res, { who }) => send(res, 200, { reminders: await listReminders(who.userId) })));
 router.post('/api/reminders', auth(async (req, res, { who }) => send(res, 201, await createReminder(who.userId, await readBody(req)))));
 router.post('/api/reminders/:id', auth(async (req, res, { who, params }) => send(res, 200, await updateReminder(who.userId, params.id, await readBody(req)))));

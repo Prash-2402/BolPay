@@ -20,7 +20,9 @@ const Hold = createContext(true);
 export const NoHold = ({ children }: { children: ReactNode }) => <Hold.Provider value={false}>{children}</Hold.Provider>;
 const wordsIn = (c: ReactNode): string => typeof c === 'string' || typeof c === 'number' ? String(c) : Array.isArray(c) ? c.map(wordsIn).join('') : '';
 function useHold(text: string) { const on = useContext(Hold); return on && text ? { onLongPress: () => openConvert(text), suppressHighlighting: true } : {}; }
-const regional = () => useSession.getState().me?.profile.regionalNumbers !== false;
+// Not chosen in Settings: the language's own digits, except Tamil and Malayalam, where most people read 0-9.
+export const usesLocalDigits = (lang: string, chosen?: boolean | null) => chosen ?? !['ta', 'ml'].includes(lang);
+const regional = () => { const st = useSession.getState(); return usesLocalDigits(st.lang, st.me?.profile.regionalNumbers); };
 
 const Dark = createContext(false); // true on plum screens (warnings, receipts, the UPI hand-off)
 export const useType = () => type((useSession(s => s.me?.profile.textSize) ?? 1) as 1 | 2 | 3, useWindowDimensions().fontScale);

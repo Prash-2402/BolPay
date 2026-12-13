@@ -62,11 +62,14 @@ export default function Home() {
   const [notes, setNotes] = useState<any[]>([]);
   const [bills, setBills] = useState<any[]>([]);
   const [arrivals, setArrivals] = useState<any[]>([]);
+  const [waiting, setWaiting] = useState<any[]>([]);
   const shops = useRef<any[]>([]);
   const silent = useSilent();
   useFocusEffect(useCallback(() => {
     api('/api/notifications').then(r => setNotes(r.notifications.filter((n: any) => n.waiting).slice(0, 3))).catch(() => {});
     api('/api/family/transfers').then(r => setArrivals(r.transfers)).catch(() => {});
+    // A payment left half-way (the app was closed, the phone died): always shown until it is settled (E11).
+    api('/api/orders/open').then(r => setWaiting(r.orders)).catch(() => {});
     loadBills(setBills).catch(() => {});
     api('/api/merchants').then(r => { shops.current = r.merchants; }).catch(() => {});
     if (tookVoice()) tapMic(); // came back here by voice: keep listening
@@ -172,7 +175,8 @@ export default function Home() {
   };
   const send = () => { if (text.trim()) { converse(text.trim()); setText(''); } };
 
-  const requests = [...arrivals.map(a => <Row key={'a' + a.id} icon="money" title="Did the money arrive?" detail={L('Sent by {name}', { name: a.from ?? L('Family member') })} right={rupees(a.amountPaise)}
+  const requests = [...waiting.map(o => <Row key={'w' + o.id} icon="receipt" title="A payment is still being checked" detail="Tap to see what happened." right={rupees(o.amountPaise)}
+    onPress={() => router.push({ pathname: '/pay/receipt/[id]', params: { id: o.id } })} />), ...arrivals.map(a => <Row key={'a' + a.id} icon="money" title="Did the money arrive?" detail={L('Sent by {name}', { name: a.from ?? L('Family member') })} right={rupees(a.amountPaise)}
     onPress={() => router.push({ pathname: '/family/received', params: { orderId: a.id, from: a.from ?? '', amount: String(a.amountPaise) } })} />), ...notes.map(n => <Row key={n.id} icon="bell" title={n.title} detail={n.body}
     onPress={n.kind === 'pay_request' ? () => router.push('/family/requests') : n.kind === 'paid_for_you' ? () => { api('/api/notifications/' + n.id + '/read', { method: 'POST' }).catch(() => {}); router.push({ pathname: '/pay/receipt/[id]', params: { id: n.data?.orderId } }); } : () => router.push({ pathname: '/family/approve', params: { orderId: n.data?.orderId } })} />)];
 

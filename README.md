@@ -10,7 +10,7 @@
 
 *Screens shown with sample data.*
 
-> **BolPay is a prototype in practice mode. No real money moves**, and the bills are made up. See [What works today](#what-works-today).
+> **BolPay is a prototype.** Bills are sample bills, and bill payments are practice payments or Cashfree *test* money. Scan-and-pay and saved shops open the person's own UPI app with real money, unless the site sets `REAL_UPI=off` (recommended for a public demo). See [What works today](#what-works-today).
 
 ## Why it exists
 
@@ -22,7 +22,7 @@ BolPay is built around a conversation instead of a menu:
 > **BolPay:** आपका बिल 840 रुपये का है। क्या मैं भर दूँ? *(Your bill is ₹840. Shall I pay it?)*
 > **You:** हाँ, भर दो *(Yes, pay it)*
 
-These problems are our starting assumptions. BolPay has not been tested with older people yet.
+These problems are our starting assumptions. BolPay has not been tested with older people yet; the study we will run, and the measures chosen in advance, are in [docs/USABILITY_STUDY.md](docs/USABILITY_STUDY.md).
 
 ## Who it is for
 
@@ -51,13 +51,16 @@ It supports **English, Hindi, Kannada, Tamil, Telugu, Malayalam, Marathi and Ben
 
 These rules are the core of BolPay. The server checks payments itself and does not rely on the app.
 
-1. **Only your own clear yes approves a payment.** Doubt, delay or "my son will do it" is not a yes. AI can stop a payment but never approve one.
+1. **Only your own clear yes approves a payment.** Doubt, delay, "my son will do it", a different amount, or someone on a call pushing you is not a yes. AI can stop a payment but never approve one. The server re-checks the words, and the yes must answer a single-use code the server issued for this phone, this payee or bill and this exact amount, valid for 5 minutes.
 2. **You pay exactly the amount you heard.** A changed amount is read out again and needs a new yes.
 3. **BolPay never asks for your UPI PIN in the phone app.** With real payments, you type it only in your own UPI app.
 4. **It never says "paid" until the payment is confirmed.**
 5. **It checks for scams.** Before a first or large bill or family payment it asks, "Is anyone on a call telling you to make this payment?"
-6. **A new phone waits 24 hours** before it can pay.
+6. **A new phone is reported to family at once.** A waiting time before a new phone can pay is enforced by the server when `NEW_DEVICE_WAIT_MINUTES` is set (for example 1440 for 24 hours). It is off by default, because it locked out people who simply changed phones.
 7. **A helper can never approve a payment for the older person.** An approver can only add a second yes, or say no.
+8. **Before paying, the phone's own lock is asked for**: fingerprint or face, otherwise the phone's PIN or pattern. A phone with no lock at all can still pay, so nobody is locked out, and the server records which check was used.
+
+**What a spoken yes is, and is not.** It is the person's consent, checked by rules. It is not proof of who spoke: that comes from the signed-in phone (sign-in code plus a device key), the phone's lock, and, for real money, the UPI PIN typed in the person's own UPI app.
 
 The full list is in [PRODUCTION_README.md](PRODUCTION_README.md) (section 8) and [IMPLEMENTATION.md](IMPLEMENTATION.md) (section 12).
 
@@ -65,17 +68,18 @@ The full list is in [PRODUCTION_README.md](PRODUCTION_README.md) (section 8) and
 
 | Area | Status |
 | --- | --- |
-| Android app: sign-in, home, pay, recharge, family, circle, money, safety | Built. It runs on a real phone in development mode |
-| Bills and payments | **Practice only**, with made-up bills and a practice payment screen |
-| Sign-in codes | Test numbers only. No SMS is sent |
-| UPI through Cashfree (sandbox) | Code written, not yet tested with a Cashfree account |
-| Real bills through Bharat Connect (BBPS) | Not built. It needs partner onboarding |
-| Listening | Hands-free after one tap, using the phone's own speech recognition. Confirmed on a phone in English; other languages are being tested. Sarvam AI and Gemini are the server backups |
-| Speaking | The phone's own voice, or Gemini or Sarvam AI when they are set up |
+| The app, on Android and as a website | Built. Sign-in, home, pay, recharge, family, circle, money, safety. Judges use the website |
+| Bills and payments | **Sample bills.** Payments are practice, or Cashfree test money with `PAYMENT_PROVIDER=cashfree` and `CASHFREE_ENV=sandbox` |
+| Cashfree (sandbox) | Full lifecycle tested against a fake Cashfree: order, checkout, signed webhook, tampered and wrong-amount webhooks refused, retries paid once, lost webhooks found by polling. **Not yet run with a real sandbox account** |
+| Scan and pay, saved shops | Real UPI codes open the person's own UPI app (real money). `REAL_UPI=off` makes them practice |
+| Real bills through Bharat Connect (BBPS) | Not built. It needs a licensed partner: a payment gateway collects money, it does not pay billers |
+| Sign-in codes | `OTP_PROVIDER=screen` shows the code on the page (demo only; refused as soon as any real-money setting is on). No SMS provider yet |
+| Listening | The phone's or browser's speech recognition, Sarvam AI and Gemini as server backups. Confirmed on a phone in English; other languages still need testing with native speakers |
+| Understanding yes and no | Rules in `shared/nlu.js`, checked by a consent benchmark of 130 answers in 8 languages (see [Tests](#tests)) |
+| Speaking | The phone's own voice, or Gemini or Sarvam AI when they have credit |
 | Notifications to family phones | Code written. It needs a Firebase setup |
-| Translations | In all four languages, waiting for a check by native speakers |
-| Voice notes, question of the day, scanning invites, Settings | Built, not yet tried on a phone. Scanning needs a new APK |
-| Voice choices | Planned |
+| Translations | All 8 languages, by machine with the payment and safety lines corrected by hand. Waiting for native speakers |
+| Testing with older people | Not done yet. [Protocol](docs/USABILITY_STUDY.md) ready |
 
 ## How it works
 
@@ -90,9 +94,9 @@ flowchart LR
   Pay -.-> UPI["Person's own UPI app, where the PIN is typed"]
 ```
 
-- **App:** Expo (React Native) and TypeScript, Android only.
+- **App:** Expo (React Native) and TypeScript: the Android app, and the same app as a website.
 - **Server:** plain Node.js with one package, `pg`.
-- **Shared code:** one set of language, dialogue and safety rules in `shared/`. The app uses its dialogue; the web demo keeps its own copy of the dialogue for now.
+- **Shared code:** one set of language, dialogue and safety rules in `shared/`. The app uses its dialogue; the old web demo at `/demo` keeps its own copy for now.
 - **Web demo:** the original browser version, still served by the same server.
 
 ## Run it
@@ -113,7 +117,8 @@ With a database, `/` is the phone app itself, sign-in included. Without one, `/`
 
 - After changing anything in `app/` or `shared/`, run `npm run build:web` and commit `public/app`.
 - On Render, set `DATABASE_URL`, `APP_SECRET`, `DATA_KEY` and `OTP_PROVIDER=screen`.
-- `OTP_PROVIDER=screen` shows the sign-in code on the page, because no SMS is sent. Anyone can then sign in with any number, so use it for a demo only. It is refused when `CASHFREE_ENV=production`.
+- `OTP_PROVIDER=screen` shows the sign-in code on the page, because no SMS is sent. Anyone can then sign in with any number, so use it for a demo only. It is refused when any real-money setting is on (`CASHFREE_ENV=production`, a real bill provider, or live recharge).
+- For a public demo, also set `REAL_UPI=off`, so scanning a real code cannot move real money.
 
 ### Android app
 
@@ -168,7 +173,14 @@ Everything in practice mode works without keys. Keys go only in `.env`, which is
 npm test
 ```
 
-There are 481 tests. They cover understanding speech in eight languages, consent, payment rules, family permissions, webhooks and translations. The server tests need `DATABASE_URL_TEST`. They **wipe that database**, so use a separate one. Without it, they are skipped.
+The tests cover understanding speech in eight languages, consent, payment rules, the payment challenge, the new-phone rule, family permissions, webhooks, a full payment lifecycle against a fake Cashfree, and translations. The server tests need `DATABASE_URL_TEST`. They **wipe that database**, so use a separate one. Without it, they are skipped, and the report says so.
+
+```sh
+npm run test:report    # runs everything and writes docs/TEST_REPORT.md: executed, passed, failed, skipped, commit, database
+npm run bench:consent  # the consent benchmark: false authorisations counted on their own
+```
+
+The latest numbers are in [docs/TEST_REPORT.md](docs/TEST_REPORT.md). GitHub runs the same tests with Postgres on every push.
 
 ## Project layout
 
@@ -189,9 +201,9 @@ There are 481 tests. They cover understanding speech in eight languages, consent
 
 ## What comes next
 
-1. Test with 3 to 5 older people and write down what is difficult.
+1. Run the [usability study](docs/USABILITY_STUDY.md) with 8 to 12 older people and publish what we measure.
 2. Choose the best voices with native speakers.
-3. Complete UPI sandbox payments, then real bills through a licensed partner.
+3. Run a payment on the real Cashfree sandbox, then real bills through a licensed partner.
 4. Pilot with one senior centre or housing group.
 
 BolPay will not offer loans, investments, rewards or ads.
@@ -200,6 +212,8 @@ BolPay will not offer loans, investments, rewards or ads.
 
 - [IMPLEMENTATION.md](IMPLEMENTATION.md): the build plan and progress log
 - [PRODUCTION_README.md](PRODUCTION_README.md): product background, safety rules and testing history
+- [IMPROVEMENT_PLAN.md](IMPROVEMENT_PLAN.md): what an outside review found and what was changed
+- [docs/PITCH_AND_JUDGE_QA.md](docs/PITCH_AND_JUDGE_QA.md): what to demo, and answers to hard questions
 
 ## License
 

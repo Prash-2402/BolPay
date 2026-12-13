@@ -5,7 +5,7 @@ import { HttpError } from '../http/errors.js';
 // Public feeds meant for reuse with credit. Several, because a government site is sometimes down.
 const DEFAULT = ['Press Information Bureau|https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3', 'UN News|https://news.un.org/feed/subscribe/hi/news/all/rss.xml',
   'Global Voices|https://globalvoices.org/-/world/south-asia/india/feed/', 'Reserve Bank of India|https://www.rbi.org.in/pressreleases_rss.xml'].join(',');
-const FRESH_MS = 15 * 60000, ASK_AGAIN_MS = 60000, MAX_ITEMS = 20, FROM_ONE = 6, MAX_BYTES = 1024 * 1024;
+const WEEK_MS = 7 * 86400000, FRESH_MS = 15 * 60000, ASK_AGAIN_MS = 60000, MAX_ITEMS = 20, FROM_ONE = 6, MAX_BYTES = 1024 * 1024;
 let saved = null, asking = null, triedAt = 0;
 
 const feeds = () => (process.env.NEWS_FEEDS?.trim() || DEFAULT).split(',').map(f => { const at = f.indexOf('|'); return { name: f.slice(0, at).trim(), url: f.slice(at + 1).trim() }; }).filter(f => f.name && /^https:\/\//.test(f.url));
@@ -46,5 +46,7 @@ export async function todaysNews() {
   if (!feeds().length) throw new HttpError(503, 'news_not_set');
   if ((!saved || Date.now() - saved.at > FRESH_MS) && (asking || Date.now() - triedAt > ASK_AGAIN_MS || !saved)) await (asking ??= refresh().finally(() => { asking = null; }));
   if (!saved) throw new HttpError(503, 'news_unavailable');
-  return { items: saved.items, updatedAt: new Date(saved.at).toISOString(), old: Date.now() - saved.at > FRESH_MS };
+  // Only this week's news (HANDOVER 7.7). An item with no date is a feed's newest, so it stays.
+  const since = Date.now() - WEEK_MS, items = saved.items.filter(n => !n.publishedAt || Date.parse(n.publishedAt) >= since);
+  return { items, updatedAt: new Date(saved.at).toISOString(), old: Date.now() - saved.at > FRESH_MS };
 }

@@ -5,6 +5,7 @@ import { Screen, Body, BigButton, Notice, useL } from '../../components/ui';
 import { Icon } from '../../components/brand';
 import { api, ApiError } from '../../api/client';
 import { demoCode } from '../../state/onboarding';
+import { handoff } from '../../state/handoff';
 import { spaced, tenDigits } from '../../components/phone-format';
 import { colors, fonts, radius, space } from '../../theme';
 
@@ -14,7 +15,7 @@ export default function Phone() {
   const complete = digits.length === 10, valid = complete && /^[6-9]/.test(digits);
   const send = async () => {
     setBusy(true); setError('');
-    try { const r = await api('/api/auth/otp/start', { method: 'POST', body: JSON.stringify({ phone: digits }) }); demoCode.value = r.code ?? ''; router.push({ pathname: '/otp', params: { phone: digits } }); }
+    try { const r = await api('/api/auth/otp/start', { method: 'POST', body: JSON.stringify({ phone: digits }) }); demoCode.value = r.code ?? ''; handoff.setPhone(digits); router.push('/otp'); }
     catch (e) { setError(e instanceof ApiError ? e.message : 'Could not reach BolPay. Please try again.'); }
     finally { setBusy(false); }
   };

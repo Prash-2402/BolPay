@@ -2,6 +2,7 @@
 // on the next screen.
 import { useRef, useState } from 'react';
 import { router } from 'expo-router';
+import { handoff } from '../state/handoff';
 import { Body, Notice, Screen, useL } from '../components/ui';
 import { CodeCamera } from '../components/code-camera';
 import { api, ApiError } from '../api/client';
@@ -18,7 +19,7 @@ export default function Scan() {
     found.current = true;
     if (!invite) {
       api('/api/scan', { method: 'POST', body: JSON.stringify({ text: data }) }).then(
-        s => router.replace({ pathname: '/scan-pay', params: { scanId: s.scanId, name: s.name, vpa: s.vpa, amount: String(s.amountPaise ?? ''), typeInApp: s.typeInApp ? '1' : '' } }),
+        s => { handoff.setScan({ scanId: s.scanId, name: s.name, vpa: s.vpa, amount: String(s.amountPaise ?? ''), typeInApp: s.typeInApp ? '1' : '' }); router.replace('/scan-pay'); },
         e => { found.current = false; if (e instanceof ApiError) refused.current = data; setMessage(e instanceof ApiError ? e.message : 'Could not reach BolPay. Please try again.'); });
       return;
     }

@@ -1,0 +1,21 @@
+# Runs every test, server tests included, against a throwaway Postgres on each push and pull request (HANDOVER 7.18).
+name: tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: bolpay, POSTGRES_PASSWORD: bolpay, POSTGRES_DB: bolpay_test }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL_TEST: postgres://bolpay:bolpay@localhost:5432/bolpay_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run test:report
+      - run: npm run bench:consent

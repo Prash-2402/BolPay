@@ -15,11 +15,16 @@ import { notifyFamily, notify } from '../notify/notify.js';
 import { mustWait } from '../family/family.js';
 import { merchantForPay } from './merchants.js';
 import { upiPayLink } from '../../shared/shop-qr.js';
+import { useChallenge } from './challenge.js';
 
 export const SCAM_QUESTION_PAISE = 500000;      // ₹5,000 (Default)
 
+// REAL_UPI=off (a public demo site): scanned codes and saved shops use the practice screen too, so nobody trying the
+// site can move real money from their own UPI app by accident (HANDOVER 7.6). Default: on, as on a real phone.
+export const realUpi = () => String(process.env.REAL_UPI || 'on').toLowerCase() !== 'off';
+
 export function paymentProvider(kind) {
-  if (kind === 'scan') return direct; // a real code: the money goes through the person's own UPI app
+  if (kind === 'scan' || kind === 'merchant') return realUpi() ? direct : demoPay; // real codes go through the person's own UPI app
   const name = process.env.PAYMENT_PROVIDER || 'demo';
   if (name === 'demo') return demoPay;
   if (name === 'cashfree') {
@@ -46,7 +51,26 @@ export async function checkCanPay(c, userId, lock = '') {
   if (p.payments_stopped_at) throw new HttpError(403, 'payments_stopped', 'Payments are stopped.');
   return p;
 }
-export async function payReady(userId) { await checkCanPay({ query }, userId); return { ok: true }; }
+
+// Rule 18, when switched on: NEW_DEVICE_WAIT_MINUTES blocks paying from a phone signed in less than that long ago.
+// Family is told about every new phone either way (server/auth/sessions.js). Empty or 0 = no wait (the owner's choice).
+export const newDeviceWaitMinutes = () => Math.max(0, Number(process.env.NEW_DEVICE_WAIT_MINUTES) || 0);
+export async function checkDevice(c, deviceId) {
+  const wait = newDeviceWaitMinutes();
+  if (!wait || deviceId == null) return;
+  const d = (await c.query("SELECT created_at + make_interval(mins => $2) AS usable_at, created_at + make_interval(mins => $2) > now() AS waiting, revoked_at FROM devices WHERE id = $1", [deviceId, wait])).rows[0];
+  if (!d || d.revoked_at) throw new HttpError(401, 'signed_out', 'Please sign in again.');
+  if (d.waiting) {
+    const e = new HttpError(403, 'new_phone_wait', 'This phone was added recently. For your safety, payments from it start after a waiting time.');
+    e.usableAt = d.usable_at;
+    throw e;
+  }
+}
+export async function payReady(userId, deviceId) {
+  await checkCanPay({ query }, userId);
+  await checkDevice({ query }, deviceId);
+  return { ok: true, realUpi: realUpi() };
+}
 
 export async function createOrder(userId, deviceId, body) {
   const kind = body.kind;
@@ -70,6 +94,9 @@ export async function createOrder(userId, deviceId, body) {
     if (dup) return { id: String(dup.id), state: dup.state, duplicate: true };
 
     const p = await checkCanPay(c, userId, 'FOR UPDATE');
+    await checkDevice(c, deviceId);
+    // E1: the yes must answer a challenge this server issued for this phone, this payee or bill and this amount.
+    const challenge = await useChallenge(c, userId, deviceId, { ...body, amount_paise: amountPaise }, consent.challenge);
 
     let savedBillId = null, payeeId = null, scanId = null, merchantId = null, firstTime = false;
     if (kind === 'bill') {
@@ -113,7 +140,10 @@ export async function createOrder(userId, deviceId, body) {
     const needsApproval = p.approver_limit_paise != null && amountPaise > Number(p.approver_limit_paise);
     const consentHash = createHash('sha256').update(consent.utterance + '|' + consent.lang + '|' + amountPaise).digest('hex');
     const o = (await c.query('INSERT INTO orders (user_id, kind, saved_bill_id, payee_id, amount_paise, state, idempotency_key, plan_id, scan_id, recharge_number, recharge_operator, merchant_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id', [userId, kind, savedBillId, payeeId, amountPaise, 'CREATED', key, kind === 'recharge' ? String(body.plan_id) : null, scanId, recharge?.number ?? null, recharge?.operator ?? null, merchantId])).rows[0];
-    await c.query("INSERT INTO payment_events (order_id, from_state, to_state, source, payload) VALUES ($1, NULL, 'CREATED', 'app', $2)", [o.id, { consentHash, lang: consent.lang, at: consent.at || null }]);
+    await challenge.markUsed(o.id);
+    // E3: which check the phone used before this yes. Recorded, not trusted: it comes from the phone.
+    const identity = ['biometric', 'device_credential', 'none'].includes(consent.identity) ? consent.identity : 'unknown';
+    await c.query("INSERT INTO payment_events (order_id, from_state, to_state, source, payload) VALUES ($1, NULL, 'CREATED', 'app', $2)", [o.id, { consentHash, lang: consent.lang, at: consent.at || null, challengeId: String(challenge.id), identity, deviceId: deviceId == null ? null : String(deviceId) }]);
     const { state } = await transition(c, o.id, needsApproval ? 'AWAITING_SECOND_APPROVAL' : 'APPROVED', 'app');
     await audit(c, userId, 'order.created', 'order:' + o.id, { kind, amountPaise, needsApproval });
     if (needsApproval) {
@@ -139,26 +169,60 @@ export async function getOrder(userId, orderId) {
 }
 
 // Only from APPROVED. Returns the provider's link; the app never builds UPI links.
-export async function startUpi(userId, orderId, base) {
-  return tx(async c => {
+// A payment partner is called over the network, so no row lock is held meanwhile (E5): claim the order in a short
+// transaction, call the partner, then record the result in another. A second start while one is running is refused.
+const CLAIM_SECONDS = 60;
+export async function startUpi(userId, orderId, base, deviceId = null) {
+  const claimed = await tx(async c => {
     const o = (await c.query('SELECT * FROM orders WHERE id = $1 AND (user_id = $2 OR paid_by_user_id = $2) FOR UPDATE', [orderId, userId])).rows[0];
     if (!o) throw new HttpError(404, 'not_found');
+    // Back on the practice screen after leaving it (or after the app was closed): show it again, nothing new is made.
+    if (o.state === 'UPI_PENDING' && String(o.provider_order_id).startsWith('demo_') && !(await c.query('SELECT 1 FROM profiles WHERE user_id = $1 AND payments_stopped_at IS NOT NULL', [o.user_id])).rows.length) return { done: { intentLink: null, checkoutPath: null, practice: true, askResult: false } };
     if (o.state !== 'APPROVED') throw new HttpError(409, 'not_approved');
     const p = (await c.query('SELECT payments_stopped_at FROM profiles WHERE user_id = $1', [o.user_id])).rows[0];
     if (p.payments_stopped_at) throw new HttpError(403, 'payments_stopped');
+    await checkDevice(c, deviceId);
+    const provider = paymentProvider(o.kind);
     // A shop is paid straight from the person's own UPI app; BolPay never holds the money.
-    if (o.kind === 'merchant') {
+    if (o.kind === 'merchant' && provider === direct) {
       const shop = await merchantForPay(c, o.user_id, o.merchant_id);
       if (!shop) throw new HttpError(404, 'not_found');
       await transition(c, o.id, 'UPI_PENDING', 'app');
-      return { intentLink: upiPayLink({ vpa: shop.vpa, name: shop.name, amountPaise: Number(o.amount_paise) }), practice: false, direct: true };
+      return { done: { intentLink: upiPayLink({ vpa: shop.vpa, name: shop.name, amountPaise: Number(o.amount_paise) }), practice: false, direct: true } };
     }
     const customer = (await c.query('SELECT id, phone FROM users WHERE id = $1', [o.paid_by_user_id || o.user_id])).rows[0];
-    const up = await paymentProvider(o.kind).createUpi(o, customer, base, c);
-    await c.query('UPDATE orders SET provider_order_id = $1 WHERE id = $2', [up.providerOrderId, o.id]);
-    await transition(c, o.id, 'UPI_PENDING', 'app');
+    // Practice and scanned codes only touch our own database, so they finish here.
+    if (provider.name !== 'cashfree') {
+      const up = await provider.createUpi(o, customer, base, c);
+      await c.query('UPDATE orders SET provider_order_id = $1 WHERE id = $2', [up.providerOrderId, o.id]);
+      await transition(c, o.id, 'UPI_PENDING', 'app');
+      return { done: { intentLink: up.intentLink, checkoutPath: up.checkoutPath ?? null, practice: Boolean(up.practice), askResult: Boolean(up.askResult) } };
+    }
+    if (o.upi_claimed_at && Date.now() - new Date(o.upi_claimed_at).getTime() < CLAIM_SECONDS * 1000) throw new HttpError(409, 'not_approved');
+    await c.query('UPDATE orders SET upi_claimed_at = now() WHERE id = $1', [o.id]);
+    return { order: o, customer, provider };
+  });
+  if (claimed.done) return claimed.done;
+  const { order, customer, provider } = claimed;
+  let up;
+  try { up = await provider.createUpi(order, customer, base); }
+  catch (e) { await query('UPDATE orders SET upi_claimed_at = NULL WHERE id = $1', [order.id]).catch(() => {}); throw e; }
+  return tx(async c => {
+    const now = (await c.query('SELECT state FROM orders WHERE id = $1 FOR UPDATE', [order.id])).rows[0];
+    // Cancelled or stopped while the partner was answering: close the partner's order so it can never be paid.
+    if (now.state !== 'APPROVED') { provider.closeOrder?.(up.providerOrderId).catch(() => {}); throw new HttpError(409, 'not_approved'); }
+    await c.query('UPDATE orders SET provider_order_id = $1, upi_claimed_at = NULL WHERE id = $2', [up.providerOrderId, order.id]);
+    await transition(c, order.id, 'UPI_PENDING', 'app');
     return { intentLink: up.intentLink, checkoutPath: up.checkoutPath ?? null, practice: Boolean(up.practice), askResult: Boolean(up.askResult) };
   });
+}
+
+// Payments left waiting, so Home can show them after the app was closed in the middle (E11).
+export async function openOrders(userId) {
+  const { rows } = await query(`SELECT o.id, o.kind, o.amount_paise, o.state, o.created_at FROM orders o
+    WHERE (o.user_id = $1 OR o.paid_by_user_id = $1) AND o.state IN ('UPI_PENDING','UPI_PAID','BILL_PENDING','AWAITING_SECOND_APPROVAL')
+      AND o.created_at > now() - interval '3 days' ORDER BY o.id DESC LIMIT 5`, [userId]);
+  return rows.map(r => ({ id: String(r.id), kind: r.kind, amountPaise: Number(r.amount_paise), state: r.state, createdAt: r.created_at }));
 }
 
 // After a shop payment the person says whether their UPI app showed it as paid. BolPay cannot check this itself
@@ -234,6 +298,9 @@ export async function demoComplete(userId, orderId, result) {
   if (result === 'success' && o.kind === 'family') {
     await tx(c => transition(c, o.id, 'SENT_UNVERIFIED', 'app'));
     await askFamily(o.id);
+  } else if (result === 'success' && (o.kind === 'scan' || o.kind === 'merchant')) {
+    // Practice scan or shop (REAL_UPI=off): the same steps as the real one, and labelled practice on the receipt.
+    await tx(async c => { await transition(c, o.id, 'SENT_UNVERIFIED', 'app'); if (o.kind === 'merchant') await transition(c, o.id, 'RECEIVED_CONFIRMED', 'app'); });
   } else if (result === 'success') await afterUpiPaid(o.id, 'app', null);
   else await tx(c => transition(c, o.id, 'UPI_FAILED', 'app'));
   return getOrder(userId, orderId);

@@ -1,7 +1,8 @@
 // The code is typed only. BolPay never reads codes aloud (rule 19).
 // Six boxes show the digits; one hidden field underneath takes the typing, pasting and the phone's SMS autofill.
 import { useEffect, useRef, useState } from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router } from 'expo-router';
+import { handoff } from '../../state/handoff';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Screen, Body, BigButton, Notice, useL } from '../../components/ui';
 import { api, ApiError } from '../../api/client';
@@ -14,7 +15,7 @@ import { colors, fonts, radius, space } from '../../theme';
 const WAIT = 30; // the server allows a new code after 30 seconds
 
 export default function Otp() {
-  const { phone } = useLocalSearchParams<{ phone: string }>();
+  const [phone] = useState(handoff.phone);
   const [code, setCode] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(WAIT); const [focus, setFocus] = useState(true);
   const input = useRef<TextInput>(null);
@@ -28,6 +29,7 @@ export default function Otp() {
     try {
       const r = await api('/api/auth/otp/verify', { method: 'POST', body: JSON.stringify({ phone, code: entered, device: ON_WEB ? 'Website' : 'Android', device_key: await getDeviceKey(phone) }) });
       await signedIn(r.access, r.refresh, r, r.deviceKey);
+      handoff.clearPhone();
       if (r.profile.lang !== lang) await api('/api/me/profile', { method: 'PATCH', body: JSON.stringify({ lang }) });
       router.replace(r.profile.name ? '/home' : '/name');
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Could not reach BolPay. Please try again.'); setCode(''); input.current?.focus(); }
@@ -40,6 +42,7 @@ export default function Otp() {
   };
   const type = (text: string) => { const d = text.replace(/\D/g, '').slice(0, 6); setCode(d); setError(''); if (d.length === 6) verify(d); };
 
+  if (!phone) return <Redirect href="/phone" />; // page reloaded: the number was only in memory
   return (
     <Screen mute back hero title="Enter the 6-digit code" lead={L('Sent to {phone}. Never share this code, even if someone calls you.', { phone: '+91 ' + spaced(String(phone ?? '')) })} footer={<BigButton label="Continue" busy={busy} disabled={code.length !== 6} onPress={() => verify()} />}>
       {demoCode.value ? <Notice icon="alert">{L('This is a demo, so no SMS is sent. Your code is {code}.', { code: demoCode.value })}</Notice> : null}

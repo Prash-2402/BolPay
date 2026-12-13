@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { api } from '../api/client';
 import { useSession } from '../state/session';
 import { speak } from './voice';
+import { handoff } from '../state/handoff';
 import { useSilent } from '../state/silent';
 import { t as tr } from '../../../shared/strings.js';
 import { screenText } from '../../../shared/screens.js';
@@ -62,10 +63,11 @@ export async function runCommand(c: Command): Promise<boolean> {
     router.push({ pathname: '/pay/[billId]', params: { billId: bill.id } });
     return true;
   }
+  // Who and how much go to the send screen in memory, never in the page address (state/handoff.ts).
+  if (c.go === 'send') { handoff.setSend({ ...(c.words ? { words: c.words.join(' ') } : {}), ...(c.amount ? { amount: String(c.amount) } : {}) }); router.push('/family/send'); return true; }
   const params: Record<string, string> = {};
   if (c.operator) params.operator = c.operator;
   if (c.amount) params.amount = String(c.amount);
-  if (c.words) params.words = c.words.join(' ');
   router.push({ pathname: PATHS[c.go] as any, params });
   return true;
 }
