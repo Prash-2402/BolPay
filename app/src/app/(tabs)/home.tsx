@@ -94,6 +94,13 @@ export default function Home() {
         let r: any = step({ ...ctx.current, lang: ctx.current.state === 'IDLE' ? lang : ctx.current.lang }, heard.length ? { type: 'heard', text: pick(heard) } : { type: 'silence' });
         heard = null; ctx.current = r.ctx;
         useSession.getState().speakIn(r.ctx.lang);
+        // "I was scammed": lock payments on the server at once, say so, then open Help & Safety.
+        if (r.effects.some((e: any) => e.type === 'stopAll')) {
+          const locked = await api('/api/safety/stop', { method: 'POST' }).then(() => true, () => false);
+          ctx.current = initial(lang);
+          const said = locked ? lineText(r.ctx.lang, { key: 'scamStop' }) : L('Could not stop payments. Open Help and safety and tap Stop all payments.');
+          setReply(said); await talk.say(my, said, r.ctx.lang, r.ctx.slower); talk.stop(); router.push('/safety'); return;
+        }
         const asked = r.effects.find((e: any) => e.type === 'paidTotal');
         if (asked) {
           const total = await api('/api/history?month=' + indiaMonth(asked.last ? 1 : 0)).then(h => paidPaise(h.items, asked.intent) / 100, () => null);

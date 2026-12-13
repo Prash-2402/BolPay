@@ -324,6 +324,13 @@ const commands = {
   slower:'slower|dheere|dhire|slow|slowly|धीरे|மெதுவா|மெதுவாக|methuva|aste|আস্তে',
   stop:'band karo|बंद करो|niruthu|நிறுத்து|bondho|বন্ধ'
 };
+// "I've been scammed / someone cheated me": anywhere in what was said, in any of the four languages.
+// Heard at any point, BolPay stops all payments first and asks questions later (rule 16).
+const scamWords = new RegExp("^(?:" + wordsOf(`scam scammed fraud cheat cheated thaga thagi thag dhokha dhoka loot looty mosadi emaatra emaathi
+  protarona thokiye thokano ठग ठगी धोखा फ्रॉड फ्राड लूट மோசடி ஏமாற்ற ஏமாந்த ஏமாத்த প্রতারণা প্রতারক ঠকি ঠকা ফ্রড জালিয়াত`).join("|") + ")", "u");
+export function detectScam(value) {
+  return tokens(value).some(w => scamWords.test(w));
+}
 export function detectCommand(value) {
   const text = ' ' + normalize(value) + ' ';
   return Object.keys(commands).find(command => (command !== 'stop' || tokens(value).length <= 3) &&
