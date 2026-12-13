@@ -3,6 +3,10 @@ import { router } from 'expo-router';
 import { create } from 'zustand';
 import { api } from '../api/client';
 import { useSession } from '../state/session';
+import { speak } from './voice';
+import { useSilent } from '../state/silent';
+import { t as tr } from '../../../shared/strings.js';
+import { screenText } from '../../../shared/screens.js';
 import { COMMAND_NAMES, detectCommandFor } from '../../../shared/commands.js';
 import { detectCommand, detectIntent, detectPaidQuestion, detectYesNo, tokens } from '../../../shared/nlu.js';
 
@@ -39,6 +43,16 @@ export async function runCommand(c: Command): Promise<boolean> {
     return false;
   }
   if (c.do === 'back') { if (router.canGoBack()) router.back(); else router.replace('/home'); return true; }
+  if (c.do === 'scam') {
+    // Stopped on the server first, then Help and safety, which shows that payments are stopped.
+    const stopped = await api('/api/safety/stop', { method: 'POST' }).then(() => true, () => false);
+    useByVoice.setState({ on: false });
+    router.push({ pathname: '/safety', params: stopped ? {} : { stop: '1' } });
+    const lang = useSession.getState().lang;
+    const line = stopped ? tr(lang, 'scamStop') : screenText(lang, 'Could not stop payments. Open Help and safety and tap Stop all payments.');
+    setTimeout(() => { if (!useSilent.getState().on) speak(line, lang).catch(() => {}); }, 700); // after the old screen has gone quiet
+    return true;
+  }
   if (c.do === 'stopPayments') { useByVoice.setState({ on: false }); router.push({ pathname: '/safety', params: { stop: '1' } }); return true; }
   if (!c.go) return false;
   useByVoice.setState({ on: true });

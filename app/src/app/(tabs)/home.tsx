@@ -17,9 +17,11 @@ import { SpeechUnavailable, micAllowed, prepare } from '../../voice/voice';
 import { useTalk } from '../../voice/use-talk';
 import { findCommand, runCommand, tookVoice } from '../../voice/navigate';
 import { initial, step, lineText } from '../../../../shared/dialogue.js';
-import { detectIntent, detectPaidQuestion, detectYesNo } from '../../../../shared/nlu.js';
+import { detectIntent, detectPaidQuestion, detectYesNo, detectScam } from '../../../../shared/nlu.js';
 import { indiaMonth, paidPaise } from '../../../../shared/money.js';
 import { formatDate } from '../../../../shared/strings.js';
+import { matchShops, shopAmountPaise } from '../../../../shared/shop-voice.js';
+import { useSilent } from '../../state/silent';
 
 // Rings spread from the mic while BolPay listens.
 function Rings({ on }: { on: boolean }) {
@@ -60,10 +62,13 @@ export default function Home() {
   const [notes, setNotes] = useState<any[]>([]);
   const [bills, setBills] = useState<any[]>([]);
   const [arrivals, setArrivals] = useState<any[]>([]);
+  const shops = useRef<any[]>([]);
+  const silent = useSilent();
   useFocusEffect(useCallback(() => {
     api('/api/notifications').then(r => setNotes(r.notifications.filter((n: any) => n.waiting).slice(0, 3))).catch(() => {});
     api('/api/family/transfers').then(r => setArrivals(r.transfers)).catch(() => {});
     loadBills(setBills).catch(() => {});
+    api('/api/merchants').then(r => { shops.current = r.merchants; }).catch(() => {});
     if (tookVoice()) tapMic(); // came back here by voice: keep listening
   }, []));
   const helper = me?.profile.mode === 'helper';
@@ -105,8 +110,21 @@ export default function Home() {
       while (talk.alive(my)) {
         if (!heard) { heard = await talk.listen(my); if (!heard) return; }
         quiet = heard.length ? 0 : quiet + 1;
+        // "Pay my grocery shop 200": open that saved shop. Its own screen shows the real name and amount and waits for a yes.
+        if (['IDLE', 'ASK_BILL', 'DONE_ASK_MORE'].includes(ctx.current.state) && heard.length) {
+          const found = matchShops(pick(heard), shops.current);
+          if (found.length) {
+            const paise = shopAmountPaise(pick(heard));
+            const said = found.length > 1 ? L('Which shop? Tap its name.') : L('Opening {name}. Check the amount and say yes there.', { name: found[0].nickname });
+            setReply(said); await talk.say(my, said, lang, me?.profile.voiceSpeed === 'slow'); talk.stop();
+            if (found.length > 1) router.push('/shops');
+            else router.push({ pathname: '/shops/[id]', params: { id: found[0].id, ...(paise ? { amount: String(paise / 100) } : {}) } });
+            return;
+          }
+        }
         // Any command works here: "open my family", "recharge Jio 199", "scan". Nothing is paid without a yes on its screen.
-        if (heard.length && ['IDLE', 'ASK_BILL', 'DONE_ASK_MORE'].includes(ctx.current.state)) {
+        // "I was scammed" is never a command to open a screen: it goes on to stop all payments.
+        if (heard.length && !heard.some(x => detectScam(x)) && ['IDLE', 'ASK_BILL', 'DONE_ASK_MORE'].includes(ctx.current.state)) {
           const now = useSession.getState().lang, command = await findCommand(heard, now);
           if (!talk.alive(my)) return;
           if (command) {
@@ -121,6 +139,13 @@ export default function Home() {
         let r: any = step({ ...ctx.current, lang: ctx.current.state === 'IDLE' ? lang : ctx.current.lang }, heard.length ? { type: 'heard', text: pick(heard) } : { type: 'silence' });
         heard = null; ctx.current = r.ctx;
         useSession.getState().speakIn(r.ctx.lang);
+        // "I was scammed": lock payments on the server at once, say so, then open Help & Safety.
+        if (r.effects.some((e: any) => e.type === 'stopAll')) {
+          const locked = await api('/api/safety/stop', { method: 'POST' }).then(() => true, () => false);
+          ctx.current = initial(lang);
+          const said = locked ? lineText(r.ctx.lang, { key: 'scamStop' }) : L('Could not stop payments. Open Help and safety and tap Stop all payments.');
+          setReply(said); await talk.say(my, said, r.ctx.lang, r.ctx.slower); talk.stop(); router.push('/safety'); return;
+        }
         const asked = r.effects.find((e: any) => e.type === 'paidTotal');
         if (asked) {
           const total = await api('/api/history?month=' + indiaMonth(asked.last ? 1 : 0)).then(h => paidPaise(h.items, asked.intent) / 100, () => null);
@@ -149,7 +174,7 @@ export default function Home() {
 
   const requests = [...arrivals.map(a => <Row key={'a' + a.id} icon="money" title="Did the money arrive?" detail={L('Sent by {name}', { name: a.from ?? L('Family member') })} right={rupees(a.amountPaise)}
     onPress={() => router.push({ pathname: '/family/received', params: { orderId: a.id, from: a.from ?? '', amount: String(a.amountPaise) } })} />), ...notes.map(n => <Row key={n.id} icon="bell" title={n.title} detail={n.body}
-    onPress={n.kind === 'pay_request' ? () => router.push('/family/requests') : () => router.push({ pathname: '/family/approve', params: { orderId: n.data?.orderId } })} />)];
+    onPress={n.kind === 'pay_request' ? () => router.push('/family/requests') : n.kind === 'paid_for_you' ? () => { api('/api/notifications/' + n.id + '/read', { method: 'POST' }).catch(() => {}); router.push({ pathname: '/pay/receipt/[id]', params: { id: n.data?.orderId } }); } : () => router.push({ pathname: '/family/approve', params: { orderId: n.data?.orderId } })} />)];
 
   if (helper) return (
     <Screen tab title={greet + (me?.profile.name ? ', ' + me.profile.name : '')}>
@@ -171,6 +196,8 @@ export default function Home() {
           <Glow tone="card" />
           <View style={s.top}>
             <View style={s.brand}><Logo height={30} color={colors.cream} /><Text style={s.name}>BolPay</Text></View>
+            <IconButton name={silent.on ? 'muted' : 'sound'} label={silent.on ? 'Replies are only shown. Tap to hear them.' : 'Replies are spoken. Tap to only show them.'} color={colors.cream}
+              onPress={() => { const on = !silent.on; silent.set(on); setReply(L(on ? 'Silent mode on. Replies are shown, not spoken.' : 'Silent mode off. Replies are spoken again.')); }} />
             <IconButton name="shield" label="Help and safety" color={colors.cream} onPress={() => router.push('/safety')} />
           </View>
           <View style={s.head}>

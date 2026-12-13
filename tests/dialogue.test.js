@@ -153,3 +153,20 @@ test('only confirmed payments count as paid; months follow India time', () => {
   assert.equal(indiaMonth(0, Date.UTC(2026, 11, 31, 19)), '2027-01');
   assert.equal(indiaMonth(1, Date.UTC(2026, 11, 31, 19)), '2026-12');
 });
+
+// Rule 16 by voice: "I was scammed" stops all payments in any state, and is never taken as a yes.
+for (const text of ['haan, mere saath fraud hua hai', 'kisi ne mujhe thaga', 'मेरे साथ धोखा हुआ', 'என்னை மோசடி செய்தார்கள்', 'আমাকে প্রতারণা করেছে', 'I think I got scammed']) {
+  test('scam words stop all payments, even while confirming: ' + text, () => {
+    const r = step(toConfirm(), { type: 'heard', text });
+    assert.equal(orders(r).length, 0);
+    assert.ok(r.effects.some(e => e.type === 'stopAll'));
+    assert.equal(r.ctx.state, 'IDLE');
+    assert.ok(lineText('hi', { key: 'scamStop' }).includes('1930'));
+  });
+}
+test('ordinary bill talk is not heard as a scam report', () => {
+  for (const text of ['bijli ka bill bharna hai', 'haan bhar do', 'kitna bill hai', 'gas ka bill']) {
+    const r = step(initial('hi'), { type: 'heard', text });
+    assert.ok(!r.effects.some(e => e.type === 'stopAll'), text);
+  }
+});

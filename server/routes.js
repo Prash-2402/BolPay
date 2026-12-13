@@ -8,15 +8,18 @@ import { startOtp, verifyOtp } from './auth/otp.js';
 import { signIn, refreshSession, signOut, signOutEverywhere } from './auth/sessions.js';
 import { getMe, updateProfile, setPushToken } from './users/profiles.js';
 import { seedDemoBills, listBillersFor, listBills, addBill, fetchSavedBill } from './bills/saved-bills.js';
-import { payReady, createOrder, getOrder, startUpi, cancelOrder, demoComplete, history, listTransfers, confirmReceived, raiseComplaint, listComplaints } from './payments/orders.js';
+import { payReady, createOrder, getOrder, startUpi, cancelOrder, merchantResult, demoComplete, history, listTransfers, confirmReceived, raiseComplaint, listComplaints } from './payments/orders.js';
 import { createScan, returned } from './scan/scan.js';
 import { getReceiver, saveReceiver, createRequest, getRequest, answerRequest } from './receive/receive.js';
 import { listPlans, OPERATORS } from './bills/recharge.js';
 import { query as dbQuery } from './db/pool.js';
+import { listMerchants, addMerchant, renameMerchant, removeMerchant } from './payments/merchants.js';
+import { assessRisk, recordRiskChoice } from './payments/risk.js';
+import { listReminders, createReminder, updateReminder, setReminderState } from './reminders/user-reminders.js';
 import { cashfreePg } from './payments/webhooks.js';
 import { stopAll, getSafety, setLimits, unlock } from './safety/safety.js';
-import { listFamily, createInvite, acceptInvite, confirmLink, setRole, removeLink, listPayees, addPayee, decideApproval, createPayRequest, listPayRequests, acceptPayRequest } from './family/family.js';
-import { listNotifications } from './notify/notify.js';
+import { listFamily, createInvite, acceptInvite, confirmLink, setRole, removeLink, listPayees, addPayee, decideApproval, createPayRequest, listPayRequests, acceptPayRequest, listAskedRequests, declinePayRequest, cancelPayRequest, payForElder, elderBills } from './family/family.js';
+import { listNotifications, markRead } from './notify/notify.js';
 import { saveMedia, readMedia } from './media/store.js';
 import { listCircles, createCircle, createCircleInvite, joinCircle, listPosts, addPost, react, report, listMembers, addQuestion, answerQuestion, block, unblock, listBlocked, leaveCircle, checkin } from './circle/circle.js';
 
@@ -60,6 +63,17 @@ router.get('/api/pay/ready', auth(async (req, res, { who }) => send(res, 200, aw
 router.post('/api/orders', auth(async (req, res, { who }) => send(res, 201, await createOrder(who.userId, who.deviceId, await readBody(req)))));
 router.get('/api/orders/:id', auth(async (req, res, { who, params }) => send(res, 200, await getOrder(who.userId, params.id))));
 router.post('/api/orders/:id/upi', auth(async (req, res, { who, params }) => send(res, 200, await startUpi(who.userId, params.id, ownAddress(req)))));
+router.get('/api/reminders', auth(async (req, res, { who }) => send(res, 200, { reminders: await listReminders(who.userId) })));
+router.post('/api/reminders', auth(async (req, res, { who }) => send(res, 201, await createReminder(who.userId, await readBody(req)))));
+router.post('/api/reminders/:id', auth(async (req, res, { who, params }) => send(res, 200, await updateReminder(who.userId, params.id, await readBody(req)))));
+router.post('/api/reminders/:id/:action', auth(async (req, res, { who, params }) => send(res, 200, await setReminderState(who.userId, params.id, params.action))));
+router.post('/api/risk/check', auth(async (req, res, { who }) => send(res, 200, await assessRisk(who.userId, await readBody(req)))));
+router.post('/api/risk/choice', auth(async (req, res, { who }) => send(res, 200, await recordRiskChoice(who.userId, await readBody(req)))));
+router.post('/api/orders/:id/shop-result', auth(async (req, res, { who, params }) => send(res, 200, await merchantResult(who.userId, params.id, (await readBody(req)).paid === true))));
+router.get('/api/merchants', auth(async (req, res, { who }) => send(res, 200, { merchants: await listMerchants(who.userId) })));
+router.post('/api/merchants', auth(async (req, res, { who }) => send(res, 201, await addMerchant(who.userId, await readBody(req)))));
+router.post('/api/merchants/:id/rename', auth(async (req, res, { who, params }) => send(res, 200, await renameMerchant(who.userId, params.id, await readBody(req)))));
+router.post('/api/merchants/:id/remove', auth(async (req, res, { who, params }) => send(res, 200, await removeMerchant(who.userId, params.id))));
 router.post('/api/orders/:id/cancel', auth(async (req, res, { who, params }) => send(res, 200, await cancelOrder(who.userId, params.id))));
 router.post('/api/demo/orders/:id/complete', auth(async (req, res, { who, params }) => {
   const { result } = await readBody(req);
@@ -88,11 +102,17 @@ router.get('/api/family/payees', auth(async (req, res, { who }) => send(res, 200
 router.post('/api/family/payees', auth(async (req, res, { who }) => send(res, 201, await addPayee(who.userId, await readBody(req)))));
 router.post('/api/approvals/:orderId', auth(async (req, res, { who, params }) => send(res, 200, await decideApproval(who.userId, params.orderId, (await readBody(req)).decision))));
 router.get('/api/pay-requests', auth(async (req, res, { who }) => send(res, 200, { requests: await listPayRequests(who.userId) })));
+router.get('/api/pay-requests/asked', auth(async (req, res, { who }) => send(res, 200, { requests: await listAskedRequests(who.userId) })));
+router.post('/api/pay-requests/:id/decline', auth(async (req, res, { who, params }) => send(res, 200, await declinePayRequest(who.userId, params.id))));
+router.post('/api/pay-requests/:id/cancel', auth(async (req, res, { who, params }) => send(res, 200, await cancelPayRequest(who.userId, params.id))));
+router.get('/api/family/elders/:id/bills', auth(async (req, res, { who, params }) => send(res, 200, { bills: await elderBills(who.userId, params.id) })));
+router.post('/api/family/pay-for', auth(async (req, res, { who }) => send(res, 201, await payForElder(who.userId, await readBody(req)))));
 router.post('/api/pay-requests', auth(async (req, res, { who }) => send(res, 201, await createPayRequest(who.userId, await readBody(req)))));
 router.post('/api/pay-requests/:id/accept', auth(async (req, res, { who, params }) => {
   const b = await readBody(req);
   send(res, 200, await acceptPayRequest(who.userId, params.id, b.idempotency_key, b.amount_paise));
 }));
+router.post('/api/notifications/:id/read', auth(async (req, res, { who, params }) => send(res, 200, await markRead(who.userId, params.id))));
 router.get('/api/notifications', auth(async (req, res, { who }) => send(res, 200, { notifications: await listNotifications(who.userId) })));
 
 router.get('/api/circles', auth(async (req, res, { who }) => send(res, 200, { circles: await listCircles(who.userId) })));

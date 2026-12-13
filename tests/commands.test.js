@@ -90,3 +90,9 @@ test('"send to Ram" opens sending without the word money, and other things sent 
   assert.equal(detectCommandFor('राम को भेजो', 'hi')?.go, 'send');
   for (const text of ['send a message to my circle', 'send voice note', 'send the invite code']) assert.notEqual(detectCommandFor(text, 'en')?.go, 'send', text);
 });
+
+test('"I was scammed" stops payments from any screen, in every language', () => {
+  for (const [lang, text] of [['en', 'I was scammed'], ['en', 'someone cheated me, open my family'], ['hi', 'मेरे साथ धोखा हुआ'], ['ta', 'என்னை ஏமாற்றிவிட்டார்கள்'], ['bn', 'আমি ঠকে গেছি প্রতারণা'], ['kn', 'ನನಗೆ ಮೋಸ ಆಗಿದೆ'], ['ml', 'എന്നെ പറ്റിച്ചു തട്ടിപ്പ്'], ['mr', 'माझी फसवणूक झाली'], ['te', 'నన్ను మోసం చేశారు']])
+    assert.deepEqual(detectCommandFor(text, lang), { do: 'scam' }, text);
+  assert.notEqual(detectCommandFor('pay the mosambi juice shop', 'en')?.do, 'scam');
+});

@@ -22,6 +22,9 @@ test.before(async () => {
     sessions: await import('../server/auth/sessions.js'),
     bills: await import('../server/bills/saved-bills.js'),
     orders: await import('../server/payments/orders.js'),
+    merchants: await import('../server/payments/merchants.js'),
+    risk: await import('../server/payments/risk.js'),
+    userReminders: await import('../server/reminders/user-reminders.js'),
     state: await import('../server/payments/state.js'),
     safety: await import('../server/safety/safety.js'),
     family: await import('../server/family/family.js'),
@@ -327,6 +330,167 @@ test('ask a helper to pay: not a viewer, one request, the amount they saw, never
   await m.orders.startUpi(he.mem.id, orderId); await m.orders.demoComplete(he.mem.id, orderId, 'success');
   const h = await m.orders.history(elder.id);
   assert.equal(h.items[0].paidByFamily, true); assert.equal(h.items[0].state, 'BILL_CONFIRMED'); assert.equal(h.paidPaise, 0);
+});
+
+test('pay requests: decline, take back, 7-day expiry, and status on both sides', { skip }, async () => {
+  const elder = await user('9000000047'); const stranger = await user('9000000049');
+  const he = await linked(elder, '9000000048', 'helper'); await m.family.confirmLink(elder.id, he.linkId);
+  const f = await billOf(elder, 'water');
+  const ask = () => m.family.createPayRequest(elder.id, { saved_bill_id: f.savedBillId, helper_id: he.mem.id });
+  const status = async (id, who = 'elder') => (who === 'elder' ? await m.family.listAskedRequests(elder.id) : await m.family.listPayRequests(he.mem.id)).find(r => r.id === id).status;
+  // Declined: the elder sees it, it cannot be paid or declined again, and others cannot touch it.
+  const r1 = await ask();
+  await rejects(m.family.declinePayRequest(stranger.id, r1.id), 'not_found');
+  await rejects(m.family.declinePayRequest(elder.id, r1.id), 'not_found');
+  await m.family.declinePayRequest(he.mem.id, r1.id);
+  assert.equal(await status(r1.id), 'declined'); assert.equal(await status(r1.id, 'helper'), 'declined');
+  await rejects(m.family.declinePayRequest(he.mem.id, r1.id), 'not_found');
+  await rejects(m.family.acceptPayRequest(he.mem.id, r1.id, 'k', f.amountPaise), 'not_found');
+  // Taken back by the elder only.
+  const r2 = await ask(); assert.notEqual(r2.id, r1.id);
+  await rejects(m.family.cancelPayRequest(he.mem.id, r2.id), 'not_found');
+  await m.family.cancelPayRequest(elder.id, r2.id);
+  assert.equal(await status(r2.id, 'helper'), 'cancelled');
+  // Nobody answered in 7 days: closed, cannot be paid, and asking again makes a new request.
+  const r3 = await ask();
+  await m.pool.query("UPDATE pay_requests SET created_at = now() - interval '8 days' WHERE id = $1", [r3.id]);
+  assert.equal(await status(r3.id), 'expired');
+  await rejects(m.family.acceptPayRequest(he.mem.id, r3.id, 'k', f.amountPaise), 'not_found');
+  await rejects(m.family.declinePayRequest(he.mem.id, r3.id), 'not_found');
+  const r4 = await ask(); assert.notEqual(r4.id, r3.id);
+  // Paid: both sides see it.
+  const { orderId } = await m.family.acceptPayRequest(he.mem.id, r4.id, 'k4', f.amountPaise);
+  assert.equal(await status(r4.id), 'accepted');
+  await m.orders.startUpi(he.mem.id, orderId); await m.orders.demoComplete(he.mem.id, orderId, 'success');
+  assert.equal(await status(r4.id), 'paid'); assert.equal(await status(r4.id, 'helper'), 'paid');
+  // A stranger sees none of the elder's requests.
+  assert.deepEqual(await m.family.listAskedRequests(stranger.id), []);
+});
+
+test('saved shops: save once, masked, changed QR warned, every payment rule applies, only the owner', { skip }, async () => {
+  const u = await user('9000000050'); const other = await user('9000000051');
+  const qr = 'upi://pay?pa=ramstores@okaxis&pn=Ram%20Stores';
+  await rejects(m.merchants.addMerchant(u.id, { qr: 'https://x.example/pay', nickname: 'Grocery' }), 'bad_qr');
+  await rejects(m.merchants.addMerchant(u.id, { qr, nickname: ' ' }), 'bad_nickname');
+  const s = await m.merchants.addMerchant(u.id, { qr, nickname: 'Grocery shop' });
+  assert.equal(s.vpa, 'ra••••••@okaxis'); assert.equal(s.payeeName, 'Ram Stores');
+  assert.equal((await m.merchants.addMerchant(u.id, { qr, nickname: 'Again' })).id, s.id); // same QR, saved once
+  // A different UPI ID under the same name needs the person to confirm.
+  const swapped = 'upi://pay?pa=someoneelse@ybl&pn=Ram%20Stores';
+  await rejects(m.merchants.addMerchant(u.id, { qr: swapped, nickname: 'grocery shop' }), 'upi_changed');
+  // Another person cannot see, rename, remove or pay this shop.
+  assert.deepEqual(await m.merchants.listMerchants(other.id), []);
+  await rejects(m.merchants.renameMerchant(other.id, s.id, { nickname: 'Mine' }), 'not_found');
+  await rejects(m.merchants.removeMerchant(other.id, s.id), 'not_found');
+  const pay = (who, extra = {}) => m.orders.createOrder(who.id, who.dev, { kind: 'merchant', merchant_id: s.id, amount_paise: 15000, idempotency_key: 'shop-' + (++n) + '-xxxx',
+    consent: { utterance: 'haan', lang: 'hi', amount_paise: 15000, scam_answer: 'no', ...extra } });
+  await rejects(pay(other), 'not_found');
+  await rejects(pay(u, { utterance: 'ruko' }), 'no_consent');
+  await rejects(pay(u, { scam_answer: undefined }), 'scam_question'); // first payment to this shop
+  // The UPI link goes straight to the shop with the amount; BolPay holds no money.
+  const o = await pay(u);
+  const { intentLink, direct } = await m.orders.startUpi(u.id, o.id);
+  assert.equal(direct, true); assert.match(intentLink, /^upi:\/\/pay\?pa=ramstores%40okaxis&pn=Ram\+Stores&am=150\.00&cu=INR/);
+  await rejects(m.orders.merchantResult(other.id, o.id, true), 'not_found');
+  await m.orders.merchantResult(u.id, o.id, true);
+  await rejects(m.orders.merchantResult(u.id, o.id, true), 'not_found'); // answered once
+  const h = await m.orders.history(u.id);
+  assert.equal(h.items[0].biller, 'Grocery shop'); assert.equal(h.items[0].state, 'RECEIVED_CONFIRMED');
+  // Stop all payments blocks shops too.
+  await m.safety.stopAll(u.id);
+  await rejects(pay(u), 'payments_stopped');
+  // Removed shops cannot be paid.
+  await m.merchants.removeMerchant(u.id, s.id);
+  assert.deepEqual(await m.merchants.listMerchants(u.id), []);
+});
+
+test('pay for family without being asked: helpers only, amount seen, never twice, elder told after', { skip }, async () => {
+  const elder = await user('9000000052');
+  const he = await linked(elder, '9000000053', 'helper'); await m.family.confirmLink(elder.id, he.linkId);
+  const vi = await linked(elder, '9000000054', 'viewer'); await m.family.confirmLink(elder.id, vi.linkId);
+  const unconfirmed = await linked(elder, '9000000055', 'helper');
+  const f = await billOf(elder, 'electricity');
+  const pay = (who, key, amount = f.amountPaise) => m.family.payForElder(who, { elder_id: elder.id, saved_bill_id: f.savedBillId, idempotency_key: key, amount_paise: amount });
+  // Only a confirmed helper or approver sees the bills or pays.
+  await rejects(m.family.elderBills(vi.mem.id, elder.id), 'not_found');
+  await rejects(m.family.elderBills(unconfirmed.mem.id, elder.id), 'not_found');
+  await rejects(pay(vi.mem.id, 'key-viewer-1'), 'not_found');
+  await rejects(pay(unconfirmed.mem.id, 'key-unconf-1'), 'not_found');
+  assert.ok((await m.family.elderBills(he.mem.id, elder.id)).some(b => b.id === String(f.savedBillId)));
+  await rejects(pay(he.mem.id, 'key-amount-1', f.amountPaise + 100), 'amount_changed');
+  // A double tap is one order; a second payment while it is open is refused.
+  const [a, b] = await Promise.all([pay(he.mem.id, 'key-double-1'), pay(he.mem.id, 'key-double-1')]).catch(e => [e, e]);
+  if (a instanceof Error) assert.equal(a.code ?? a.error, 'already_paid'); else assert.equal(a.orderId, b.orderId);
+  const { orderId } = a instanceof Error ? b : a;
+  await rejects(pay(he.mem.id, 'key-again-1'), 'already_paid');
+  // Paid from the helper's phone: the elder is told after, and it is not the elder's own spending.
+  await m.orders.startUpi(he.mem.id, orderId); await m.orders.demoComplete(he.mem.id, orderId, 'success');
+  const notes = (await m.pool.query("SELECT kind FROM notifications WHERE user_id = $1 AND kind = 'paid_for_you'", [elder.id])).rows;
+  assert.equal(notes.length, 1);
+  // It waits on the elder's Home until they open it; nobody else can mark it read.
+  const waitingFor = async () => (await m.notify.listNotifications(elder.id)).filter(x => x.kind === 'paid_for_you' && x.waiting).length;
+  const note = (await m.notify.listNotifications(elder.id)).find(x => x.kind === 'paid_for_you');
+  assert.equal(await waitingFor(), 1);
+  await m.notify.markRead(he.mem.id, note.id); assert.equal(await waitingFor(), 1);
+  await m.notify.markRead(elder.id, note.id); assert.equal(await waitingFor(), 0);
+  const h = await m.orders.history(elder.id);
+  assert.equal(h.items[0].paidByFamily, true); assert.equal(h.paidPaise, 0);
+  await rejects(pay(he.mem.id, 'key-after-1'), 'already_paid'); // paid this month already
+});
+
+test('risk warnings: plain rules on the person\'s own records, no false alarm on a normal repeat shop', { skip }, async () => {
+  const u = await user('9000000056'); const other = await user('9000000057');
+  const shop = await m.merchants.addMerchant(u.id, { qr: 'upi://pay?pa=dairy12@ybl&pn=Dairy', nickname: 'Dairy' });
+  const rules = async (who, amount, extra = {}) => (await m.risk.assessRisk(who.id, { kind: 'merchant', merchant_id: shop.id, amount_paise: amount, ...extra })).warnings.map(w => w.rule);
+  assert.deepEqual(await rules(u, 5000), ['new_recipient']);
+  assert.deepEqual(await rules(u, 600000), ['new_recipient', 'large_amount']);
+  // Pay the shop three times: a normal amount to a known shop now has no warning at all.
+  const payShop = async amount => {
+    const o = await m.orders.createOrder(u.id, u.dev, { kind: 'merchant', merchant_id: shop.id, amount_paise: amount, idempotency_key: 'risk-' + (++n) + '-xxxx', consent: { utterance: 'haan', lang: 'hi', amount_paise: amount, scam_answer: 'no' } });
+    await m.orders.startUpi(u.id, o.id); await m.orders.merchantResult(u.id, o.id, true);
+  };
+  await m.pool.query("UPDATE orders SET created_at = now() - interval '2 days' WHERE user_id = $1", [u.id]);
+  for (const a of [4000, 5000, 6000]) { await payShop(a); await m.pool.query("UPDATE orders SET created_at = now() - interval '2 days' WHERE user_id = $1", [u.id]); }
+  assert.deepEqual(await rules(u, 4500), []);
+  await payShop(4500);
+  assert.deepEqual(await rules(u, 4500), ['repeat_payment']);   // same amount, same shop, today
+  assert.deepEqual(await rules(u, 30000), ['unusual_amount']);  // more than 3x the usual
+  // Another person's records are never used: for them this shop is unknown and has no history.
+  assert.deepEqual(await rules(other, 4500), ['new_recipient']);
+  await rejects(m.risk.recordRiskChoice(u.id, { rules: ['made_up'], choice: 'continue' }), 'bad_choice');
+  assert.deepEqual(await m.risk.recordRiskChoice(u.id, { rules: ['repeat_payment'], choice: 'cancel' }), { ok: true });
+});
+
+test('bill reminders: owner only, checked input, sent once per due date, pause and done', { skip }, async () => {
+  const u = await user('9000000058'); const other = await user('9000000059');
+  const R = m.userReminders;
+  await rejects(R.createReminder(u.id, { title: 'Electricity', day_of_month: 31 }), 'bad_date');
+  await rejects(R.createReminder(u.id, { title: 'Electricity', day_of_month: 5, once_date: '2099-01-01' }), 'bad_date');
+  await rejects(R.createReminder(u.id, { title: 'x', day_of_month: 5 }), 'bad_title');
+  const r = await R.createReminder(u.id, { title: 'Electricity bill', category: 'electricity', day_of_month: 5, lead_days: 2 });
+  assert.equal(r.userEntered, true);
+  // Another person cannot see or change it.
+  assert.deepEqual(await R.listReminders(other.id), []);
+  await rejects(R.updateReminder(other.id, r.id, { title: 'Mine' }), 'not_found');
+  await rejects(R.setReminderState(other.id, r.id, 'delete'), 'not_found');
+  // Sent once for a due date, and only to its owner; the notice has no amount or number in it.
+  const sendOn = day => m.pool.getPool().connect().then(async c => { try { return await R.sendUserReminders(c, day); } finally { c.release(); } });
+  const notes = async () => (await m.pool.query("SELECT body FROM notifications WHERE user_id = $1 AND kind = 'user_reminder'", [u.id])).rows;
+  await sendOn('2027-01-02'); assert.equal((await notes()).length, 0);   // too early
+  await sendOn('2027-01-03'); await sendOn('2027-01-03'); await sendOn('2027-01-04');
+  assert.equal((await notes()).length, 1);
+  assert.doesNotMatch((await notes())[0].body, /\d/);
+  // Paused: nothing is sent. Done: listed as done, and "done" never says paid.
+  await R.setReminderState(u.id, r.id, 'pause');
+  assert.equal((await R.listReminders(u.id))[0].status, 'paused');
+  await R.setReminderState(u.id, r.id, 'resume');
+  await R.setReminderState(u.id, r.id, 'done');
+  assert.ok(['done', 'upcoming'].includes((await R.listReminders(u.id))[0].status));
+  // Changing the day starts fresh.
+  const moved = await R.updateReminder(u.id, r.id, { day_of_month: 10 });
+  assert.equal(moved.dayOfMonth, 10); assert.notEqual(moved.status, 'done');
+  await R.setReminderState(u.id, r.id, 'delete');
+  assert.deepEqual(await R.listReminders(u.id), []);
 });
 
 test('complaints: only where money may have moved, one open per order', { skip }, async () => {

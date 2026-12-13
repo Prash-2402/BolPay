@@ -13,7 +13,9 @@ const SPOKEN = {
 };
 // Found in the app's own code, so a new line only has to be written once, in English.
 const blank = () => ({ MORE: Object.fromEntries(NEW.map(l => [l, { spoken: {}, labels: {}, items: {} }])), NEW_SPOKEN: { en: SPOKEN }, SCREEN_EXTRA: {}, QUIZ_EXTRA: { ml: [], mr: [], te: [] } });
-const save = d => writeFileSync(FILE, '// Made by scripts/translate.js. Machine translations: a native speaker should check each language.\n' + Object.entries(d).map(([k, v]) => 'export const ' + k + ' = ' + JSON.stringify(v, null, 1) + ';').join('\n') + '\n');
+// Another program, such as Metro, can hold the file for a moment.
+const write = (file, text, tries = 20) => { try { writeFileSync(file, text); } catch (e) { if (!tries) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250); write(file, text, tries - 1); } };
+const save = d => write(FILE, '// Made by scripts/translate.js. Machine translations: a native speaker should check each language.\n' + Object.entries(d).map(([k, v]) => 'export const ' + k + ' = ' + JSON.stringify(v, null, 1) + ';').join('\n') + '\n');
 if (!existsSync(FILE)) save(blank());
 const data = { ...blank(), ...structuredClone({ ...(await import('../shared/translations.js')) }) };
 data.NEW_SPOKEN.en = SPOKEN;

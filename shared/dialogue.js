@@ -2,7 +2,7 @@
 // No DOM, no timers, no network. Input: (ctx, event). Output: { ctx, say, effects, listen }.
 //   say:     [{ key, vars, varied }]  -> the adapter turns these into text with t()/varied() and speaks them
 //   effects: [{ type, ... }]          -> fetchBill {intent, amount?}, createOrder {intent, amount, consentText},
-//                                        paidTotal {last, intent} (what was paid this or last month), familyAlert {...}, askAI (adapter-side, see needsAi)
+//                                        paidTotal {last, intent} (what was paid this or last month), stopAll (lock payments now), familyAlert {...}, askAI (adapter-side, see needsAi)
 //   listen:  true when the app should listen for an answer next
 // Events:
 //   { type:'heard', text, ai? }   ai = checked assistant result or null (adapter calls needsAi() first)
@@ -13,7 +13,7 @@
 //   { type:'paidTotal', rupees }  answer to the paidTotal effect; null when it could not be read
 //   { type:'lang', lang }
 // Safety: only the user's own clear yes moves CONFIRM_PAY/SHOCK_CONFIRM to createOrder. The AI can only stop.
-import { detectIntent, detectLanguageName, detectScript, looksMarathi, romanHint, tokens, detectYesNo, detectCommand, detectRetry, hasAmountWord, pinDigits, afterCorrection, chosenAmount, mentionsAmount, detectPaidQuestion } from './nlu.js';
+import { detectIntent, detectLanguageName, detectScript, looksMarathi, romanHint, tokens, detectYesNo, detectCommand, detectScam, detectRetry, hasAmountWord, pinDigits, afterCorrection, chosenAmount, mentionsAmount, detectPaidQuestion } from './nlu.js';
 import { unusual } from './billers.js';
 
 export const STATES = ['IDLE', 'ASK_BILL', 'CONFIRM_INTENT', 'ASK_AMOUNT', 'FETCHING', 'CONFIRM_PAY', 'SHOCK_CONFIRM', 'PROCESSING', 'PAY_FAILED', 'DONE_ASK_MORE', 'REMINDER'];
@@ -131,6 +131,8 @@ function heard(ctx0, text0, ai) {
   // "How much did I pay this month?" only reads history; it is never heard as an answer while paying.
   const asked = choosing && detectPaidQuestion(text);
   if (asked) { const r = out({ ...setState(ctx, 'DONE_ASK_MORE'), ...freshBill(), asked }); r.effects.push({ type: 'paidTotal', ...asked }); return withPre(r); }
+  // Fraud comes first, in every state: stop all payments, then show where to get help.
+  if (detectScam(text)) { const r = out(setState({ ...ctx, failCount: 0 }, 'IDLE')); r.say = [{ key: 'scamStop' }]; r.listen = false; r.effects.push({ type: 'stopAll' }); return withPre(r); }
   const command = detectCommand(text);
   const cmd = choosing && command !== 'stop' && detectIntent(text) ? null : command;
   const retry = ctx.state === 'PAY_FAILED' && cmd === 'repeat' && !mentionsAmount(text) && detectRetry(text, ctx.lang);

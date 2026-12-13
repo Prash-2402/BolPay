@@ -3,8 +3,9 @@ import { getPool, hasDb } from '../db/pool.js';
 import { notify } from '../notify/notify.js';
 import { purgeOld } from '../db/rate-limits.js';
 import { pollPending } from '../payments/orders.js';
+import { sendUserReminders } from './user-reminders.js';
 
-const LOCKS = { reminders: 7101, expire: 7102, purge: 7103, checkins: 7104, poll: 7105 };
+const LOCKS = { reminders: 7101, expire: 7102, purge: 7103, checkins: 7104, poll: 7105, userReminders: 7106 };
 
 async function withLock(id, fn) {
   const c = await getPool().connect();
@@ -65,6 +66,7 @@ async function missedCheckins(c) {
 export async function tick(now = new Date()) {
   const { h, m } = istNow(now);
   if (h === 9 && m === 0) await withLock(LOCKS.reminders, billReminders);
+  if (h === 9 && m === 0) await withLock(LOCKS.userReminders, c => sendUserReminders(c));
   if (h === 20 && m === 0) await withLock(LOCKS.checkins, missedCheckins);
   if (m % 10 === 0) await withLock(LOCKS.expire, expireOrders);
   await withLock(LOCKS.poll, () => pollPending());

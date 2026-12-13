@@ -54,7 +54,7 @@ export function useConfirmTalk(lang: string, options: Options) {
         if (texts.length) quiet = 0;
         // Only a plain "go somewhere" counts here, and never together with a yes.
         const command: any = texts.length && !detectYesNo(texts[0], r.ctx.lang) ? detectCommandFor(texts[0], r.ctx.lang) : null;
-        if (command && (command.go && command.go !== 'recharge' || command.do === 'back' || command.do === 'stopPayments')) { talk.stop(); await runCommand(command); return; }
+        if (command && (command.go && command.go !== 'recharge' || command.do === 'back' || command.do === 'stopPayments' || command.do === 'scam')) { talk.stop(); await runCommand(command); return; }
         r = step(r.ctx, texts.length ? { type: 'heard', text: texts[0] } : { type: 'silence' });
       }
     } catch (e) { trace('confirm: failed', String(e)); if (talk.alive(my)) talk.stop(); }

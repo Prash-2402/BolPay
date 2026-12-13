@@ -5,6 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { useAudioRecorder } from 'expo-audio';
 import { RECORDING, speak, stopSpeaking, transcribe } from './voice';
 import { listenOnPhone, phoneCanListen } from './phone-ear';
+import { useSilent } from '../state/silent';
 
 export type Mic = 'idle' | 'listening' | 'thinking' | 'speaking';
 const RECORD_MS = 8000; // the recorder cannot tell when someone stops talking
@@ -26,6 +27,8 @@ export function useTalk(lang: string) {
       finish: () => open.current?.done(), // "I have finished talking"
       say: async (my: number, line: string, inLang: string, slow = false) => {
         if (!alive(my)) return false;
+        // Silent mode: the reply is already on screen; give a moment to read it instead of speaking.
+        if (useSilent.getState().on) { await new Promise(done => setTimeout(done, 1200 + line.length * 25)); return alive(my); }
         setMic('speaking');
         return (await speak(line, inLang, slow)) && alive(my);
       },

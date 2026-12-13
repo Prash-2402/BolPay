@@ -13,10 +13,12 @@ const r = spawnSync('npx', ['expo', 'export', '--platform', 'web', '--output-dir
 });
 if (r.status) process.exit(r.status);
 
+// Windows can hold a new folder for a moment, so a rename is tried again.
+const move = (from, to, tries = 40) => { try { renameSync(path.join(out, from), path.join(out, to)); } catch (e) { if (!tries) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250); move(from, to, tries - 1); } };
 // Fonts come out in a folder named node_modules, which Git and Docker both leave out. Give it another name.
 const files = readdirSync(out, { recursive: true, withFileTypes: true }).filter(f => f.isFile() && /\.(js|html|json|css)$/.test(f.name)).map(f => path.join(f.parentPath, f.name));
 // The scripts change after Expo named them, so they get their own folder too: browsers keep them for a year.
 const renames = [['assets/node_modules/', 'assets/packages/'], ['_expo/static/js/web/', '_expo/static/js/site/']];
 for (const file of files) { const text = readFileSync(file, 'utf8'); writeFileSync(file, renames.reduce((t, [from, to]) => t.replaceAll(from, to), text)); }
-renameSync(path.join(out, '_expo/static/js/web'), path.join(out, '_expo/static/js/site'));
-renameSync(path.join(out, 'assets/node_modules'), path.join(out, 'assets/packages'));
+move('_expo/static/js/web', '_expo/static/js/site');
+move('assets/node_modules', 'assets/packages');

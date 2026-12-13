@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { BigButton, Choice, Notice, Row, Screen, Section, useL } from '../components/ui';
 import { VoiceCheck } from '../components/voice-check';
+import { useSilent } from '../state/silent';
 import { useAction } from '../components/use-action';
 import { LANGS, useSession } from '../state/session';
 import { chosenVoice, phoneVoices, speak, stopSpeaking } from '../voice/voice';
@@ -11,11 +12,13 @@ import { api } from '../api/client';
 import { VOICES, writeChoice } from '../../../shared/voices.js';
 import { screenText } from '../../../shared/screens.js';
 
+const SILENT = [['aloud', 'Yes, speak aloud'], ['silent', 'No, only show on screen']] as const;
 const SPEEDS = [['normal', 'Normal'], ['slow', 'Slow']] as const;
 const SIZES = [[1, 'Normal'], [2, 'Large'], [3, 'Very large']] as const;
 
 export default function Settings() {
   const { me, lang, saveProfile } = useSession();
+  const silent = useSilent();
   const { message, run } = useAction();
   useEffect(() => () => stopSpeaking(), []);
   const L = useL(), [voices, setVoices] = useState<(readonly [string, string])[]>([]), [blocked, setBlocked] = useState<any[]>([]);
@@ -43,6 +46,8 @@ export default function Settings() {
       {voices.length ? <View style={{ gap: 8 }}><Section>Voice</Section>
         <Choice options={voices} value={chosenVoice(lang) || voices[0][0]} onChange={useVoice} />
         <BigButton icon="play" label="Play a sample" kind="quiet" onPress={() => { speak(L('I will speak like this.'), lang).catch(() => {}); }} /></View> : null}
+      <Section>Speak replies aloud</Section>
+      <Choice options={SILENT} value={silent.on ? 'silent' : 'aloud'} onChange={v => silent.set(v === 'silent')} />
       <Section>How fast BolPay speaks</Section>
       <Choice options={SPEEDS} value={me?.profile.voiceSpeed ?? 'normal'} onChange={voiceSpeed => choose({ voiceSpeed })} />
       <Section>Numbers</Section>

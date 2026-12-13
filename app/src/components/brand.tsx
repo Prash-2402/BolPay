@@ -7,6 +7,8 @@ import { colors, fonts } from '../theme';
 const ICONS = {
   mic: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V22m-4 0h8"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  sound: '<path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/>',
+  muted: '<path d="M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6"/>',
   question: '<circle cx="12" cy="12" r="9"/><path d="M9.300 9.500a2.700 2.700 0 1 1 3.900 2.400c-.8.400-1.200.9-1.200 1.800m0 3h.01"/>',
   play: '<path d="M7 4v16l13-8z"/>',
   arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
@@ -34,7 +36,9 @@ const ICONS = {
   heart: '<path d="M12 20C5 15 3 12 3 8.500a4.500 4.500 0 0 1 9-1 4.500 4.500 0 0 1 9 1c0 3.500-2 6.500-9 11.500z"/>',
   thumb: '<path d="M7 11v9H3v-9zm0 0 4-8c2 0 3 1 3 3l-.5 4H19c1.500 0 2 1 2 2l-1.500 6c-.3 1.200-1 2-2.500 2H7"/>',
   settings: '<path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/>',
-  flag: '<path d="M5 21V4h13l-3 4 3 4H5"/>'
+  flag: '<path d="M5 21V4h13l-3 4 3 4H5"/>',
+  shop: '<path d="M3 9 5 4h14l2 5M3 9h18M3 9c0 2 1.500 3 3 3s3-1 3-3c0 2 1.500 3 3 3s3-1 3-3c0 2 1.500 3 3 3s3-1 3-3M5 12v8h14v-8M10 20v-5h4v5"/>',
+  qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M17 20h4M20 17v3"/>'
 };
 export type IconName = keyof typeof ICONS;
 

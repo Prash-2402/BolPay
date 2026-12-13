@@ -104,3 +104,8 @@ test('touch targets are at least 56 dp, and icon-only buttons have a name', () =
     for (const tag of text.match(/<Pressable\b[\s\S]*?(?:[^=]>)/g) ?? []) assert.match(tag, /accessibilityRole/, file + ': ' + tag.slice(0, 80));
   }
 });
+
+test('no translated word has English letters mixed into it', () => {
+  const indian = '\\p{Script=Devanagari}\\p{Script=Tamil}\\p{Script=Bengali}\\p{Script=Kannada}\\p{Script=Malayalam}\\p{Script=Telugu}', mixed = new RegExp(`[${indian}][a-zA-Z]|[a-zA-Z][${indian}]`, 'u');
+  for (const [en, lines] of Object.entries(SCREEN_LINES)) for (const line of lines) assert.doesNotMatch((line ?? '').replace(/\{\w+\}/g, ' ').replace(/BolPay|UPI|SMS|OTP|PIN|QR|BPL|ID|myScheme|Circle/g, ' '), mixed, en);
+});

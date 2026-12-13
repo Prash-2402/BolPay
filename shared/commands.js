@@ -1,6 +1,6 @@
 // What a person wants to open or change, said in any of the eight languages. Commands only move around the app or carry
 // details to a screen. Nothing here can approve a payment: every screen still asks for its own clear yes.
-import { tokens, normalize, detectIntent, detectLanguageName, detectQrRequest, detectYesNo, chosenAmount } from './nlu.js';
+import { tokens, normalize, detectIntent, detectLanguageName, detectQrRequest, detectYesNo, chosenAmount, detectScam } from './nlu.js';
 
 const starts = list => { const words = tokens(list); return new RegExp('^(?:' + words.join('|') + ')', 'u'); };
 const SHOW = starts(`show open go see view read take dikha dikhao khol kholo le chalo दिखा खोल जाओ जाना चलो देख पढ़ सुना ತೋರಿಸ ತೆರೆ ಹೋಗ ನೋಡ ಓದ காட்ட திற போக செல் பார் படி দেখা দেখাও খোল যাও যাব পড়
@@ -42,10 +42,11 @@ export const COMMAND_NAMES = [...Object.keys(PLACES), 'bills', 'send', 'recharge
 
 // Returns null when it is not a command, so the caller can treat the words as an answer instead.
 //   { go: 'family' } · { go: 'recharge', operator, amount } · { go: 'send', amount, words }
-//   { do: 'back' | 'stopPayments' | 'bigger' | 'smaller' } · { do: 'language', lang }
+//   { do: 'scam' | 'back' | 'stopPayments' | 'bigger' | 'smaller' } · { do: 'language', lang }
 export function detectCommandFor(value, lang) {
   const text = normalize(value), words = tokens(text), has = p => words.some(w => p.test(w));
   if (!words.length) return null;
+  if (detectScam(text)) return { do: 'scam' }; // before everything else: payments stop at once, without asking
   if (has(STOP) && has(PAYMENTS) && has(ALL)) return { do: 'stopPayments' };
   if (has(TEXT) && has(BIG)) return { do: 'bigger' };
   if (has(TEXT) && has(SMALL)) return { do: 'smaller' };
