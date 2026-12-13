@@ -21,6 +21,9 @@ export const MESSAGE = {
   BILL_CONFIRMED: 'state.billConfirmed', SENT_UNVERIFIED: 'state.sentUnverified', RECEIVED_CONFIRMED: 'state.received'
 };
 
+// After scanning a code the other person is a shop or a friend, not family.
+export const SCAN_MESSAGE = { SENT_UNVERIFIED: 'state.scanSent', RECEIVED_CONFIRMED: 'state.scanReceived', DISPUTED: 'state.scanDisputed' };
+
 export const canMove = (from, to) => (NEXT[from] || []).includes(to);
 
 // Runs inside the caller's transaction (client). Duplicate provider events are ignored.

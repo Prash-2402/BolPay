@@ -7,6 +7,7 @@ import { api } from '../../api/client';
 import { loadBills } from '../../api/bills';
 import { Screen, BigButton, Body, Field, IconButton, PracticeBanner, Row, Section, billName, rupees, useL, useT, useType } from '../../components/ui';
 import { Icon, IconName, Logo, ScriptWall } from '../../components/brand';
+import { scanner } from '../../components/scanner';
 import { useSession } from '../../state/session';
 import { colors, fonts, space } from '../../theme';
 import { SpeechUnavailable, micAllowed, prepare } from '../../voice/voice';
@@ -154,6 +155,8 @@ export default function Home() {
         <View style={s.below}>
           {typing ? <><Field label="Type what you would say" value={text} onChangeText={setText} onSubmitEditing={send} returnKeyType="send" /><BigButton label="Send" disabled={!text.trim()} onPress={send} /></> : null}
           {requests}
+          {scanner ? <Row icon="send" title="Scan and pay" onPress={() => router.push('/scan')} /> : null}
+          <Row icon="money" title="Get paid" detail="Show a code that anyone can scan" onPress={() => router.push('/get-paid')} />
           {due.length ? <Section>Bills to pay</Section> : null}
           {due.map(b => <Row key={b.id} icon={b.category as IconName} title={billName(lang, b.category)} detail={b.dueDate ? L('Due {date}', { date: formatDate(lang, new Date(b.dueDate)) }) : b.biller}
             right={b.amountPaise != null ? rupees(b.amountPaise) : undefined} onPress={() => router.push({ pathname: '/pay/[billId]', params: { billId: b.id } })} />)}

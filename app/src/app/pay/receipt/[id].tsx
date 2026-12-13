@@ -17,9 +17,16 @@ export default function Receipt() {
   const lang = useSession(s => s.lang), t = useT(), L = useL(), ty = useType();
   const [o, setO] = useState<any>(null);
   useEffect(() => {
-    let live = true;
-    api('/api/orders/' + id).then(x => { if (live) { setO(x); if (!from && x.message) speak(t(x.message), lang).catch(() => {}); } }).catch(() => {});
-    return () => { live = false; stopSpeaking(); };
+    let live = true, last = '';
+    const load = () => api('/api/orders/' + id).then(x => {
+      if (!live || x.state === last) return;
+      last = x.state; setO(x);
+      if (!from && x.message) speak(t(x.message), lang).catch(() => {});
+      if (!['SENT_UNVERIFIED', 'UPI_PENDING'].includes(x.state)) clearInterval(timer);
+    }).catch(() => {});
+    const timer = setInterval(load, 3000); // the other person may confirm while this is open
+    load();
+    return () => { live = false; clearInterval(timer); stopSpeaking(); };
   }, [id]);
   const paid = o && ['BILL_CONFIRMED', 'RECEIVED_CONFIRMED'].includes(o.state);
   const small = { fontSize: ty.small, lineHeight: ty.small * 1.5 };

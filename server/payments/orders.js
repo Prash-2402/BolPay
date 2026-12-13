@@ -2,7 +2,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { query, tx } from '../db/pool.js';
 import { HttpError } from '../http/errors.js';
-import { transition, MESSAGE } from './state.js';
+import { transition, MESSAGE, SCAN_MESSAGE } from './state.js';
 import { detectYesNo } from '../../shared/nlu.js';
 import { paidPaise } from '../../shared/money.js';
 import { audit } from '../audit/audit.js';
@@ -10,12 +10,14 @@ import { billProvider } from '../bills/saved-bills.js';
 import { planById } from '../bills/recharge.js';
 import * as demoPay from './providers/demo.js';
 import * as cashfreePay from './providers/cashfree.js';
+import { checkScan, direct } from '../scan/scan.js';
 import { notifyFamily, notify } from '../notify/notify.js';
 
 export const SCAM_QUESTION_PAISE = 500000;      // ₹5,000 (Default)
 export const NEW_DEVICE_HOLD_MS = 24 * 3600000; // Default
 
 export function paymentProvider(kind) {
+  if (kind === 'scan') return direct; // a real code: the money goes through the person's own UPI app
   const name = process.env.PAYMENT_PROVIDER || 'demo';
   if (name === 'demo') return demoPay;
   if (name === 'cashfree') {
@@ -53,7 +55,7 @@ export async function payReady(userId, deviceId) { await checkCanPay({ query }, 
 
 export async function createOrder(userId, deviceId, body) {
   const kind = body.kind;
-  if (!['bill', 'family', 'recharge'].includes(kind)) throw new HttpError(400, 'bad_kind');
+  if (!['bill', 'family', 'recharge', 'scan'].includes(kind)) throw new HttpError(400, 'bad_kind');
   const amountPaise = Number(body.amount_paise);
   if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) throw new HttpError(400, 'bad_amount');
   const key = String(body.idempotency_key || '');
@@ -70,7 +72,7 @@ export async function createOrder(userId, deviceId, body) {
 
     const p = await checkCanPay(c, userId, deviceId, 'FOR UPDATE');
 
-    let savedBillId = null, payeeId = null, firstTime = false;
+    let savedBillId = null, payeeId = null, scanId = null, firstTime = false;
     if (kind === 'bill') {
       savedBillId = body.saved_bill_id;
       const s = (await c.query('SELECT id FROM saved_bills WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL', [savedBillId, userId])).rows[0];
@@ -83,6 +85,8 @@ export async function createOrder(userId, deviceId, body) {
       const first = consent.first_yes;
       if (f.unusual && (typeof first?.utterance !== 'string' || detectYesNo(first.utterance, first.lang) !== 'yes')) throw new HttpError(409, 'second_yes_needed', 'This bill is much higher than last month. Please hear it again and say yes twice.');
       firstTime = !(await c.query("SELECT 1 FROM orders WHERE saved_bill_id = $1 AND state = 'BILL_CONFIRMED' LIMIT 1", [savedBillId])).rows.length;
+    } else if (kind === 'scan') {
+      ({ scanId, firstTime } = await checkScan(c, userId, body.scan_id, amountPaise));
     } else if (kind === 'recharge') {
       // Rule 2 for recharges: the amount must be the plan's price.
       const plan = planById(String(body.plan_id || ''));
@@ -109,7 +113,7 @@ export async function createOrder(userId, deviceId, body) {
 
     const needsApproval = p.approver_limit_paise != null && amountPaise > Number(p.approver_limit_paise);
     const consentHash = createHash('sha256').update(consent.utterance + '|' + consent.lang + '|' + amountPaise).digest('hex');
-    const o = (await c.query('INSERT INTO orders (user_id, kind, saved_bill_id, payee_id, amount_paise, state, idempotency_key, plan_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [userId, kind, savedBillId, payeeId, amountPaise, 'CREATED', key, kind === 'recharge' ? String(body.plan_id) : null])).rows[0];
+    const o = (await c.query('INSERT INTO orders (user_id, kind, saved_bill_id, payee_id, amount_paise, state, idempotency_key, plan_id, scan_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [userId, kind, savedBillId, payeeId, amountPaise, 'CREATED', key, kind === 'recharge' ? String(body.plan_id) : null, scanId])).rows[0];
     await c.query("INSERT INTO payment_events (order_id, from_state, to_state, source, payload) VALUES ($1, NULL, 'CREATED', 'app', $2)", [o.id, { consentHash, lang: consent.lang, at: consent.at || null }]);
     const { state } = await transition(c, o.id, needsApproval ? 'AWAITING_SECOND_APPROVAL' : 'APPROVED', 'app');
     await audit(c, userId, 'order.created', 'order:' + o.id, { kind, amountPaise, needsApproval });
@@ -123,12 +127,12 @@ export async function createOrder(userId, deviceId, body) {
 
 export async function getOrder(userId, orderId) {
   await checkNow(userId, orderId);
-  const o = (await query(`SELECT o.*, b.name AS biller FROM orders o LEFT JOIN saved_bills s ON s.id = o.saved_bill_id LEFT JOIN billers b ON b.id = s.biller_id
+  const o = (await query(`SELECT o.*, COALESCE(b.name, sc.name) AS biller FROM orders o LEFT JOIN saved_bills s ON s.id = o.saved_bill_id LEFT JOIN billers b ON b.id = s.biller_id LEFT JOIN scans sc ON sc.id = o.scan_id
     WHERE o.id = $1 AND (o.user_id = $2 OR o.paid_by_user_id = $2)`, [orderId, userId])).rows[0];
   if (!o) throw new HttpError(404, 'not_found');
   const events = (await query('SELECT to_state, source, created_at FROM payment_events WHERE order_id = $1 ORDER BY id', [o.id])).rows;
   const receipt = (await query('SELECT id, reference, biller_ref, created_at FROM receipts WHERE order_id = $1', [o.id])).rows[0] || null;
-  return { id: String(o.id), kind: o.kind, biller: o.biller, amountPaise: Number(o.amount_paise), state: o.state, message: MESSAGE[o.state] || null,
+  return { id: String(o.id), kind: o.kind, biller: o.biller, amountPaise: Number(o.amount_paise), state: o.state, message: (o.kind === 'scan' && SCAN_MESSAGE[o.state]) || MESSAGE[o.state] || null,
     createdAt: o.created_at, timeline: events, receipt: receipt && { ...receipt, id: String(receipt.id) } };
 }
 
@@ -141,10 +145,10 @@ export async function startUpi(userId, orderId, base) {
     const p = (await c.query('SELECT payments_stopped_at FROM profiles WHERE user_id = $1', [o.user_id])).rows[0];
     if (p.payments_stopped_at) throw new HttpError(403, 'payments_stopped');
     const customer = (await c.query('SELECT id, phone FROM users WHERE id = $1', [o.paid_by_user_id || o.user_id])).rows[0];
-    const up = await paymentProvider(o.kind).createUpi(o, customer, base);
+    const up = await paymentProvider(o.kind).createUpi(o, customer, base, c);
     await c.query('UPDATE orders SET provider_order_id = $1 WHERE id = $2', [up.providerOrderId, o.id]);
     await transition(c, o.id, 'UPI_PENDING', 'app');
-    return { intentLink: up.intentLink, checkoutPath: up.checkoutPath ?? null, practice: Boolean(up.practice) };
+    return { intentLink: up.intentLink, checkoutPath: up.checkoutPath ?? null, practice: Boolean(up.practice), askResult: Boolean(up.askResult) };
   });
 }
 
@@ -191,8 +195,8 @@ export async function demoComplete(userId, orderId, result) {
 
 export async function history(userId, month) {
   const m = /^\d{4}-\d{2}$/.test(month || '') ? month : null;
-  const { rows } = await query(`SELECT o.id, o.kind, o.amount_paise, o.state, o.created_at, o.paid_by_user_id IS NOT NULL AS by_family, b.name AS biller, b.category
-    FROM orders o LEFT JOIN saved_bills s ON s.id = o.saved_bill_id LEFT JOIN billers b ON b.id = s.biller_id
+  const { rows } = await query(`SELECT o.id, o.kind, o.amount_paise, o.state, o.created_at, o.paid_by_user_id IS NOT NULL AS by_family, COALESCE(b.name, sc.name) AS biller, b.category
+    FROM orders o LEFT JOIN saved_bills s ON s.id = o.saved_bill_id LEFT JOIN billers b ON b.id = s.biller_id LEFT JOIN scans sc ON sc.id = o.scan_id
     WHERE o.user_id = $1 AND o.state <> 'CANCELLED'
       AND ($2::text IS NULL OR to_char(o.created_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM') = $2)
     ORDER BY o.id DESC LIMIT 200`, [userId, m]);

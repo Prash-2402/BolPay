@@ -273,4 +273,28 @@ const APP_LINES = {
     'state.billConfirmed':'আপনার বিল দেওয়া হয়েছে।', 'state.sentUnverified':'পাঠানো হয়েছে। পরিবারের সদস্যের নিশ্চিত করার অপেক্ষায়।', 'state.received':'পরিবারের সদস্য টাকা পেয়েছেন।',
     paidThis:'এই মাসে আপনি {amt} টাকা দিয়েছেন।', paidThisNone:'এই মাসে আপনি এখনও কিছু দেননি।', paidLast:'গত মাসে আপনি {amt} টাকা দিয়েছিলেন।', paidLastNone:'গত মাসে আপনি কিছু দেননি।', paidThisItem:'এই মাসে আপনি {item} বাবদ {amt} টাকা দিয়েছেন।', paidLastItem:'গত মাসে আপনি {item} বাবদ {amt} টাকা দিয়েছিলেন।', paidUnknown:'এখন আপনার হিসাব দেখতে পারলাম না। একটু পরে আবার চেষ্টা করুন।' }
 };
+// Scan and pay.
+const SCAN_LINES = {
+  en: { scanRead:'This code is for {name}. {amt} rupees. Scanning a code sends money. Shall I pay?',
+    scanAsk:'Did your UPI app say the payment was successful?',
+    'state.scanSent':'Sent. Waiting for them to confirm it came.',
+    'state.scanReceived':'They have received the money.',
+    'state.scanDisputed':'They say the money has not come. Please check your UPI app.' },
+  hi: { scanRead:'यह कोड {name} का है। {amt} रुपये। कोड स्कैन करने से पैसे जाते हैं। क्या मैं भेज दूँ?',
+    scanAsk:'क्या आपके UPI ऐप ने बताया कि भुगतान सफल हुआ?',
+    'state.scanSent':'भेज दिया। उनके पुष्टि करने का इंतज़ार है।',
+    'state.scanReceived':'उन्हें पैसे मिल गए हैं।',
+    'state.scanDisputed':'वे कह रहे हैं कि पैसे नहीं आए। कृपया अपना UPI ऐप देखें।' },
+  ta: { scanRead:'இந்தக் குறியீடு {name} என்பவருடையது. {amt} ரூபாய். குறியீட்டை ஸ்கேன் செய்தால் பணம் செல்லும். நான் அனுப்பட்டுமா?',
+    scanAsk:'கட்டணம் வெற்றி என்று உங்கள் UPI செயலி சொன்னதா?',
+    'state.scanSent':'அனுப்பப்பட்டது. அவர்கள் உறுதிசெய்யக் காத்திருக்கிறேன்.',
+    'state.scanReceived':'அவர்களுக்குப் பணம் கிடைத்துவிட்டது.',
+    'state.scanDisputed':'பணம் வரவில்லை என்று அவர்கள் சொல்கிறார்கள். உங்கள் UPI செயலியைப் பாருங்கள்.' },
+  bn: { scanRead:'এই কোডটা {name}-এর। {amt} টাকা। কোড স্ক্যান করলে টাকা চলে যায়। আমি কি পাঠিয়ে দেব?',
+    scanAsk:'আপনার UPI অ্যাপ কি বলেছে যে পেমেন্ট সফল হয়েছে?',
+    'state.scanSent':'পাঠানো হয়েছে। তাঁদের নিশ্চিত করার অপেক্ষায়।',
+    'state.scanReceived':'তাঁরা টাকা পেয়েছেন।',
+    'state.scanDisputed':'তাঁরা বলছেন টাকা আসেনি। দয়া করে আপনার UPI অ্যাপ দেখুন।' }
+};
+for (const lang of Object.keys(SCAN_LINES)) Object.assign(APP_LINES[lang], SCAN_LINES[lang]);
 for (const lang of Object.keys(APP_LINES)) Object.assign(labels[lang], APP_LINES[lang]);

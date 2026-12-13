@@ -34,7 +34,7 @@ export function question(ctx) {
     case 'ASK_BILL': return { key: 'greet', varied: true };
     case 'CONFIRM_INTENT': return { key: 'confirmIntent', vars: { intent: ctx.intent }, varied: true };
     case 'ASK_AMOUNT': return { key: 'askAmount' };
-    case 'CONFIRM_PAY': return ctx.intent === 'mobile' ? { key: 'rechargeRead', vars: { amt } } : { key: 'billRead', vars: { intent: ctx.intent, amt, due: ctx.bill?.due } };
+    case 'CONFIRM_PAY': return ctx.intent === 'scan' ? { key: 'scanRead', vars: { name: ctx.bill?.name, amt } } : ctx.intent === 'mobile' ? { key: 'rechargeRead', vars: { amt } } : { key: 'billRead', vars: { intent: ctx.intent, amt, due: ctx.bill?.due } };
     case 'SHOCK_CONFIRM': return last ? { key: 'billShock', vars: { last } } : { key: 'high' };
     case 'PAY_FAILED': return { key: 'payFail' };
     case 'DONE_ASK_MORE': return { key: 'more', varied: true };
@@ -95,6 +95,7 @@ function cancelPayment(ctx) {
 }
 // A different amount while approving never counts as approval: read out again, needs its own yes.
 function changeAmount(ctx, amount) {
+  if (ctx.intent === 'scan') return reask(ctx); // the amount cannot be changed by talking: hear it again, or say no
   if (ctx.intent !== 'mobile') { const r = reask(ctx); r.say.unshift({ key: 'fullBill' }); return r; }
   if (amount === null) { const r = reask(ctx); r.say.unshift({ key: 'amountUnclear' }); return r; }
   if (!inRange(amount)) { const r = reask(ctx); r.say.unshift({ key: 'amountRange' }); return r; }

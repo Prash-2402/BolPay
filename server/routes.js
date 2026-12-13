@@ -9,6 +9,8 @@ import { signIn, refreshSession, signOut, signOutEverywhere } from './auth/sessi
 import { getMe, updateProfile, setPushToken } from './users/profiles.js';
 import { seedDemoBills, listBillersFor, listBills, addBill, fetchSavedBill } from './bills/saved-bills.js';
 import { payReady, createOrder, getOrder, startUpi, cancelOrder, demoComplete, history, listTransfers, confirmReceived, raiseComplaint, listComplaints } from './payments/orders.js';
+import { createScan, returned } from './scan/scan.js';
+import { getReceiver, saveReceiver, createRequest, getRequest, answerRequest } from './receive/receive.js';
 import { listPlans } from './bills/recharge.js';
 import { cashfreePg } from './payments/webhooks.js';
 import { stopAll, getSafety, setLimits, unlock } from './safety/safety.js';
@@ -116,6 +118,14 @@ router.get('/api/family/transfers', auth(async (req, res, { who }) => send(res, 
 router.post('/api/family/transfers/:orderId/received', auth(async (req, res, { who, params }) => send(res, 200, await confirmReceived(who.userId, params.orderId, (await readBody(req)).received))));
 router.post('/api/complaints', auth(async (req, res, { who }) => { const b = await readBody(req); send(res, 201, await raiseComplaint(who.userId, b.order_id, b.reason)); }));
 router.get('/api/complaints', auth(async (req, res, { who }) => send(res, 200, { complaints: await listComplaints(who.userId) })));
+
+router.post('/api/scan', auth(async (req, res, { who }) => send(res, 200, await createScan(who.userId, (await readBody(req)).text))));
+router.post('/api/orders/:id/returned', auth(async (req, res, { who, params }) => send(res, 200, await returned(who.userId, params.id, (await readBody(req)).answer))));
+router.get('/api/receive/me', auth(async (req, res, { who }) => send(res, 200, await getReceiver(who.userId))));
+router.post('/api/receive/me', auth(async (req, res, { who }) => send(res, 200, await saveReceiver(who.userId, await readBody(req)))));
+router.post('/api/receive', auth(async (req, res, { who }) => send(res, 201, await createRequest(who.userId, await readBody(req)))));
+router.get('/api/receive/:id', auth(async (req, res, { who, params }) => send(res, 200, await getRequest(who.userId, params.id))));
+router.post('/api/receive/:id/answer', auth(async (req, res, { who, params }) => send(res, 200, await answerRequest(who.userId, params.id, (await readBody(req)).received))));
 
 router.post('/api/webhooks/cashfree/pg', cashfreePg);
 

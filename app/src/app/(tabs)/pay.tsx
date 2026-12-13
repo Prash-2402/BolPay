@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import { Screen, Notice, PracticeBanner, Row, billName, rupees, useL } from '../../components/ui';
 import { IconName } from '../../components/brand';
+import { scanner } from '../../components/scanner';
 import { loadBills } from '../../api/bills';
 import { useSession } from '../../state/session';
 import { formatDate } from '../../../../shared/strings.js';
@@ -16,6 +17,8 @@ export default function Pay() {
   }, []));
   return (
     <Screen tab title="Pay">
+      {scanner ? <Row icon="send" title="Scan and pay" onPress={() => router.push('/scan')} /> : null}
+      <Row icon="money" title="Get paid" detail="Show a code that anyone can scan" onPress={() => router.push('/get-paid')} />
       <Notice>{error}</Notice>
       {bills.map(b => {
         const paid = b.lastState === 'BILL_CONFIRMED';

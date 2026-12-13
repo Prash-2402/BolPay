@@ -460,3 +460,70 @@ test('cashfree live mode never collects real money for sample bills, recharges o
   }, { CASHFREE_ENV: 'production' });
   await withCashfree(() => ({}), async () => assert.equal(m.orders.paymentProvider('family').name, 'demo')); // test mode: practice, not the shop's account
 });
+
+const scanOrder = (s, paise, extra = {}) => ({ kind: 'scan', scan_id: s.scanId, amount_paise: paise, idempotency_key: 'scan-' + (++n) + '-xxxx', consent: { utterance: 'haan', lang: 'hi', amount_paise: paise, scam_answer: 'no', ...extra } });
+
+test('scan and pay: the code decides the amount, once, and every usual check applies', { skip }, async () => {
+  const { createScan, returned } = await import('../server/scan/scan.js');
+  const u = await user('9000000090'), other = await user('9000000091');
+  await rejects(createScan(u.id, 'https://x.com'), 'not_upi');
+  const s = await createScan(u.id, 'upi://pay?pa=ravi.stores@okbank&pn=Ravi%20Stores&am=10');
+  assert.equal(s.amountPaise, 1000); assert.equal(s.firstTime, true); assert.ok(!s.vpa.includes('ravi'));
+  assert.ok(!(await m.pool.query('SELECT link FROM scans')).rows.some(r => r.link.includes('okbank'))); // encrypted
+  const pay = (body, who = u) => m.orders.createOrder(who.id, who.dev, body);
+  await rejects(pay(scanOrder(s, 1000), other), 'not_found');
+  await rejects(pay(scanOrder(s, 900)), 'amount_changed');
+  await rejects(pay(scanOrder(s, 1000, { utterance: 'nahi' })), 'no_consent');
+  await rejects(pay(scanOrder(s, 1000, { scam_answer: undefined })), 'scam_question');
+  const o = await pay(scanOrder(s, 1000));
+  await rejects(pay(scanOrder(s, 1000)), 'scan_again');
+  const up = await m.orders.startUpi(u.id, o.id);
+  assert.equal(up.intentLink, 'upi://pay?pa=ravi.stores@okbank&pn=Ravi%20Stores&am=10'); assert.equal(up.practice, false);
+  await rejects(m.orders.demoComplete(u.id, o.id, 'success'), 'not_found');
+  assert.equal((await returned(u.id, o.id, 'unsure')).state, 'UPI_PENDING');
+  await rejects(returned(other.id, o.id, 'sent'), 'not_found');
+  assert.equal((await returned(u.id, o.id, 'sent')).state, 'SENT_UNVERIFIED');
+  const done = await m.orders.getOrder(u.id, o.id);
+  assert.equal(done.biller, 'Ravi Stores'); assert.equal(done.message, 'state.scanSent'); assert.equal(done.receipt, null);
+  assert.equal((await m.orders.history(u.id)).paidPaise, 0); // sent is not paid
+  const again = await createScan(u.id, 'upi://pay?pa=ravi.stores@okbank');
+  assert.equal(again.firstTime, false);
+  await m.safety.stopAll(u.id);
+  await rejects(pay(scanOrder(again, 1000)), 'payments_stopped');
+});
+
+test('get paid: only the receiver can say it came, and that closes the payer order too', { skip }, async () => {
+  const { createScan, returned } = await import('../server/scan/scan.js');
+  const rec = await import('../server/receive/receive.js');
+  const shop = await user('9000000092'), payer = await user('9000000093');
+  await rejects(rec.createRequest(shop.id, { amount_paise: 1000 }), 'no_vpa');
+  await rejects(rec.saveReceiver(shop.id, { name: 'Ravi', vpa: 'not an id' }), 'bad_vpa');
+  assert.ok(!(await rec.saveReceiver(shop.id, { name: 'Ravi Stores', vpa: 'Ravi@okbank' })).vpa.includes('ravi'));
+  await rejects(rec.createRequest(shop.id, { amount_paise: 99 }), 'bad_amount');
+  const run = async (say = true) => {
+    const q = await rec.createRequest(shop.id, { amount_paise: 1000 });
+    const s = await createScan(payer.id, q.qrText);
+    const o = await m.orders.createOrder(payer.id, payer.dev, scanOrder(s, 1000));
+    await m.orders.startUpi(payer.id, o.id);
+    if (say) { await returned(payer.id, o.id, 'sent'); assert.equal((await rec.getRequest(shop.id, q.id)).state, 'sent'); }
+    return { q, o };
+  };
+  const state = async x => (await m.orders.getOrder(payer.id, x.o.id)).state;
+  const a = await run();
+  await rejects(rec.answerRequest(payer.id, a.q.id, true), 'not_found');
+  assert.equal((await rec.answerRequest(shop.id, a.q.id, true)).state, 'received');
+  assert.equal(await state(a), 'RECEIVED_CONFIRMED');
+  await rejects(rec.answerRequest(shop.id, a.q.id, false), 'already_answered');
+  const b = await run();
+  await rec.answerRequest(shop.id, b.q.id, false);
+  assert.equal(await state(b), 'DISPUTED');
+  const c = await run(false); // the shop sees the money before the payer comes back
+  await rec.answerRequest(shop.id, c.q.id, true);
+  assert.equal(await state(c), 'RECEIVED_CONFIRMED');
+  assert.equal((await returned(payer.id, c.o.id, 'sent')).state, 'RECEIVED_CONFIRMED');
+  const d = await run(false);
+  await rec.answerRequest(shop.id, d.q.id, false);
+  assert.equal((await returned(payer.id, d.o.id, 'sent')).state, 'DISPUTED');
+  const plain = await rec.createRequest(shop.id, { amount_paise: 500 }); // paid with another UPI app
+  assert.equal((await rec.answerRequest(shop.id, plain.id, true)).state, 'received');
+});

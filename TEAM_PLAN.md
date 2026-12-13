@@ -4,6 +4,21 @@ Written 13 December 2026 for a team of four: **Lead** (Prajwal), **Frontend**, *
 
 Where this disagrees with `IMPLEMENTATION.md` about QR codes and UPI links, this file wins.
 
+## 0. Already built (13 December, 9:45 am)
+
+All three features in section 1 now work in code, with tests. **The team's job has changed from building to testing, polishing and the demo.**
+
+- **Cashfree checkout**: a full sandbox payment was made and confirmed. Everyone needs their own test keys in `.env` and `PAYMENT_PROVIDER=cashfree`.
+- **Scan and pay**: `/api/scan`, `server/scan/`, `app/src/app/scan-pay.tsx`. **Get paid**: `/api/receive`, `server/receive/`, `app/src/app/get-paid.tsx`. Checked in a web copy with two people.
+- Small changes from the contract below: saving your UPI ID is `POST /api/receive/me`; our QR carries its reference in the note (`tn`), not `tr`; both features share migration 005, so **the next free migration is 006**.
+- **Not checked yet: anything on a real phone with a real UPI app.** Section 3 is still the first thing to do.
+
+| Person | Now |
+|---|---|
+| Lead + Backend A | Section 3 test with ₹1, then a full run on two phones |
+| Frontend | Walk every new screen on a phone; fix spacing, wording and large text |
+| Backend B | Cashfree failure cases (`testfailure@gocash`, closing the page); own keys on a second laptop |
+
 ## 1. What we will show
 
 > Kamala points BolPay at a shop's normal UPI QR code.

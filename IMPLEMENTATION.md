@@ -821,3 +821,11 @@ One commit per item. No new migration. One new app package, `expo-camera` (secti
 - Home shows family requests and approvals only while they still wait for an answer.
 - Checked: 450 tests pass, type check, and a walk through block, unblock, leave and a two-yes gas bill in a web copy. Not tried on a phone.
 - Screenshot blocking is written but switched off, in `extras/screenshot-blocking/` (a patch and its README). The user approved keeping it there on 2026-12-13 and will say when to switch it on; it needs the `expo-screen-capture` package and a new APK.
+
+### 2026-12-13: real payments (branch `real-payments`, plan in `TEAM_PLAN.md`)
+- **Cashfree, test mode:** bills and recharges open Cashfree's hosted page (`public/checkout.html`), UPI only. No S2S permission needed; `CASHFREE_S2S=true` keeps the direct link. The server asks Cashfree while the person waits and checks the amount; the app can never mark such an order paid. A sandbox payment was confirmed end to end in a browser.
+- Live mode refuses sample bills, recharges and family money, so real money is never collected for something BolPay cannot pay.
+- **Scan and pay** (`shared/upi-qr.js`, `server/scan`): real UPI codes up to ₹2,000, all existing checks, link built on the server. The payer says what their UPI app showed, so the order is only "sent" until the other side confirms.
+- **Get paid** (`server/receive`): a QR for an exact amount that any UPI app can scan. Only the receiver can say it came; that also closes the payer's order.
+- Migration 005. No new package and no new APK. 462 tests pass, type check clean, walked through in a web copy.
+- **Not checked:** any real UPI app, or anything on a phone. Screenshot blocking (`extras/`) does not cover `/scan-pay` yet.

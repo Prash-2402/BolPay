@@ -12,6 +12,8 @@ test('every line the app can say may be spoken in every language',() => {
   const scope = createScope();
   for (const lang of ['hi','ta','bn','en']) {
     for (const line of [...Object.values(STRINGS[lang]),...Object.values(labels[lang]),...Object.values(VARIANTS[lang]).flat()]) {
+      // A name from a scanned code could say anything, so only the phone's own voice reads it, never the paid ones.
+      if (line.includes('{name}')) { assert.ok(!scope.maySpeak(lang,line.replace('{name}','Ravi').replace('{amt}','10'))); continue; }
       assert.ok(scope.maySpeak(lang,fill(line,values(lang))),lang + ': ' + line);
     }
   }
