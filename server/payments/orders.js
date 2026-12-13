@@ -15,10 +15,19 @@ import { notifyFamily, notify } from '../notify/notify.js';
 export const SCAM_QUESTION_PAISE = 500000;      // ₹5,000 (Default)
 export const NEW_DEVICE_HOLD_MS = 24 * 3600000; // Default
 
-export function paymentProvider() {
+export function paymentProvider(kind) {
   const name = process.env.PAYMENT_PROVIDER || 'demo';
   if (name === 'demo') return demoPay;
-  if (name === 'cashfree') return cashfreePay;
+  if (name === 'cashfree') {
+    // A gateway pays a business, so money for family must not go through it. It stays practice until direct UPI is built.
+    if (kind === 'family') {
+      if (cashfreePay.isLive()) throw new HttpError(503, 'not_ready', 'Sending money to family is not ready yet.');
+      return demoPay;
+    }
+    // Sample bills are never really paid, so real money must never be collected for them.
+    if (kind && cashfreePay.isLive() && (kind === 'recharge' || (process.env.BILL_PROVIDER || 'demo') === 'demo')) throw new HttpError(503, 'not_ready', 'Real payments are not ready for this bill.');
+    return cashfreePay;
+  }
   throw new HttpError(503, 'key_not_set', 'Payment provider ' + name + ' is not set up.');
 }
 
@@ -113,6 +122,7 @@ export async function createOrder(userId, deviceId, body) {
 }
 
 export async function getOrder(userId, orderId) {
+  await checkNow(userId, orderId);
   const o = (await query(`SELECT o.*, b.name AS biller FROM orders o LEFT JOIN saved_bills s ON s.id = o.saved_bill_id LEFT JOIN billers b ON b.id = s.biller_id
     WHERE o.id = $1 AND (o.user_id = $2 OR o.paid_by_user_id = $2)`, [orderId, userId])).rows[0];
   if (!o) throw new HttpError(404, 'not_found');
@@ -123,7 +133,7 @@ export async function getOrder(userId, orderId) {
 }
 
 // Only from APPROVED. Returns the provider's link; the app never builds UPI links.
-export async function startUpi(userId, orderId) {
+export async function startUpi(userId, orderId, base) {
   return tx(async c => {
     const o = (await c.query('SELECT * FROM orders WHERE id = $1 AND (user_id = $2 OR paid_by_user_id = $2) FOR UPDATE', [orderId, userId])).rows[0];
     if (!o) throw new HttpError(404, 'not_found');
@@ -131,10 +141,10 @@ export async function startUpi(userId, orderId) {
     const p = (await c.query('SELECT payments_stopped_at FROM profiles WHERE user_id = $1', [o.user_id])).rows[0];
     if (p.payments_stopped_at) throw new HttpError(403, 'payments_stopped');
     const customer = (await c.query('SELECT id, phone FROM users WHERE id = $1', [o.paid_by_user_id || o.user_id])).rows[0];
-    const up = await paymentProvider().createUpi(o, customer);
+    const up = await paymentProvider(o.kind).createUpi(o, customer, base);
     await c.query('UPDATE orders SET provider_order_id = $1 WHERE id = $2', [up.providerOrderId, o.id]);
     await transition(c, o.id, 'UPI_PENDING', 'app');
-    return { intentLink: up.intentLink, practice: Boolean(up.practice) };
+    return { intentLink: up.intentLink, checkoutPath: up.checkoutPath ?? null, practice: Boolean(up.practice) };
   });
 }
 
@@ -165,9 +175,10 @@ export async function afterUpiPaid(orderId, source, eventId) {
 
 // Demo provider only: the practice UPI screen reports success or failure.
 export async function demoComplete(userId, orderId, result) {
-  if (paymentProvider().name !== 'demo') throw new HttpError(404, 'not_found');
-  const o = (await query("SELECT id, kind FROM orders WHERE id = $1 AND (user_id = $2 OR paid_by_user_id = $2) AND state = 'UPI_PENDING'", [orderId, userId])).rows[0];
+  const o = (await query("SELECT id, kind, provider_order_id FROM orders WHERE id = $1 AND (user_id = $2 OR paid_by_user_id = $2) AND state = 'UPI_PENDING'", [orderId, userId])).rows[0];
   if (!o) throw new HttpError(409, 'not_pending');
+  // Both must be practice: a gateway order can never be completed by the app, even if the setting changes meanwhile.
+  if (paymentProvider(o.kind).name !== 'demo' || !String(o.provider_order_id).startsWith('demo_')) throw new HttpError(404, 'not_found');
   // Family transfers: BolPay cannot see the result, so the family member must confirm (10.5).
   if (result === 'success' && o.kind === 'family') {
     await tx(c => transition(c, o.id, 'SENT_UNVERIFIED', 'app'));
@@ -229,14 +240,35 @@ export async function listComplaints(userId) {
   return rows.map(r => ({ id: String(r.id), orderId: String(r.order_id), state: r.state, reference: 'C' + String(r.id).padStart(6, '0'), createdAt: r.created_at }));
 }
 
+// Asks the provider what happened to one pending order. The amount must match ours, as for webhooks.
+async function checkOrder(p, o) {
+  const st = await p.orderStatus(o.provider_order_id).catch(() => null);
+  if (st?.status === 'paid') {
+    if (Math.round(Number(st.amount) * 100) !== Number(o.amount_paise) || st.currency !== o.currency) {
+      await tx(c => audit(c, null, 'poll.mismatch', 'order:' + o.id, { amount: st.amount, currency: st.currency }));
+      return;
+    }
+    await afterUpiPaid(o.id, 'poll', null).catch(e => { if (e.code !== 'bad_transition') throw e; });
+  } else if (st?.status === 'failed' || st?.status === 'expired') await tx(c => transition(c, o.id, st.status === 'expired' ? 'EXPIRED' : 'UPI_FAILED', 'poll')).catch(() => {});
+}
+
+// While the person waits, their phone asks every few seconds; the provider is asked at most once every 3 seconds per order.
+const asked = new Map();
+async function checkNow(userId, orderId) {
+  const p = paymentProvider();
+  if (!p.orderStatus) return;
+  const o = (await query("SELECT id, provider_order_id, amount_paise, currency FROM orders WHERE id = $1 AND (user_id = $2 OR paid_by_user_id = $2) AND state = 'UPI_PENDING' AND provider_order_id LIKE 'bp\\_%'", [orderId, userId])).rows[0];
+  const now = Date.now();
+  if (!o || now - (asked.get(o.id) ?? 0) < 3000) return;
+  if (asked.size > 1000) asked.clear();
+  asked.set(o.id, now);
+  await checkOrder(p, o).catch(e => console.error('order check failed:', e.code || e.name));
+}
+
 // Polling for orders stuck in UPI_PENDING (the scheduler calls this; webhooks may be late or lost).
 export async function pollPending(limit = 20) {
   const p = paymentProvider();
   if (!p.orderStatus) return;
-  const { rows } = await query("SELECT id, provider_order_id FROM orders WHERE state = 'UPI_PENDING' AND provider_order_id IS NOT NULL AND created_at > now() - interval '24 hours' ORDER BY id LIMIT $1", [limit]);
-  for (const o of rows) {
-    const st = await p.orderStatus(o.provider_order_id).catch(() => null);
-    if (st?.status === 'paid') await afterUpiPaid(o.id, 'poll', null).catch(() => {});
-    else if (st?.status === 'failed' || st?.status === 'expired') await tx(c => transition(c, o.id, st.status === 'expired' ? 'EXPIRED' : 'UPI_FAILED', 'poll')).catch(() => {});
-  }
+  const { rows } = await query("SELECT id, provider_order_id, amount_paise, currency FROM orders WHERE state = 'UPI_PENDING' AND provider_order_id LIKE 'bp\\_%' AND created_at > now() - interval '24 hours' ORDER BY id LIMIT $1", [limit]);
+  for (const o of rows) await checkOrder(p, o).catch(() => {});
 }

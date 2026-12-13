@@ -413,3 +413,50 @@ test('notices wait on Home only until they are dealt with', { skip }, async () =
   await m.family.acceptPayRequest(he.mem.id, r.id, 'kw', f.amountPaise);
   assert.deepEqual(await waiting(), []);
 });
+
+// Cashfree, with a fake reply in place of its servers.
+async function withCashfree(reply, run, env = {}) {
+  const real = globalThis.fetch, calls = [];
+  Object.assign(process.env, { PAYMENT_PROVIDER: 'cashfree', CASHFREE_PG_APP_ID: 'id', CASHFREE_PG_SECRET: 'test-secret', ...env });
+  globalThis.fetch = async (url, o) => { calls.push({ url, ...o, body: o.body && JSON.parse(o.body) }); return new Response(JSON.stringify(reply(url, o)), { status: 200 }); };
+  try { return await run(calls); } finally {
+    globalThis.fetch = real; process.env.PAYMENT_PROVIDER = 'demo';
+    for (const k of ['CASHFREE_PG_APP_ID', 'CASHFREE_PG_SECRET', ...Object.keys(env)]) delete process.env[k];
+  }
+}
+
+test('cashfree checkout: paid only when Cashfree says so, for the exact amount', { skip }, async () => {
+  const u = await user('9000000080'); let status = { order_status: 'ACTIVE' };
+  await withCashfree((url, o) => o.method === 'POST' ? { payment_session_id: 'session_abcdefgh' } : status, async calls => {
+    const f = await billOf(u, 'electricity');
+    const o = await m.orders.createOrder(u.id, u.dev, order(f));
+    const up = await m.orders.startUpi(u.id, o.id);
+    assert.match(up.checkoutPath, /^\/checkout\.html#mode=sandbox&order=\d+&session=session_abcdefgh$/);
+    assert.equal(up.practice, false); assert.equal(up.intentLink, null);
+    assert.ok(calls[0].url.startsWith('https://sandbox.cashfree.com/pg'));
+    assert.equal(calls[0].body.order_amount * 100, f.amountPaise);
+    await rejects(m.orders.demoComplete(u.id, o.id, 'success'), 'not_found'); // the app cannot say it is paid
+    assert.equal((await m.orders.getOrder(u.id, o.id)).state, 'UPI_PENDING');
+    const asks = calls.length;
+    await m.orders.getOrder(u.id, o.id);
+    assert.equal(calls.length, asks); // not asked again within 3 seconds
+    status = { order_status: 'PAID', order_amount: 1, order_currency: 'INR' };
+    await m.orders.pollPending();
+    assert.equal((await m.orders.getOrder(u.id, o.id)).state, 'UPI_PENDING');
+    status = { order_status: 'PAID', order_amount: f.amountPaise / 100, order_currency: 'INR' };
+    await m.orders.pollPending();
+    const done = await m.orders.getOrder(u.id, o.id);
+    assert.equal(done.state, 'BILL_CONFIRMED'); assert.ok(done.receipt);
+  });
+});
+
+test('cashfree live mode never collects real money for sample bills, recharges or family', { skip }, async () => {
+  const u = await user('9000000081');
+  await withCashfree(() => ({ payment_session_id: 'session_abcdefgh' }), async calls => {
+    const o = await m.orders.createOrder(u.id, u.dev, order(await billOf(u, 'electricity')));
+    await rejects(m.orders.startUpi(u.id, o.id), 'not_ready');
+    for (const kind of ['recharge', 'family']) assert.throws(() => m.orders.paymentProvider(kind), { code: 'not_ready' });
+    assert.equal(calls.length, 0);
+  }, { CASHFREE_ENV: 'production' });
+  await withCashfree(() => ({}), async () => assert.equal(m.orders.paymentProvider('family').name, 'demo')); // test mode: practice, not the shop's account
+});

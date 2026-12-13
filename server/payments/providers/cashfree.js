@@ -1,12 +1,15 @@
-// Cashfree Payment Gateway (docs checked 2026-12-11: /pg/orders, /pg/orders/sessions, webhooks).
-// Order Pay (UPI "link" channel) needs the S2S flag enabled on the Cashfree account (ask Cashfree support).
-import { createHmac, timingSafeEqual } from 'node:crypto';
+// Cashfree Payment Gateway (docs checked 2026-12-13: /pg/orders, hosted checkout, /pg/orders/sessions, webhooks).
+// Normally the person pays on Cashfree's own page (public/checkout.html opens it). CASHFREE_S2S=true asks for a direct
+// UPI link instead; Cashfree must first enable that ("S2S") on the account.
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { HttpError } from '../../http/errors.js';
 
 export const name = 'cashfree';
 const API_VERSION = '2026-01-01';
 
-function base() { return process.env.CASHFREE_ENV === 'production' ? 'https://api.cashfree.com/pg' : 'https://sandbox.cashfree.com/pg'; }
+export const isLive = () => process.env.CASHFREE_ENV === 'production';
+const EXPIRY_MS = 20 * 60000; // after this nobody can pay the order any more
+function base() { return isLive() ? 'https://api.cashfree.com/pg' : 'https://sandbox.cashfree.com/pg'; }
 function keys() {
   const id = process.env.CASHFREE_PG_APP_ID, secret = process.env.CASHFREE_PG_SECRET;
   if (!id || !secret) throw new HttpError(503, 'key_not_set', 'Cashfree keys are not set.');
@@ -23,17 +26,29 @@ async function call(method, path, body, extraHeaders = {}, idem) {
   return out;
 }
 
-export const providerOrderId = order => 'bp_' + order.id;
+// The random part keeps teammates who share one Cashfree account, each with their own database, from colliding.
+const providerOrderId = order => 'bp_' + order.id + '_' + randomBytes(5).toString('hex');
 
-// Creates the Cashfree order and returns the UPI intent link from Cashfree (never built by BolPay).
-export async function createUpi(order, customer) {
+// Creates the Cashfree order and returns Cashfree's page (or UPI link) for it; neither is built by BolPay.
+// base: how the person's phone reaches this server, so Cashfree's page can come back to it.
+export async function createUpi(order, customer, base) {
   const oid = providerOrderId(order);
   const created = await call('POST', '/orders', {
     order_id: oid, order_amount: Number(order.amount_paise) / 100, order_currency: 'INR',
     customer_details: { customer_id: 'user_' + customer.id, customer_phone: customer.phone },
-    order_meta: process.env.PUBLIC_BASE_URL ? { notify_url: process.env.PUBLIC_BASE_URL.replace(/\/$/, '') + '/api/webhooks/cashfree/pg' } : undefined
+    order_expiry_time: new Date(Date.now() + EXPIRY_MS).toISOString(),
+    order_meta: {
+      payment_methods: 'upi', // one way to pay: cards, loans and wallets would only confuse
+      return_url: base ? base + '/checkout.html?done=1&order=' + order.id : undefined,
+      notify_url: /^https:/.test(process.env.PUBLIC_BASE_URL || '') ? process.env.PUBLIC_BASE_URL.replace(/\/$/, '') + '/api/webhooks/cashfree/pg' : undefined
+    }
   }, {}, oid);
-  const pay = await call('POST', '/orders/sessions', { payment_session_id: created.payment_session_id, payment_method: { upi: { channel: 'link' } } },
+  const session = created.payment_session_id;
+  if (typeof session !== 'string' || !session) throw new HttpError(502, 'provider_error', 'The payment partner did not respond correctly.');
+  // After #, so the session is never sent to our server or written in its logs.
+  if (process.env.CASHFREE_S2S !== 'true') return { providerOrderId: oid, practice: false, intentLink: null,
+    checkoutPath: '/checkout.html#' + new URLSearchParams({ mode: isLive() ? 'production' : 'sandbox', order: String(order.id), session }) };
+  const pay = await call('POST', '/orders/sessions', { payment_session_id: session, payment_method: { upi: { channel: 'link' } } },
     { 'x-client-device': 'mobile', 'x-client-os': 'android', 'x-client-browser': 'others', 'x-client-rendering-type': 'native' });
   const link = pay?.data?.payload?.default;
   if (typeof link !== 'string' || !link.startsWith('upi://')) throw new HttpError(502, 'provider_error', 'No UPI link from the payment partner.');

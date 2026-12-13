@@ -17,6 +17,13 @@ import { listNotifications } from './notify/notify.js';
 import { saveMedia, readMedia } from './media/store.js';
 import { listCircles, createCircle, createCircleInvite, joinCircle, listPosts, addPost, react, report, block, unblock, listBlocked, leaveCircle, checkin } from './circle/circle.js';
 
+// The address this phone used to reach us: the public one when set, otherwise the laptop's own.
+function ownAddress(req) {
+  if (process.env.PUBLIC_BASE_URL) return process.env.PUBLIC_BASE_URL.replace(/\/$/, '');
+  const host = String(req.headers.host || '');
+  return /^[\w.-]+(:\d{1,5})?$/.test(host) ? 'http://' + host : undefined;
+}
+
 export const router = createRouter();
 const auth = fn => async (req, res, ctx) => fn(req, res, { ...ctx, who: requireAuth(req) });
 
@@ -47,7 +54,7 @@ router.post('/api/bills/:id/fetch', auth(async (req, res, { who, params }) => se
 router.get('/api/pay/ready', auth(async (req, res, { who }) => send(res, 200, await payReady(who.userId, who.deviceId))));
 router.post('/api/orders', auth(async (req, res, { who }) => send(res, 201, await createOrder(who.userId, who.deviceId, await readBody(req)))));
 router.get('/api/orders/:id', auth(async (req, res, { who, params }) => send(res, 200, await getOrder(who.userId, params.id))));
-router.post('/api/orders/:id/upi', auth(async (req, res, { who, params }) => send(res, 200, await startUpi(who.userId, params.id))));
+router.post('/api/orders/:id/upi', auth(async (req, res, { who, params }) => send(res, 200, await startUpi(who.userId, params.id, ownAddress(req)))));
 router.post('/api/orders/:id/cancel', auth(async (req, res, { who, params }) => send(res, 200, await cancelOrder(who.userId, params.id))));
 router.post('/api/demo/orders/:id/complete', auth(async (req, res, { who, params }) => {
   const { result } = await readBody(req);

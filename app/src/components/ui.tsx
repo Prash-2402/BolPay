@@ -152,7 +152,7 @@ export function Notice({ children, icon = 'alert' }: { children: string; icon?: 
   return <View accessibilityLiveRegion="polite" style={[s.notice, { borderColor: dark ? colors.cream : colors.maroon }]}><Icon name={icon} color={dark ? colors.cream : colors.maroon} /><View style={{ flex: 1 }}><Body>{children}</Body></View></View>;
 }
 export function PracticeBanner() {
-  const demo = useSession(s => s.me?.serverMode.payments === 'demo'), ty = useType();
+  const demo = useSession(s => s.me && !s.me.serverMode.realMoney), ty = useType();
   return demo ? <Body muted center style={{ fontSize: ty.small }}>Practice mode. No real money moves.</Body> : null;
 }
 export const PAUSED = 'Payment paused. Please talk to your family first. BolPay never calls you.';

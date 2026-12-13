@@ -1,9 +1,9 @@
-// Opens the provider's UPI link (never built here). Returning proves nothing: poll the server.
-import { useEffect, useState } from 'react';
+// Opens the provider's payment page or UPI link (never built here). Returning proves nothing: poll the server.
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Linking } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { BigButton, Body, Notice, Screen, Title, useT } from '../../components/ui';
-import { api, ApiError } from '../../api/client';
+import { api, API_URL, ApiError } from '../../api/client';
 import { colors } from '../../theme';
 
 const DONE = ['BILL_CONFIRMED', 'SENT_UNVERIFIED', 'UPI_FAILED', 'BILL_FAILED', 'REFUND_PENDING', 'REFUNDED', 'EXPIRED', 'CANCELLED'];
@@ -11,14 +11,19 @@ const DONE = ['BILL_CONFIRMED', 'SENT_UNVERIFIED', 'UPI_FAILED', 'BILL_FAILED', 
 export default function Upi() {
   const { orderId } = useLocalSearchParams<{ orderId: string }>();
   const t = useT();
-  const [upi, setUpi] = useState<{ intentLink: string | null; practice: boolean } | null>(null);
+  const [upi, setUpi] = useState<{ intentLink: string | null; checkoutPath?: string | null; practice: boolean } | null>(null);
   const [opened, setOpened] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const receipt = () => router.replace({ pathname: '/pay/receipt/[id]', params: { id: orderId } });
+  const link = upi?.checkoutPath ? API_URL + upi.checkoutPath : upi?.intentLink;
+  const open = (url: string) => { setOpened(true); Linking.openURL(url).catch(() => setError(upi?.checkoutPath ? 'Could not open the payment page.' : 'No UPI app was found on this phone.')); };
+  // The yes was already given, so the payment page opens by itself.
+  useEffect(() => { if (upi?.checkoutPath) open(API_URL + upi.checkoutPath); }, [upi]);
   useEffect(() => { api('/api/orders/' + orderId + '/upi', { method: 'POST' }).then(setUpi).catch(e => { if (e?.code !== 'not_approved') setError(e instanceof ApiError ? e.message : 'Could not reach BolPay. Please try again.'); }); }, [orderId]);
-  useEffect(() => {
+  // Only the screen in front asks: coming back from the payment page can open a second one.
+  useFocusEffect(useCallback(() => {
     const id = setInterval(() => api('/api/orders/' + orderId).then(o => { if (DONE.includes(o.state)) { clearInterval(id); receipt(); } }).catch(() => {}), 3000);
     return () => clearInterval(id);
-  }, [orderId]);
+  }, [orderId]));
   const practice = async (result: 'success' | 'fail') => {
     setBusy(true); setError('');
     try { await api('/api/demo/orders/' + orderId + '/complete', { method: 'POST', body: JSON.stringify({ result }) }); receipt(); }
@@ -33,11 +38,11 @@ export default function Upi() {
   );
   return (
     <Screen dark center footer={<>
-      {upi?.intentLink ? <BigButton label="Open your UPI app" kind={opened ? 'secondary' : 'primary'} onPress={() => { setOpened(true); Linking.openURL(upi.intentLink!).catch(() => setError('No UPI app was found on this phone.')); }} /> : null}
-      {error ? <BigButton label="Back to home" kind="secondary" onPress={() => router.replace('/home')} /> : null}
+      {link ? <BigButton label={upi?.checkoutPath ? 'Open the payment page' : 'Open your UPI app'} kind={opened ? 'secondary' : 'primary'} onPress={() => open(link)} /> : null}
+      {error || opened ? <BigButton label="Back to home" kind="secondary" onPress={() => router.replace('/home')} /> : null}
     </>}>
       {error ? null : <ActivityIndicator size="large" color={colors.cream} />}
-      <Title center>{error ? 'Payment not started' : upi?.intentLink && !opened ? 'Finish in your UPI app' : t('state.upiPending')}</Title>
+      <Title center>{error ? 'Payment not started' : link && !opened && !upi?.checkoutPath ? 'Finish in your UPI app' : t('state.upiPending')}</Title>
       <Notice>{error}</Notice>
     </Screen>
   );

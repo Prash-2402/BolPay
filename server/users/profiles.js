@@ -13,7 +13,8 @@ export async function getMe(userId) {
     user: { id: String(r.id), phone: r.phone },
     profile: { name: r.name, lang: r.lang, voiceId: r.voice_id, voiceSpeed: r.voice_speed, textSize: r.text_size, simpleMode: r.simple_mode, mode: r.mode },
     safety: { paymentsStopped: Boolean(r.payments_stopped_at), dailyLimitPaise: r.daily_limit_paise, perPaymentLimitPaise: r.per_payment_limit_paise, approverLimitPaise: r.approver_limit_paise },
-    serverMode: { payments: process.env.PAYMENT_PROVIDER || 'demo', bills: process.env.BILL_PROVIDER || 'demo' }
+    serverMode: { payments: process.env.PAYMENT_PROVIDER || 'demo', bills: process.env.BILL_PROVIDER || 'demo',
+      realMoney: process.env.PAYMENT_PROVIDER === 'cashfree' && process.env.CASHFREE_ENV === 'production' }
   };
 }
 
