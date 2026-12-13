@@ -1,0 +1,128 @@
+diff --git a/app/app.config.ts b/app/app.config.ts
+index b070df690405c009654971fec66cb425712972c8..1bdcd240b63585bbda631200f63be79f31ab0c36 100644
+--- a/app/app.config.ts
++++ b/app/app.config.ts
+@@ -16,6 +16,7 @@ const config: ExpoConfig = {
+     package: dev ? 'com.bolpay.app.dev' : 'com.bolpay.app',
+     adaptiveIcon: { foregroundImage: './assets/icon-front.png', backgroundColor: '#461222' },
+     permissions: ['RECORD_AUDIO'],
++    blockedPermissions: ['android.permission.READ_MEDIA_IMAGES'], // expo-screen-capture asks for photos; BolPay does not need them
+     // Firebase file for push; add it at app/google-services.json (see IMPLEMENTATION.md progress log).
+     ...(require('fs').existsSync(__dirname + '/google-services.json') ? { googleServicesFile: './google-services.json' } : {})
+   },
+diff --git a/app/package-lock.json b/app/package-lock.json
+index a38baeea0e63022008158f3a6a05ca8f5c1bf82b..c1173bfe69fa03f9e27367c34ceec44cf0b48d66 100644
+--- a/app/package-lock.json
++++ b/app/package-lock.json
+@@ -18,6 +18,7 @@
+         "expo-local-authentication": "~58.0.3",
+         "expo-notifications": "~58.1.11",
+         "expo-router": "~58.0.35",
++        "expo-screen-capture": "~58.0.6",
+         "expo-secure-store": "~58.0.4",
+         "expo-speech": "~58.0.4",
+         "expo-speech-recognition": "^58.2.0",
+@@ -4479,6 +4480,16 @@
+       "integrity": "sha512-RRieF6IyxQBkcK6pP8xOHprLTPW6QjRkbGdImtqNme+/hYVwCZkLQLdlZGOhUqXwkS9IEynaGvPJtv6XB/cz0Q==",
+       "license": "MIT"
+     },
++    "node_modules/expo-screen-capture": {
++      "version": "58.0.6",
++      "resolved": "https://registry.npmjs.org/expo-screen-capture/-/expo-screen-capture-58.0.6.tgz",
++      "integrity": "sha512-mJLGEyoP0TiQjxL/+x0pmvx9/QXVzGa4vywVLeH2InEPUTGsqWm5AYW6fQghauch5RmafkMr6oyoxy8RZu/zoA==",
++      "license": "MIT",
++      "peerDependencies": {
++        "expo": "*",
++        "react": "*"
++      }
++    },
+     "node_modules/expo-secure-store": {
+       "version": "58.0.4",
+       "resolved": "https://registry.npmjs.org/expo-secure-store/-/expo-secure-store-58.0.4.tgz",
+diff --git a/app/package.json b/app/package.json
+index 8b1847bcc5fdbea65c1812b13c30951ff653c491..2755ca8c83b9ffeea6142d117bd32f18ed3db097 100644
+--- a/app/package.json
++++ b/app/package.json
+@@ -18,6 +18,7 @@
+     "expo-local-authentication": "~58.0.3",
+     "expo-notifications": "~58.1.11",
+     "expo-router": "~58.0.35",
++    "expo-screen-capture": "~58.0.6",
+     "expo-secure-store": "~58.0.4",
+     "expo-speech": "~58.0.4",
+     "expo-speech-recognition": "^58.2.0",
+diff --git a/app/src/app/_layout.tsx b/app/src/app/_layout.tsx
+index f7d76dbefdd457fb0dcdfc88ad57a7b757ed3df9..68d5a182dbc5fcb694eac6ec6faaf0820ac9c214 100644
+--- a/app/src/app/_layout.tsx
++++ b/app/src/app/_layout.tsx
+@@ -1,10 +1,12 @@
+ import { useEffect } from 'react';
+ import { Stack } from 'expo-router';
+ import { useSession } from '../state/session';
++import { usePrivateScreens } from '../components/private-screen';
+ import { colors } from '../theme';
+ 
+ export default function Layout() {
+   const load = useSession(s => s.load);
++  usePrivateScreens();
+   useEffect(() => { load(); }, [load]);
+   return <Stack screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: colors.maroon } }} />;
+ }
+diff --git a/app/src/components/private-screen.ts b/app/src/components/private-screen.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9c7d61bc884fc5ec4786423dd5dcb0272bcb0069
+--- /dev/null
++++ b/app/src/components/private-screen.ts
+@@ -0,0 +1,20 @@
++// Screenshots, screen recording and screen sharing show black on screens with a payment or a code, so a scammer
++// watching a shared screen sees nothing. Receipts stay allowed: people share them with family.
++// expo-screen-capture is loaded only when the installed APK contains it; older APKs simply do not block.
++import { useEffect } from 'react';
++import { requireOptionalNativeModule } from 'expo';
++import { usePathname } from 'expo-router';
++import { isPrivate } from '../../../shared/private-screens.js';
++
++let capture: typeof import('expo-screen-capture') | null = null;
++try { if (requireOptionalNativeModule('ExpoScreenCapture')) capture = require('expo-screen-capture'); } catch { capture = null; }
++
++export function usePrivateScreens() {
++  const hide = isPrivate(usePathname());
++  useEffect(() => {
++    if (!capture || !hide) return;
++    const c = capture;
++    c.preventScreenCaptureAsync('private').catch(() => {});
++    return () => { c.allowScreenCaptureAsync('private').catch(() => {}); };
++  }, [hide]);
++}
+diff --git a/shared/private-screens.js b/shared/private-screens.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..1ca90b2c5622988be32a17d7c32517fa83be7ab7
+--- /dev/null
++++ b/shared/private-screens.js
+@@ -0,0 +1,3 @@
++// Screens where the phone must not allow screenshots or screen sharing (IMPLEMENTATION.md section 11).
++const PRIVATE = [/^\/otp$/, /^\/safety\/unlock$/, /^\/pay\/(?!receipt\/)[^/]+$/, /^\/family\/(send|payee)$/];
++export const isPrivate = path => PRIVATE.some(p => p.test(String(path)));
+diff --git a/tests/screens.test.js b/tests/screens.test.js
+index d78f8f66e2cc78cb41b2eb2c52429610c5b5ec0c..c333cb6409950cf086756e3af16de1e741d10bcf 100644
+--- a/tests/screens.test.js
++++ b/tests/screens.test.js
+@@ -61,7 +61,7 @@ test('scanning reads only BolPay invites, never payment codes or websites', () =
+ });
+ 
+ test('native parts added after the first APK are loaded only when the phone has them', () => {
+-  for (const [file, text] of sources) for (const name of ['expo-camera', 'expo-speech-recognition']) assert.doesNotMatch(text, new RegExp("(^|\\n)import (?!type)[^\\n]*from '" + name + "'"), file);
++  for (const [file, text] of sources) for (const name of ['expo-camera', 'expo-speech-recognition', 'expo-screen-capture']) assert.doesNotMatch(text, new RegExp("(^|\\n)import (?!type)[^\\n]*from '" + name + "'"), file);
+ });
+ 
+ test('daily question: four languages in their own scripts, three different answers, changes at midnight in India', () => {
+@@ -102,3 +102,9 @@ test('touch targets are at least 56 dp, and icon-only buttons have a name', () =
+     for (const tag of text.match(/<Pressable\b[\s\S]*?(?:[^=]>)/g) ?? []) assert.match(tag, /accessibilityRole/, file + ': ' + tag.slice(0, 80));
+   }
+ });
++
++test('payment and code screens block screenshots; home and receipts do not', async () => {
++  const { isPrivate } = await import('../shared/private-screens.js');
++  for (const p of ['/otp', '/safety/unlock', '/pay/3', '/pay/upi', '/pay/recharge', '/family/send', '/family/payee']) assert.equal(isPrivate(p), true, p);
++  for (const p of ['/home', '/pay', '/pay/receipt/3', '/family', '/safety', '/circle/1', null]) assert.equal(isPrivate(p), false, String(p));
++});

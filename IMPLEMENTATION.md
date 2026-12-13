@@ -820,3 +820,4 @@ One commit per item. No new migration. One new app package, `expo-camera` (secti
 - Circles: leave (`POST /api/circles/:id/leave`, the organiser role passes to whoever joined first), block and unblock (`/api/users/:id/block`, `GET /api/blocks`).
 - Home shows family requests and approvals only while they still wait for an answer.
 - Checked: 450 tests pass, type check, and a walk through block, unblock, leave and a two-yes gas bill in a web copy. Not tried on a phone.
+- Screenshot blocking is written but switched off, in `extras/screenshot-blocking/` (a patch and its README). The user approved keeping it there on 2026-12-13 and will say when to switch it on; it needs the `expo-screen-capture` package and a new APK.
