@@ -74,7 +74,7 @@ const s = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.l, minHeight: 56 },
   skip: { minHeight: 56, minWidth: 64, alignItems: 'flex-end', justifyContent: 'center' },
   skipText: { fontFamily: fonts.medium, fontSize: 17, lineHeight: 24, color: colors.creamSoft },
-  artArea: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center' },
+  artArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   halo: { position: 'absolute', backgroundColor: '#FFFFFF14' },
   title: { fontFamily: fonts.serif, color: colors.cream },
   body: { fontFamily: fonts.sans, color: colors.creamSoft },
