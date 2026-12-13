@@ -3,7 +3,7 @@
 // Outside a scope (the tab bar over a page) Android shows a tinted panel instead; iOS and web still blur.
 import { ReactNode, RefObject, createContext, useContext, useRef } from 'react';
 import { StyleSheet, View, ViewStyle } from 'react-native';
-import { BlurView } from 'expo-blur';
+import { BlurView } from './blur';
 
 const Target = createContext<RefObject<View | null> | null>(null);
 export const useGlassTarget = () => useContext(Target);
@@ -19,8 +19,8 @@ export function Glass({ tone = 'light', radius = 24, intensity = 28, style, chil
   const light = tone === 'light';
   return (
     <View style={[{ borderRadius: radius, overflow: 'hidden', borderWidth: 1, borderColor: light ? '#FFFFFF3D' : '#FFFFFF26' }, style]}>
-      <BlurView pointerEvents="none" intensity={intensity} tint={light ? 'light' : 'dark'} blurTarget={target ?? undefined}
-        blurMethod={target ? 'dimezisBlurViewSdk31Plus' : 'none'} style={[StyleSheet.absoluteFill, { borderRadius: radius }]} />
+      {BlurView ? <BlurView pointerEvents="none" intensity={intensity} tint={light ? 'light' : 'dark'} blurTarget={target ?? undefined}
+        blurMethod={target ? 'dimezisBlurViewSdk31Plus' : 'none'} style={[StyleSheet.absoluteFill, { borderRadius: radius }]} /> : null}
       {/* The tint keeps text readable where the blur is weak or missing. */}
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: light ? '#FFFFFF12' : '#111111B8' }]} />
       {/* A thin highlight along the top edge, as light catches glass. */}

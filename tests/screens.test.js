@@ -63,7 +63,7 @@ test('scanning reads only BolPay invites, never payment codes or websites', () =
 });
 
 test('native parts added after the first APK are loaded only when the phone has them', () => {
-  for (const [file, text] of sources) for (const name of ['expo-camera', 'expo-speech-recognition']) assert.doesNotMatch(text, new RegExp("(^|\\n)import (?!type)[^\\n]*from '" + name + "'"), file);
+  for (const [file, text] of sources) for (const name of ['expo-camera', 'expo-speech-recognition', 'expo-blur']) assert.doesNotMatch(text, new RegExp("(^|\\n)import (?!type)[^\\n]*from '" + name + "'"), file);
 });
 
 test('daily question: eight languages in their own scripts, three different answers, changes at midnight in India', () => {
