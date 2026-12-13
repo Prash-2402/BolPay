@@ -10,6 +10,7 @@ import { getMe, updateProfile, setPushToken } from './users/profiles.js';
 import { seedDemoBills, listBillersFor, listBills, addBill, fetchSavedBill } from './bills/saved-bills.js';
 import { payReady, createOrder, getOrder, startUpi, cancelOrder, merchantResult, demoComplete, history, listTransfers, confirmReceived, raiseComplaint, listComplaints } from './payments/orders.js';
 import { listMerchants, addMerchant, renameMerchant, removeMerchant } from './payments/merchants.js';
+import { assessRisk, recordRiskChoice } from './payments/risk.js';
 import { listPlans } from './bills/recharge.js';
 import { cashfreePg } from './payments/webhooks.js';
 import { stopAll, getSafety, setLimits, unlock } from './safety/safety.js';
@@ -46,6 +47,8 @@ router.post('/api/bills', auth(async (req, res, { who }) => {
 router.post('/api/bills/:id/fetch', auth(async (req, res, { who, params }) => send(res, 200, await fetchSavedBill(who.userId, params.id))));
 
 router.get('/api/pay/ready', auth(async (req, res, { who }) => send(res, 200, await payReady(who.userId, who.deviceId))));
+router.post('/api/risk/check', auth(async (req, res, { who }) => send(res, 200, await assessRisk(who.userId, await readBody(req)))));
+router.post('/api/risk/choice', auth(async (req, res, { who }) => send(res, 200, await recordRiskChoice(who.userId, await readBody(req)))));
 router.post('/api/orders', auth(async (req, res, { who }) => send(res, 201, await createOrder(who.userId, who.deviceId, await readBody(req)))));
 router.get('/api/orders/:id', auth(async (req, res, { who, params }) => send(res, 200, await getOrder(who.userId, params.id))));
 router.post('/api/orders/:id/upi', auth(async (req, res, { who, params }) => send(res, 200, await startUpi(who.userId, params.id))));

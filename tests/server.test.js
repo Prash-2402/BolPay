@@ -23,6 +23,7 @@ test.before(async () => {
     bills: await import('../server/bills/saved-bills.js'),
     orders: await import('../server/payments/orders.js'),
     merchants: await import('../server/payments/merchants.js'),
+    risk: await import('../server/payments/risk.js'),
     state: await import('../server/payments/state.js'),
     safety: await import('../server/safety/safety.js'),
     family: await import('../server/family/family.js'),
@@ -417,6 +418,29 @@ test('pay for family without being asked: helpers only, amount seen, never twice
   const h = await m.orders.history(elder.id);
   assert.equal(h.items[0].paidByFamily, true); assert.equal(h.paidPaise, 0);
   await rejects(pay(he.mem.id, 'key-after-1'), 'already_paid'); // paid this month already
+});
+
+test('risk warnings: plain rules on the person\'s own records, no false alarm on a normal repeat shop', { skip }, async () => {
+  const u = await user('9000000056'); const other = await user('9000000057');
+  const shop = await m.merchants.addMerchant(u.id, { qr: 'upi://pay?pa=dairy12@ybl&pn=Dairy', nickname: 'Dairy' });
+  const rules = async (who, amount, extra = {}) => (await m.risk.assessRisk(who.id, { kind: 'merchant', merchant_id: shop.id, amount_paise: amount, ...extra })).warnings.map(w => w.rule);
+  assert.deepEqual(await rules(u, 5000), ['new_recipient']);
+  assert.deepEqual(await rules(u, 600000), ['new_recipient', 'large_amount']);
+  // Pay the shop three times: a normal amount to a known shop now has no warning at all.
+  const payShop = async amount => {
+    const o = await m.orders.createOrder(u.id, u.dev, { kind: 'merchant', merchant_id: shop.id, amount_paise: amount, idempotency_key: 'risk-' + (++n) + '-xxxx', consent: { utterance: 'haan', lang: 'hi', amount_paise: amount, scam_answer: 'no' } });
+    await m.orders.startUpi(u.id, o.id); await m.orders.merchantResult(u.id, o.id, true);
+  };
+  await m.pool.query("UPDATE orders SET created_at = now() - interval '2 days' WHERE user_id = $1", [u.id]);
+  for (const a of [4000, 5000, 6000]) { await payShop(a); await m.pool.query("UPDATE orders SET created_at = now() - interval '2 days' WHERE user_id = $1", [u.id]); }
+  assert.deepEqual(await rules(u, 4500), []);
+  await payShop(4500);
+  assert.deepEqual(await rules(u, 4500), ['repeat_payment']);   // same amount, same shop, today
+  assert.deepEqual(await rules(u, 30000), ['unusual_amount']);  // more than 3x the usual
+  // Another person's records are never used: for them this shop is unknown and has no history.
+  assert.deepEqual(await rules(other, 4500), ['new_recipient']);
+  await rejects(m.risk.recordRiskChoice(u.id, { rules: ['made_up'], choice: 'continue' }), 'bad_choice');
+  assert.deepEqual(await m.risk.recordRiskChoice(u.id, { rules: ['repeat_payment'], choice: 'cancel' }), { ok: true });
 });
 
 test('complaints: only where money may have moved, one open per order', { skip }, async () => {
