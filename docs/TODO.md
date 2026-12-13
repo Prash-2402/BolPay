@@ -14,7 +14,7 @@ Detail behind each item: `docs/features-1-2-5-6-8-plan.md`, `docs/feature-plan-2
 | 5 | **Don't speak private data** | Even with silent mode off, never read out consumer numbers or UPI IDs; say "your bill is ready" instead |
 | 6 | **Original quick-action icons** | A new icon set in the BolPay colours (our own drawings, not copied from any other app) |
 | 7 | ~~**Silent mode switch on Home**~~ **Done** | One tap on Home turns silent mode on or off (it is in Settings today) |
-| 8 | **Bill reminders: one-time dates** | The server already accepts a single date; add it to the screen (today the screen sets monthly only) |
+| 8 | ~~**Bill reminders: one-time dates**~~ **Done** | The server already accepts a single date; add it to the screen (today the screen sets monthly only) |
 
 ## Needs your decision or a key first
 
