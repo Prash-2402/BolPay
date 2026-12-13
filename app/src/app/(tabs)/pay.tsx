@@ -24,6 +24,7 @@ export default function Pay() {
           onPress={() => router.push({ pathname: '/pay/[billId]', params: { billId: b.id } })} />;
       })}
       <Row icon="mobile" title={billName(lang, 'mobile')} onPress={() => router.push('/pay/recharge')} />
+      <Row icon="shop" title="Shops" detail="Pay a shop you saved" onPress={() => router.push('/shops')} />
       <PracticeBanner />
     </Screen>
   );

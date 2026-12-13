@@ -22,6 +22,7 @@ test.before(async () => {
     sessions: await import('../server/auth/sessions.js'),
     bills: await import('../server/bills/saved-bills.js'),
     orders: await import('../server/payments/orders.js'),
+    merchants: await import('../server/payments/merchants.js'),
     state: await import('../server/payments/state.js'),
     safety: await import('../server/safety/safety.js'),
     family: await import('../server/family/family.js'),
@@ -345,6 +346,43 @@ test('pay requests: decline, take back, 7-day expiry, and status on both sides',
   assert.equal(await status(r4.id), 'paid'); assert.equal(await status(r4.id, 'helper'), 'paid');
   // A stranger sees none of the elder's requests.
   assert.deepEqual(await m.family.listAskedRequests(stranger.id), []);
+});
+
+test('saved shops: save once, masked, changed QR warned, every payment rule applies, only the owner', { skip }, async () => {
+  const u = await user('9000000050'); const other = await user('9000000051');
+  const qr = 'upi://pay?pa=ramstores@okaxis&pn=Ram%20Stores';
+  await rejects(m.merchants.addMerchant(u.id, { qr: 'https://x.example/pay', nickname: 'Grocery' }), 'bad_qr');
+  await rejects(m.merchants.addMerchant(u.id, { qr, nickname: ' ' }), 'bad_nickname');
+  const s = await m.merchants.addMerchant(u.id, { qr, nickname: 'Grocery shop' });
+  assert.equal(s.vpa, 'ra••••••@okaxis'); assert.equal(s.payeeName, 'Ram Stores');
+  assert.equal((await m.merchants.addMerchant(u.id, { qr, nickname: 'Again' })).id, s.id); // same QR, saved once
+  // A different UPI ID under the same name needs the person to confirm.
+  const swapped = 'upi://pay?pa=someoneelse@ybl&pn=Ram%20Stores';
+  await rejects(m.merchants.addMerchant(u.id, { qr: swapped, nickname: 'grocery shop' }), 'upi_changed');
+  // Another person cannot see, rename, remove or pay this shop.
+  assert.deepEqual(await m.merchants.listMerchants(other.id), []);
+  await rejects(m.merchants.renameMerchant(other.id, s.id, { nickname: 'Mine' }), 'not_found');
+  await rejects(m.merchants.removeMerchant(other.id, s.id), 'not_found');
+  const pay = (who, extra = {}) => m.orders.createOrder(who.id, who.dev, { kind: 'merchant', merchant_id: s.id, amount_paise: 15000, idempotency_key: 'shop-' + (++n) + '-xxxx',
+    consent: { utterance: 'haan', lang: 'hi', amount_paise: 15000, scam_answer: 'no', ...extra } });
+  await rejects(pay(other), 'not_found');
+  await rejects(pay(u, { utterance: 'ruko' }), 'no_consent');
+  await rejects(pay(u, { scam_answer: undefined }), 'scam_question'); // first payment to this shop
+  // The UPI link goes straight to the shop with the amount; BolPay holds no money.
+  const o = await pay(u);
+  const { intentLink, direct } = await m.orders.startUpi(u.id, o.id);
+  assert.equal(direct, true); assert.match(intentLink, /^upi:\/\/pay\?pa=ramstores%40okaxis&pn=Ram\+Stores&am=150\.00&cu=INR/);
+  await rejects(m.orders.merchantResult(other.id, o.id, true), 'not_found');
+  await m.orders.merchantResult(u.id, o.id, true);
+  await rejects(m.orders.merchantResult(u.id, o.id, true), 'not_found'); // answered once
+  const h = await m.orders.history(u.id);
+  assert.equal(h.items[0].biller, 'Grocery shop'); assert.equal(h.items[0].state, 'RECEIVED_CONFIRMED');
+  // Stop all payments blocks shops too.
+  await m.safety.stopAll(u.id);
+  await rejects(pay(u), 'payments_stopped');
+  // Removed shops cannot be paid.
+  await m.merchants.removeMerchant(u.id, s.id);
+  assert.deepEqual(await m.merchants.listMerchants(u.id), []);
 });
 
 test('complaints: only where money may have moved, one open per order', { skip }, async () => {
