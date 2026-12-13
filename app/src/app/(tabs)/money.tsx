@@ -19,6 +19,7 @@ export default function Money() {
     <Screen tab title="Money">
       <View style={{ alignItems: 'center', paddingVertical: space.l }}><Body muted>Paid this month</Body><Amount paise={data?.paidPaise ?? 0} /></View>
       <Row icon="money" title="Check balance" detail="In your own UPI app or by *99#" onPress={() => router.push('/balance')} />
+      <Row icon="family" title="Pension and schemes" detail="Government schemes you may get" onPress={() => router.push('/pension')} />
       <Section>Payments</Section>
       {data && !data.items.length ? <Body muted>No payments yet.</Body> : null}
       {data?.items.map((i: any) => (
