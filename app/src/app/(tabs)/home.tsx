@@ -5,10 +5,10 @@ import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../api/client';
 import { loadBills } from '../../api/bills';
-import { Screen, BigButton, Body, Field, IconButton, PracticeBanner, Row, Section, billName, rupees, useL, useT, useType } from '../../components/ui';
-import { Icon, IconName, Logo, ScriptWall } from '../../components/brand';
+import { Screen, BigButton, Body, Field, IconButton, PracticeBanner, Pill, Row, Section, billName, rupees, useL, useT, useType } from '../../components/ui';
+import { Icon, IconName, Logo } from '../../components/brand';
 import { useSession } from '../../state/session';
-import { colors, fonts, space } from '../../theme';
+import { colors, fonts, radius, space } from '../../theme';
 import { SpeechUnavailable, micAllowed, prepare } from '../../voice/voice';
 import { useTalk } from '../../voice/use-talk';
 import { initial, step, lineText } from '../../../../shared/dialogue.js';
@@ -132,24 +132,31 @@ export default function Home() {
   );
 
   const due = bills.filter(b => b.category !== 'mobile' && b.lastState !== 'BILL_CONFIRMED').slice(0, 2);
+  const today = new Date().toLocaleDateString(lang + '-IN', { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <View style={{ flex: 1, backgroundColor: colors.ivory }}>
-      <StatusBar barStyle="light-content" />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
-        <View style={[s.panel, { paddingTop: inset.top + space.s }]}>
-          <ScriptWall count={60} dim />
-          <View style={s.top}><Logo height={34} color={colors.cream} /><IconButton name="shield" label="Help and safety" color={colors.cream} onPress={() => router.push('/safety')} /></View>
+      <StatusBar barStyle="dark-content" />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: inset.top + space.s }}>
+        <View style={s.top}>
+          <View style={s.brand}><Logo height={30} color={colors.maroon} /><Text style={s.name}>BolPay</Text></View>
+          <IconButton name="shield" label="Help and safety" color={colors.maroon} onPress={() => router.push('/safety')} />
+        </View>
+        <View style={s.head}>
+          <Pill>{today}</Pill>
+          <Text accessibilityRole="header" style={[s.greet, { fontSize: ty.title, lineHeight: ty.title * 1.25 }]}>{greet + (me?.profile.name ? ',\n' + me.profile.name : '')}</Text>
+        </View>
+        <View style={s.panel}>
           {/* Announced only when quiet: while talking, a screen reader would speak over BolPay or into the microphone. */}
-          <Text accessibilityLiveRegion={mic === 'idle' ? 'polite' : 'none'} style={[s.reply, reply.length > 90 ? { fontSize: ty.lead, lineHeight: ty.lead * 1.45 } : { fontSize: ty.title, lineHeight: ty.title * 1.35 }]}>
-            {mic === 'listening' ? talk.partial || reply || t('listening') : mic === 'thinking' ? t('thinking') : reply || greet + (me?.profile.name ? ',\n' + me.profile.name : '')}
+          <Text accessibilityLiveRegion={mic === 'idle' ? 'polite' : 'none'} style={[s.reply, { fontSize: ty.lead, lineHeight: ty.lead * 1.4 }]}>
+            {mic === 'listening' ? talk.partial || reply || t('listening') : mic === 'thinking' ? t('thinking') : reply || L('What would you like to do today?')}
           </Text>
           <View style={s.micArea}>
             <Rings on={mic === 'listening'} />
-            <Pressable accessibilityRole="button" accessibilityLabel={L(mic === 'listening' ? 'Tap when you finish' : 'Tap and speak')} disabled={mic === 'thinking'} onPress={tapMic} style={({ pressed }) => [s.mic, (pressed || mic === 'thinking') && { opacity: .75 }]}>
-              <Icon name={mic === 'listening' ? 'stop' : 'mic'} size={72} color={colors.maroon} weight={1.3} />
+            <Pressable accessibilityRole="button" accessibilityLabel={L(mic === 'listening' ? 'Tap when you finish' : 'Tap and speak')} disabled={mic === 'thinking'} onPress={tapMic} style={({ pressed }) => [s.mic, (pressed || mic === 'thinking') && { opacity: .8 }]}>
+              <Icon name={mic === 'listening' ? 'stop' : 'mic'} size={64} color={colors.cream} weight={1.4} />
             </Pressable>
           </View>
-          <Body center style={{ color: colors.cream }}>{mic === 'listening' ? t('listening') : mic === 'speaking' ? 'BolPay is speaking' : 'Tap and speak'}</Body>
+          <Body center style={{ color: colors.maroon, fontFamily: fonts.medium }}>{mic === 'listening' ? t('listening') : mic === 'speaking' ? 'BolPay is speaking' : 'Tap and speak'}</Body>
         </View>
         <View style={s.below}>
           {typing ? <><Field label="Type what you would say" value={text} onChangeText={setText} onSubmitEditing={send} returnKeyType="send" /><BigButton label="Send" disabled={!text.trim()} onPress={send} /></> : null}
@@ -165,11 +172,15 @@ export default function Home() {
   );
 }
 const s = StyleSheet.create({
-  panel: { backgroundColor: colors.maroon, paddingHorizontal: space.l, paddingBottom: space.l, overflow: 'hidden' },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginRight: -space.m },
-  reply: { minHeight: 130, textAlign: 'center', textAlignVertical: 'center', color: colors.cream, fontFamily: fonts.serif, marginTop: space.s },
-  micArea: { alignSelf: 'center', width: 168, height: 168, marginTop: space.xl, marginBottom: space.xl + space.s, alignItems: 'center', justifyContent: 'center' },
-  ring: { position: 'absolute', width: 168, height: 168, borderRadius: 84, backgroundColor: colors.cream },
-  mic: { width: 168, height: 168, borderRadius: 84, backgroundColor: colors.cream, alignItems: 'center', justifyContent: 'center' },
-  below: { paddingHorizontal: space.l, paddingVertical: space.m, gap: space.s }
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: space.l, paddingRight: space.s },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: space.s },
+  name: { fontFamily: fonts.serif, fontSize: 26, lineHeight: 34, color: colors.maroon },
+  head: { paddingHorizontal: space.l, paddingTop: space.s, gap: space.s + 4 },
+  greet: { fontFamily: fonts.serif, color: colors.maroon },
+  panel: { marginHorizontal: space.m, marginTop: space.l, paddingHorizontal: space.l, paddingTop: space.l, paddingBottom: space.l, borderRadius: radius.card + 8, backgroundColor: colors.blush, overflow: 'hidden' },
+  reply: { minHeight: 70, textAlign: 'center', textAlignVertical: 'center', color: colors.ink, fontFamily: fonts.serif },
+  micArea: { alignSelf: 'center', width: 150, height: 150, marginTop: space.l, marginBottom: space.l + space.s, alignItems: 'center', justifyContent: 'center' },
+  ring: { position: 'absolute', width: 150, height: 150, borderRadius: 75, backgroundColor: colors.maroon },
+  mic: { width: 150, height: 150, borderRadius: 75, backgroundColor: colors.maroon, alignItems: 'center', justifyContent: 'center' },
+  below: { paddingHorizontal: space.m, paddingVertical: space.m, gap: space.s + 4 }
 });

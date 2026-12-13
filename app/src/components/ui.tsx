@@ -1,16 +1,16 @@
 // Shared building blocks. Plain text passed to Title, Body, BigButton, Row and Field is translated automatically
 // when shared/screens.js has it; use useL() for lines with values.
-import { createContext, ReactNode, useContext } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, TextInputProps, TextStyle, useWindowDimensions, View } from 'react-native';
+import { createContext, ReactNode, useContext, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, TextInputProps, TextStyle, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, fonts, space, type } from '../theme';
+import { colors, fonts, radius, space, type } from '../theme';
 import { t as tr, ITEM_NAMES, ENGLISH } from '../../../shared/strings.js';
 import { screenText } from '../../../shared/screens.js';
 import { useSession } from '../state/session';
 import { Icon, IconName, Logo, ScriptWall } from './brand';
 
-const Dark = createContext(false); // true on maroon screens
+const Dark = createContext(false); // true on plum screens (warnings, receipts, the UPI hand-off)
 export const useType = () => type((useSession(s => s.me?.profile.textSize) ?? 1) as 1 | 2 | 3, useWindowDimensions().fontScale);
 export function useL() {
   const lang = useSession(s => s.lang);
@@ -83,7 +83,7 @@ export function BigButton({ label, onPress, kind = 'primary', disabled, icon, bu
   const fg = kind === 'primary' ? onStrong : kind === 'danger' ? colors.white : strong;
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled, busy }} disabled={disabled || busy} onPress={onPress}
-      style={({ pressed }) => [s.button, { backgroundColor: fill, borderColor: kind === 'secondary' ? strong : 'transparent', opacity: disabled ? .4 : pressed ? .75 : 1 }]}>
+      style={({ pressed }) => [s.button, { backgroundColor: fill, borderColor: kind === 'secondary' ? strong : 'transparent', opacity: disabled ? .45 : pressed ? .8 : 1 }]}>
       {busy ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} color={fg} /> : null}
       <Text style={{ fontFamily: fonts.medium, fontSize: ty.body, lineHeight: ty.body * 1.5, color: fg, textAlign: 'center', flexShrink: 1 }}>{L(label)}</Text>
     </Pressable>
@@ -95,23 +95,24 @@ export function IconButton({ name, label, onPress, color = colors.maroon }: { na
 }
 export function Field({ label, style, ...props }: TextInputProps & { label?: string }) {
   const L = useL(), ty = useType(), dark = useContext(Dark);
-  const fg = dark ? colors.cream : colors.ink;
+  const fg = dark ? colors.cream : colors.ink, [focus, setFocus] = useState(false);
   return (
     <View style={{ gap: space.xs }}>
       {label ? <View importantForAccessibility="no-hide-descendants"><Body muted>{label}</Body></View> : null}
       <TextInput {...props} accessibilityLabel={L(label ?? props.accessibilityLabel ?? '')} placeholder={props.placeholder ? L(props.placeholder) : undefined}
         placeholderTextColor={dark ? colors.creamSoft : colors.muted} selectionColor={dark ? colors.creamSoft : colors.maroon}
-        style={[{ fontFamily: fonts.sans, fontSize: ty.lead, color: fg, minHeight: 60, paddingVertical: space.s, borderBottomWidth: 2, borderColor: fg }, style]} />
+        onFocus={e => { setFocus(true); props.onFocus?.(e); }} onBlur={e => { setFocus(false); props.onBlur?.(e); }}
+        style={[s.field, { fontSize: ty.lead, color: fg, backgroundColor: dark ? 'transparent' : colors.card, borderColor: focus ? fg : dark ? colors.creamLine : colors.line }, Platform.OS === 'web' ? { outlineStyle: 'none' } as any : null, style]} />
     </View>
   );
 }
-// A line in a list: icon, name, small detail, and an amount or word on the right. Hairlines instead of boxes.
+// A line in a list: icon, name, small detail, and an amount or word on the right, on a rounded card.
 export function Row({ icon, title, detail, right, rightDetail, onPress }: { icon?: IconName; title: string; detail?: string; right?: string; rightDetail?: string; onPress?: () => void }) {
   const L = useL(), ty = useType(), dark = useContext(Dark);
   const line = dark ? colors.creamLine : colors.line;
   return (
-    <Pressable accessible accessibilityRole={onPress ? 'button' : undefined} disabled={!onPress} onPress={onPress} style={({ pressed }) => [s.row, { borderColor: line, opacity: pressed ? .6 : 1 }]}>
-      {icon ? <Icon name={icon} size={30} color={dark ? colors.cream : colors.maroon} /> : null}
+    <Pressable accessible accessibilityRole={onPress ? 'button' : undefined} disabled={!onPress} onPress={onPress} style={({ pressed }) => [s.row, { borderColor: line, backgroundColor: dark ? 'transparent' : colors.card, opacity: pressed ? .6 : 1 }]}>
+      {icon ? <View style={[s.badge, { backgroundColor: dark ? colors.creamLine : colors.blush }]}><Icon name={icon} size={26} color={dark ? colors.cream : colors.maroon} /></View> : null}
       <View style={{ flex: 1 }}>
         <Body>{title}</Body>
         {detail ? <Body muted style={{ fontSize: ty.small, lineHeight: ty.small * 1.45 }}>{detail}</Body> : null}
@@ -129,10 +130,10 @@ export function Row({ icon, title, detail, right, rightDetail, onPress }: { icon
 export function Choice<T extends string | number>({ options, value, onChange, disabled }: { options: readonly (readonly [T, string, string?])[]; value?: T; onChange: (value: T) => void; disabled?: boolean }) {
   const ty = useType(), dark = useContext(Dark), fg = dark ? colors.cream : colors.maroon;
   return (
-    <View accessibilityRole="radiogroup">
+    <View accessibilityRole="radiogroup" style={{ gap: space.s }}>
       {options.map(([key, label, detail]) => (
         <Pressable key={key} accessibilityRole="radio" accessibilityState={{ checked: key === value, disabled }} disabled={disabled} onPress={() => onChange(key)}
-          style={({ pressed }) => [s.row, { minHeight: 64, borderColor: dark ? colors.creamLine : colors.line, opacity: pressed ? .6 : 1 }]}>
+          style={({ pressed }) => [s.row, { minHeight: 64, borderColor: key === value ? fg : dark ? colors.creamLine : colors.line, backgroundColor: dark ? 'transparent' : colors.card, opacity: pressed ? .6 : 1 }]}>
           <View style={[s.ring, { borderColor: fg }]}>{key === value ? <View style={[s.dot, { backgroundColor: fg }]} /> : null}</View>
           <View style={{ flex: 1 }}>
             <Body>{label}</Body>
@@ -149,11 +150,26 @@ export function Card({ children }: { children: ReactNode }) {
 export function Notice({ children, icon = 'alert' }: { children: string; icon?: IconName }) {
   const dark = useContext(Dark);
   if (!children) return null;
-  return <View accessibilityLiveRegion="polite" style={[s.notice, { borderColor: dark ? colors.cream : colors.maroon }]}><Icon name={icon} color={dark ? colors.cream : colors.maroon} /><View style={{ flex: 1 }}><Body>{children}</Body></View></View>;
+  return <View accessibilityLiveRegion="polite" style={[s.notice, { backgroundColor: dark ? colors.creamLine : colors.blush }]}><Icon name={icon} color={dark ? colors.cream : colors.maroon} /><View style={{ flex: 1 }}><Body>{children}</Body></View></View>;
 }
 export function PracticeBanner() {
   const demo = useSession(s => s.me?.serverMode.payments === 'demo'), ty = useType();
   return demo ? <Body muted center style={{ fontSize: ty.small }}>Practice mode. No real money moves.</Body> : null;
+}
+// A small rounded label, such as "Safe" or "1 of 3".
+export function Pill({ children, tone = 'sage' }: { children: string; tone?: 'sage' | 'blush' }) {
+  const L = useL(), ty = useType();
+  return <View style={[s.pill, { backgroundColor: tone === 'sage' ? colors.sage : colors.blush }]}><Text style={{ fontFamily: fonts.medium, fontSize: ty.small * .9, lineHeight: ty.small * 1.35, color: tone === 'sage' ? colors.sageInk : colors.maroon }}>{L(children)}</Text></View>;
+}
+// A tick box with its words; the whole line is the touch target.
+export function Checkbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  const L = useL(), ty = useType();
+  return (
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }} accessibilityLabel={L(label)} onPress={() => onChange(!checked)} style={({ pressed }) => [s.check, pressed && { opacity: .7 }]}>
+      <View style={[s.box, checked && { backgroundColor: colors.maroon }]}>{checked ? <Icon name="check" size={20} color={colors.cream} weight={2.4} /> : null}</View>
+      <Text style={{ flex: 1, fontFamily: fonts.sans, fontSize: ty.body * .92, lineHeight: ty.body * 1.4, color: colors.ink }}>{L(label)}</Text>
+    </Pressable>
+  );
 }
 export const PAUSED = 'Payment paused. Please talk to your family first. BolPay never calls you.';
 
@@ -163,11 +179,16 @@ const s = StyleSheet.create({
   content: { paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: space.xl, gap: space.m, flexGrow: 1 },
   center: { justifyContent: 'center' },
   footer: { paddingHorizontal: space.l, paddingTop: space.m, gap: space.s + 4 },
-  button: { minHeight: 64, borderRadius: 8, borderWidth: 1.5, paddingHorizontal: space.l, paddingVertical: space.s, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s + 4 },
+  button: { minHeight: 62, borderRadius: radius.button, borderWidth: 1.5, paddingHorizontal: space.l, paddingVertical: space.s, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s + 4 },
   iconButton: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
-  row: { minHeight: 80, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s + 4, borderBottomWidth: 1 },
+  row: { minHeight: 80, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s + 4, paddingHorizontal: space.m, borderWidth: 1, borderRadius: radius.card },
+  badge: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  field: { fontFamily: fonts.sans, minHeight: 64, paddingVertical: space.s, paddingHorizontal: space.m, borderWidth: 1.5, borderRadius: radius.field },
+  pill: { alignSelf: 'flex-start', borderRadius: radius.pill, paddingHorizontal: space.m - 4, paddingVertical: space.xs },
+  check: { flexDirection: 'row', alignItems: 'flex-start', gap: space.m, minHeight: 56, paddingVertical: space.xs },
+  box: { width: 30, height: 30, borderRadius: 8, borderWidth: 1.5, borderColor: colors.maroon, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
   ring: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 14, height: 14, borderRadius: 7 },
-  card: { borderWidth: 1, borderColor: colors.line, borderRadius: 8, padding: space.m, gap: space.s + 4 },
-  notice: { flexDirection: 'row', gap: space.m, alignItems: 'center', borderLeftWidth: 4, paddingLeft: space.m, paddingVertical: space.s }
+  card: { borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card, borderRadius: radius.card, padding: space.m + 4, gap: space.s + 4 },
+  notice: { flexDirection: 'row', gap: space.m, alignItems: 'center', borderRadius: radius.field, padding: space.m }
 });
