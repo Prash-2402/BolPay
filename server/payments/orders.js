@@ -12,6 +12,7 @@ import * as demoPay from './providers/demo.js';
 import * as cashfreePay from './providers/cashfree.js';
 import { checkScan, direct } from '../scan/scan.js';
 import { notifyFamily, notify } from '../notify/notify.js';
+import { mustWait } from '../family/family.js';
 
 export const SCAM_QUESTION_PAISE = 500000;      // ₹5,000 (Default)
 
@@ -90,8 +91,8 @@ export async function createOrder(userId, deviceId, body) {
       payeeId = body.payee_id;
       const payee = (await c.query('SELECT p.id, p.usable_after FROM payees p JOIN family_links l ON l.id = p.family_link_id WHERE p.id = $1 AND p.user_id = $2 AND l.revoked_at IS NULL', [payeeId, userId])).rows[0];
       if (!payee) throw new HttpError(404, 'not_found');
-      // Rule 14: cooling-off for new payees.
-      if (new Date(payee.usable_after) > new Date()) throw new HttpError(403, 'cooling_off', 'This person can be paid after the waiting time.');
+      // Rule 14: cooling-off for new payees, when it is switched on.
+      if (mustWait(payee.usable_after)) throw new HttpError(403, 'cooling_off', 'This person can be paid after the waiting time.');
       firstTime = !(await c.query("SELECT 1 FROM orders WHERE payee_id = $1 AND state IN ('SENT_UNVERIFIED','RECEIVED_CONFIRMED') LIMIT 1", [payeeId])).rows.length;
     }
 

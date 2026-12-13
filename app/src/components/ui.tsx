@@ -51,7 +51,7 @@ export const TAB_BAR_SPACE = 112; // room under content for the floating tab bar
 export function Screen({ children, title, lead, back, dark = false, hero, center, footer, right, tab, say, hear, mute }: ScreenProps) {
   const inset = useSafeAreaInsets(), L = useL();
   const top = hero || tab, light = dark || top, fg = light ? colors.cream : colors.maroon;
-  const mic = useVoiceMic({ say: say ?? (title ? L(title) + '.' : undefined), hear, color: fg, off: mute });
+  const mic = useVoiceMic({ say: say ?? (title ? L(title) + '.' : undefined), hear, ask: Boolean(tab) || !hear, color: fg, off: mute });
   const bar = (
     <View style={[s.top, { paddingTop: inset.top + space.s }]}>
       {back ? <IconButton name="back" label="Back" color={fg} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} /> : null}

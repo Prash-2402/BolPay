@@ -189,14 +189,21 @@ test('rule 15: approver adds a second yes; a helper cannot approve', { skip }, a
   assert.equal((await m.family.decideApproval(ap.mem.id, o.id, 'yes')).state, 'APPROVED');
 });
 
-test('rule 14: new family payee waits for cooling-off', { skip }, async () => {
+test('rule 14: a new family payee waits only when a wait is set', { skip }, async () => {
+  process.env.PAYEE_WAIT_MINUTES = '1440';
   const elder = await user('9000000017');
   const { linkId } = await linked(elder, '9000000018', 'viewer');
   await rejects(m.family.addPayee(elder.id, { family_link_id: linkId, vpa: 'beta@okbank', name: 'Beta' }), 'not_confirmed');
   await m.family.confirmLink(elder.id, linkId);
   const p = await m.family.addPayee(elder.id, { family_link_id: linkId, vpa: 'beta@okbank', name: 'Beta' });
-  await rejects(m.orders.createOrder(elder.id, elder.dev, { kind: 'family', payee_id: p.id, amount_paise: 50000, idempotency_key: 'fam-key-1',
-    consent: { utterance: 'haan', lang: 'hi', amount_paise: 50000, scam_answer: 'no' } }), 'cooling_off');
+  const send = () => m.orders.createOrder(elder.id, elder.dev, { kind: 'family', payee_id: p.id, amount_paise: 50000, idempotency_key: 'fam-key-1',
+    consent: { utterance: 'haan', lang: 'hi', amount_paise: 50000, scam_answer: 'no' } });
+  await rejects(send(), 'cooling_off');
+  assert.ok(new Date((await m.family.listPayees(elder.id))[0].usableAfter) > new Date());
+  // Switched off: also for people saved while it was on. The spoken yes is still needed.
+  process.env.PAYEE_WAIT_MINUTES = '';
+  assert.ok(new Date((await m.family.listPayees(elder.id))[0].usableAfter) < new Date());
+  assert.ok((await send()).id);
   assert.ok((await m.family.listPayees(elder.id))[0].vpa.endsWith('bank'));
 });
 

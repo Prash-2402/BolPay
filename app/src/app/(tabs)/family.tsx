@@ -7,11 +7,15 @@ import { useAction } from '../../components/use-action';
 import { scanner } from '../../components/scanner';
 import { api } from '../../api/client';
 import { ROLES } from '../family/invite';
+import { useSession } from '../../state/session';
+import { useByVoice } from '../../voice/navigate';
 import { space } from '../../theme';
+import { findPerson } from '../../../../shared/names.js';
+import { chosenAmount, tokens } from '../../../../shared/nlu.js';
 import { readInvite } from '../../../../shared/invites.js';
 
 export default function Family() {
-  const L = useL();
+  const L = useL(), lang = useSession(s => s.lang);
   const [links, setLinks] = useState<any[] | null>(null);
   const [open, setOpen] = useState<string | null>(null); const [joining, setJoining] = useState(false); const [token, setToken] = useState('');
   const { busy, message, run } = useAction();
@@ -23,8 +27,17 @@ export default function Family() {
   const { token: scanned } = useLocalSearchParams<{ token?: string }>();
   useEffect(() => { if (scanned) { setInvited(scanned); router.setParams({ token: undefined }); } }, [scanned]);
   const act = (path: string, method: string, body?: object) => run(async () => { await api(path, { method, body: body && JSON.stringify(body) }); load(); });
+  // Naming someone here means paying them: "Ram", "500 to Ram". The next screen reads it back and asks for the yes.
+  const hear = (texts: string[]) => {
+    const person = findPerson(links?.filter(l => l.iAmElder && l.confirmed) ?? [], texts, (l: any) => l.memberName);
+    if (!person) return false;
+    const amount = texts.map(x => chosenAmount(x, lang)).find(Boolean);
+    useByVoice.setState({ on: true });
+    router.push({ pathname: '/family/send', params: { words: tokens(texts.join(' ')).join(' '), ...(amount ? { amount: String(amount) } : {}) } });
+    return true;
+  };
   return (
-    <Screen tab title="Family" say={L('My family') + ': ' + (links?.length ? links.map(l => (l.iAmElder ? l.memberName : l.elderName) ?? L('Family member')).join(', ') : L('No one here yet. Invite someone you trust.'))}>
+    <Screen tab hear={hear} title="Family" say={L('My family') + ': ' + (links?.length ? links.map(l => (l.iAmElder ? l.memberName : l.elderName) ?? L('Family member')).join(', ') : L('No one here yet. Invite someone you trust.'))}>
       {invited ? <Card>
         <Body>Join the family that made this invite?</Body>
         <BigButton label="Yes, join" busy={busy} onPress={() => accept(invited)} />

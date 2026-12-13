@@ -41,7 +41,7 @@ It supports **English, Hindi, Kannada, Tamil, Telugu, Malayalam, Marathi and Ben
 - **Scan and pay** real UPI QR codes: BolPay reads out the name and amount, waits for a yes, then opens the person's own UPI app.
 - **Get paid** by showing a UPI QR code for an exact amount.
 - **Connect family** by QR code or invite code. The older person confirms every link and can remove it at any time.
-- **Send money to family**, only to saved people and only after a 24-hour wait.
+- **Send money to family**, only to saved people. `PAYEE_WAIT_MINUTES=1440` adds a 24-hour wait for newly saved ones.
 - **Ask how much you paid** this month or last month, by voice.
 - **Join or start a circle**, such as a senior centre or friends group: a daily "I am fine today" check-in, messages, voice notes and a question of the day. Circles have no money features.
 - **Change the language, voice speed and text size** in Settings.

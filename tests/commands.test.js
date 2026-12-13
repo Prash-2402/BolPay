@@ -1,6 +1,7 @@
 // Spoken commands in eight languages, and what must never be taken for one. Amounts as each language writes them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { findPerson } from '../shared/names.js';
 import { COMMAND_NAMES, detectCommandFor, detectOperator } from '../shared/commands.js';
 import { detectIntent, detectLanguageName, detectScript, detectYesNo, looksMarathi, parseAmount } from '../shared/nlu.js';
 import { amountInWords, localDigits, plainDigits, rupeesIn } from '../shared/regional.js';
@@ -74,4 +75,18 @@ test('a voice never belongs to another language', () => {
   for (const [lang, list] of Object.entries(VOICES)) { assert.ok(list.length >= 2, lang); assert.equal(new Set(list.map(v => v.speaker)).size, list.length, lang); }
   const saved = writeChoice(writeChoice('', 'kn', 'phone:kn-in-x-knf'), 'hi', 'rahul_hi_conversational');
   assert.deepEqual(readChoices(saved), { kn: 'phone:kn-in-x-knf', hi: 'rahul_hi_conversational' });
+});
+
+test('a saved person is found in any language, and nobody is guessed', () => {
+  const family = [{ name: 'Ram' }, { name: 'Sunita Devi' }, { name: 'Ravi' }];
+  for (const [text, want] of [['send 500 to Ram', 'Ram'], ['राम को 500 भेजो', 'Ram'], ['रामको पैसे भेजो', 'Ram'], ['ರಾಮ್ ಗೆ 500 ಕಳುಹಿಸಿ', 'Ram'], ['ರಾಮನಿಗೆ ಹಣ ಕಳುಹಿಸಿ', 'Ram'], ['ராமுக்கு பணம் அனுப்பு', 'Ram'], ['রামকে টাকা পাঠাও', 'Ram'], ['రాముకి డబ్బు పంపు', 'Ram'], ['റാമിന് പണം അയക്കൂ', 'Ram'],
+    ['रवि को भेजो', 'Ravi'], ['सुनीता को 200 भेजो', 'Sunita Devi'], ['send money', undefined], ['send 500 rupees from my account', undefined], ['Raju', undefined], ['', undefined], ['मुझे पैसे भेजो', undefined]]) assert.equal(findPerson(family, [text])?.name, want, text);
+  assert.equal(findPerson([{ name: 'राम' }], ['send 500 to ram'])?.name, 'राम');
+  assert.equal(findPerson([{ name: null }], ['ram']), undefined);
+});
+
+test('"send to Ram" opens sending without the word money, and other things sent do not', () => {
+  for (const text of ['send to Ram', 'I want to send funds to Ram', 'I want to send finder to Ram', 'send 500 to Ram']) assert.equal(detectCommandFor(text, 'en')?.go, 'send', text);
+  assert.equal(detectCommandFor('राम को भेजो', 'hi')?.go, 'send');
+  for (const text of ['send a message to my circle', 'send voice note', 'send the invite code']) assert.notEqual(detectCommandFor(text, 'en')?.go, 'send', text);
 });

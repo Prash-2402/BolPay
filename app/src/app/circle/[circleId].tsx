@@ -52,7 +52,7 @@ export default function Feed() {
     for (const p of recent) if (!(await speak((p.author ?? L('Member')) + '. ' + (p.text ?? L(KIND[p.kind] ?? 'Message')), lang).catch(() => false))) return;
   };
   // By voice: "read" reads the latest messages; anything else is written down and sent only after a yes.
-  const mic = useVoiceMic({ color: colors.maroon, say: L('Say your message, or say read to hear the latest.'), hear: async (texts, now) => {
+  const mic = useVoiceMic({ color: colors.maroon, ask: false, say: L('Say your message, or say read to hear the latest.'), hear: async (texts, now) => {
     if (draft.current) {
       const answer = detectYesNo(texts[0], now);
       if (answer === 'yes') { const words = draft.current; draft.current = null; await send(words); return L('Sent.'); }

@@ -21,7 +21,8 @@ const PLACES = {
 };
 const BILLS = starts('bill bills बिल ಬಿಲ್ பில் বিল ബിൽ ബില്ല് బిల్');
 const SEND = starts('send bhej bhejo भेज पाठव ಕಳುಹಿಸ ಕಳಿಸ அனுப்ப পাঠা অয അയയ് അയക്ക పంపి పంపు పంపాల');
-const MONEY = starts('money paise paisa rupee rupees paisay पैसे पैसा रुपये रुपए ಹಣ ದುಡ್ಡು ರೂಪಾಯಿ பணம் ரூபாய் টাকা പണം രൂപ డబ్బు రూపాయ');
+const MONEY = starts('money fund paise paisa rupee rupees paisay पैसे पैसा रुपये रुपए ಹಣ ದುಡ್ಡು ರೂಪಾಯಿ பணம் ரூபாய் টাকা പണം രൂപ డబ్బు రూపాయ');
+const OTHER_THINGS = starts('message photo picture voice note invite code complaint receipt link मैसेज संदेश फोटो ಸಂದೇಶ ಫೋಟೋ செய்தி மெசேஜ் মেসেজ ছবি സന്ദേശ സందేశ'); // sent, but not money
 const STOP = starts('stop band block रोक रोको बंद थांबव ನಿಲ್ಲಿಸ ಬಂದ್ நிறுத்த বন্ধ നിർത്ത ఆపు ఆపండి ఆపివే');
 const ALL = starts('all every sab sabhi sare सब सभी सारे सर्व ಎಲ್ಲ எல்லா সব সমস্ত എല്ലാ అన్ని');
 const PAYMENTS = starts('payment payments भुगतान पेमेंट पेमेंट्स ಪಾವತಿ ಪೇಮೆಂಟ್ கட்டண பேமெண்ட் পেমেন্ট പേയ്മെന്റ് ഇടപാട് चुकवणे చెల్లింపు పేమెంట్');
@@ -56,7 +57,7 @@ export function detectCommandFor(value, lang) {
   if (qr) return { go: qr };
   const intent = detectIntent(text), operator = detectOperator(text);
   if (intent === 'mobile' || operator) return { go: 'recharge', operator, amount: chosenAmount(value, lang) };
-  if (has(SEND) && (has(MONEY) || chosenAmount(value, lang))) return { go: 'send', amount: chosenAmount(value, lang), words };
+  if (has(SEND) && (has(MONEY) || chosenAmount(value, lang) || (words.length > 1 && words.length <= 8 && !has(OTHER_THINGS)))) return { go: 'send', amount: chosenAmount(value, lang), words };
   if (intent) return null; // a bill: the conversation on Home handles it
   if (has(BILLS) && has(SHOW)) return { go: 'bills' };
   // A place needs "show" or "open", or to be said almost on its own, so ordinary sentences do not move the screen.

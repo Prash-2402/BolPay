@@ -13,7 +13,8 @@ import { detectCommand, detectYesNo } from '../../../shared/nlu.js';
 // say: what this screen tells someone who cannot read it. hear: lets the screen take words itself, such as an amount
 // or a yes. It returns a line to speak, true when it has dealt with them, or false to treat them as a command.
 export type Hear = (texts: string[], lang: string) => Promise<string | boolean> | string | boolean;
-type Props = { say?: string; hear?: Hear; color: string };
+// ask: end with "What do you want to do?". Left out on a screen that asks its own question.
+type Props = { say?: string; hear?: Hear; ask: boolean; color: string };
 
 // Button and strip sit in different places, so the screen asks for both.
 export function useVoiceMic(props: Props & { off?: boolean }) {
@@ -23,20 +24,20 @@ export function useVoiceMic(props: Props & { off?: boolean }) {
   if (!me || props.off) return { button: null, panel: null };
   return {
     button: <IconButton name={open ? 'stop' : 'mic'} label={open ? 'Stop' : 'Tap and speak'} color={props.color} onPress={() => setOpen(!open)} />,
-    panel: open ? <Panel say={props.say} hear={props.hear} onClose={() => setOpen(false)} /> : null
+    panel: open ? <Panel say={props.say} hear={props.hear} ask={props.ask} onClose={() => setOpen(false)} /> : null
   };
 }
 
-function Panel({ say, hear, onClose }: { say?: string; hear?: Hear; onClose: () => void }) {
+function Panel({ say, hear, ask, onClose }: { say?: string; hear?: Hear; ask: boolean; onClose: () => void }) {
   const lang = useSession(s => s.lang), t = useT(), L = useL(), talk = useTalk(lang);
   const [line, setLine] = useState('');
-  const latest = useRef({ say, hear }); latest.current = { say, hear };
+  const latest = useRef({ say, hear, ask }); latest.current = { say, hear, ask };
   const start = async () => {
     const my = talk.begin(), now = () => useSession.getState().lang as string;
     const speak = async (text: string) => { setLine(text); return talk.say(my, text, now()); };
     try {
       if (!(await micAllowed().catch(() => false))) { setLine(L('Please allow the microphone in Settings, or type instead.')); return; }
-      if (!(await speak([latest.current.say, t('whatNow')].filter(Boolean).join(' ')))) return;
+      if (!(await speak([latest.current.say?.replace(/([^.?!।…])$/u, '$1.'), latest.current.ask ? t('whatNow') : ''].filter(Boolean).join(' ')))) return;
       for (let quiet = 0; quiet < 2;) {
         const texts = await talk.listen(my);
         if (!texts) return;

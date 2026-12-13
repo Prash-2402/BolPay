@@ -12,8 +12,10 @@ import { fetchSavedBill } from '../bills/saved-bills.js';
 
 const ROLES = ['viewer', 'helper', 'approver'];
 const INVITE_MS = 7 * 86400000;
-// 24 hours by default. PAYEE_WAIT_MINUTES shortens it for a demo.
-export const COOLING_OFF_MS = (Number(process.env.PAYEE_WAIT_MINUTES) > 0 ? Number(process.env.PAYEE_WAIT_MINUTES) : 24 * 60) * 60000;
+// No wait by default, at the owner's request. PAYEE_WAIT_MINUTES=1440 brings back the 24 hours that slow a scammer down.
+const waitMs = () => Math.max(0, Number(process.env.PAYEE_WAIT_MINUTES) || 0) * 60000;
+// People saved while there was a wait can be paid at once when it is switched off.
+export const mustWait = usableAfter => waitMs() > 0 && new Date(usableAfter) > new Date();
 
 export async function listFamily(userId) {
   const { rows } = await query(`SELECT l.id, l.elder_id, l.member_id, l.role, l.relation, l.consent_at,
@@ -87,10 +89,10 @@ export async function removeLink(userId, linkId) {
 export async function listPayees(userId) {
   const { rows } = await query(`SELECT p.id, p.family_link_id, p.name, p.vpa, p.usable_after FROM payees p JOIN family_links l ON l.id = p.family_link_id
     WHERE p.user_id = $1 AND l.revoked_at IS NULL ORDER BY p.id`, [userId]);
-  return rows.map(r => ({ id: String(r.id), linkId: String(r.family_link_id), name: r.name, vpa: mask(open(r.vpa)), usableAfter: r.usable_after }));
+  return rows.map(r => ({ id: String(r.id), linkId: String(r.family_link_id), name: r.name, vpa: mask(open(r.vpa)), usableAfter: mustWait(r.usable_after) ? r.usable_after : new Date(0) }));
 }
 
-// Rule 14: a new payee can be paid only after the cooling-off period. Name comes from the server.
+// Rule 14: when a wait is set, a new payee can be paid only after it. Name comes from the server.
 export async function addPayee(elderId, { family_link_id, vpa, name }) {
   const v = String(vpa || '').trim().toLowerCase();
   if (!/^[a-z0-9.\-_]{2,64}@[a-z0-9]{2,64}$/.test(v)) throw new HttpError(400, 'bad_vpa', 'That UPI ID does not look right.');
@@ -99,10 +101,10 @@ export async function addPayee(elderId, { family_link_id, vpa, name }) {
   return tx(async c => {
     const l = await ownLink(c, family_link_id, elderId);
     if (!l.consent_at) throw new HttpError(409, 'not_confirmed');
-    const usable = new Date(Date.now() + COOLING_OFF_MS);
+    const usable = new Date(Date.now() + waitMs());
     const p = (await c.query('INSERT INTO payees (user_id, family_link_id, name, vpa, usable_after) VALUES ($1,$2,$3,$4,$5) RETURNING id', [elderId, l.id, n, seal(v), usable])).rows[0];
     await audit(c, elderId, 'payee.added', 'payee:' + p.id, {});
-    return { id: String(p.id), usable_after: usable };
+    return { id: String(p.id), usable_after: usable, now: !waitMs() };
   });
 }
 

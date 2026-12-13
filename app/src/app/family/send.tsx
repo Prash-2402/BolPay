@@ -1,4 +1,4 @@
-// Saved family payee, name from the server, amount read back; the server enforces the cooling-off wait.
+// Saved family payee, name from the server, amount read back. The server enforces a wait for new people when one is set.
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -9,7 +9,8 @@ import { api } from '../../api/client';
 import { useSession } from '../../state/session';
 import { space } from '../../theme';
 import { amountInWords } from '../../../../shared/regional.js';
-import { chosenAmount, detectYesNo, tokens } from '../../../../shared/nlu.js';
+import { findPerson } from '../../../../shared/names.js';
+import { chosenAmount, detectYesNo } from '../../../../shared/nlu.js';
 
 export default function Send() {
   const lang = useSession(s => s.lang), L = useL();
@@ -18,17 +19,20 @@ export default function Send() {
   const paise = Math.round(Number(amount) * 100) || 0;
   // "Send 500 to Ravi" brings the words here: the amount and the saved person are filled in, then read back.
   const { amount: saidAmount, words } = useLocalSearchParams<{ amount?: string; words?: string }>();
-  const named = (texts: string[], list: any[] | null) => list?.find(p => new Date(p.usableAfter) <= new Date() && tokens(p.name).some((w: string) => w.length > 1 && texts.some(t => tokens(t).includes(w))));
-  useEffect(() => { if (!payees || payee) return; const p = words && named([words], payees); if (p) setPayee(p); if (Number(saidAmount)) { setAmount(saidAmount!); if (p) setConfirm(true); } }, [payees]);
+  const named = (texts: string[], list: any[] | null) => findPerson(list?.filter(p => new Date(p.usableAfter) <= new Date()) ?? [], texts) as any;
+  const [ready, setReady] = useState(false); // the mic waits until the words are used, so it asks the right question
+  useEffect(() => { if (!payees) return; if (!payee) { const p = words && named([words], payees); if (p) setPayee(p); if (Number(saidAmount)) { setAmount(saidAmount!); if (p) setConfirm(true); } } setReady(true); }, [payees]);
+  const readBack = (p: any, rupeesSaid: number) => L('Send to {name}', { name: p.name }) + ', ' + (amountInWords(lang, rupeesSaid * 100) ?? rupeesSaid) + '. ' + L('Say yes to send, or no.');
   const payment = usePayment({ kind: 'family', payee_id: payee?.id }, paise);
   useFocusEffect(useCallback(() => {
-    api('/api/family/payees').then(r => setPayees(r.payees)).catch(() => setError('Could not reach BolPay. Please try again.'));
+    api('/api/family/payees').then(r => setPayees(r.payees)).catch(() => { setError('Could not reach BolPay. Please try again.'); setPayees(p => p ?? []); });
     api('/api/family').then(r => setLinks(r.links.filter((l: any) => l.iAmElder && l.confirmed))).catch(() => {});
   }, []));
   if (payment.blocked) return <PaymentBlocked blocked={payment.blocked} />;
   if (payment.question) return payment.question;
+  if (!ready) return <Screen back mute title="Send money to family" />;
   if (!payee) return (
-    <Screen back title="Send money to family" say={L('Who should get the money?') + ' ' + (payees ?? []).map(p => p.name).join(', ')} hear={texts => { const p = named(texts, payees); if (!p) return false; setPayee(p); const a = chosenAmount(texts[0], lang); if (a) { setAmount(String(a)); setConfirm(true); } useByVoice.setState({ on: false }); return a ? L('Send to {name}', { name: p.name }) : L('How much for {name}?', { name: p.name }); }}>
+    <Screen back title="Send money to family" say={payees?.length ? L('Who should get the money?') + ' ' + payees.map(p => p.name).join(', ') : L('No saved family members to pay yet.')} hear={texts => { const p = named(texts, payees); if (!p) return false; setPayee(p); const a = chosenAmount(texts[0], lang) ?? (Number(amount) || null); if (a) { setAmount(String(a)); setConfirm(true); } useByVoice.setState({ on: false }); return a ? readBack(p, a) : L('How much for {name}?', { name: p.name }); }}>
       <Notice>{error}</Notice>
       {payees && !payees.length ? <Body muted>No saved family members to pay yet.</Body> : null}
       {payees?.map(p => {
@@ -40,7 +44,7 @@ export default function Send() {
     </Screen>
   );
   if (!confirm) return (
-    <Screen back title={L('How much for {name}?', { name: payee.name })} hear={texts => { const a = texts.map(t => chosenAmount(t, lang)).find(Boolean); if (!a) return false; setAmount(String(a)); setConfirm(true); return L('Send to {name}', { name: payee.name }) + ', ' + (amountInWords(lang, a * 100) ?? a) + '. ' + L('Say yes to send, or no.'); }} footer={<BigButton label="Continue" disabled={paise <= 0} onPress={() => setConfirm(true)} />}>
+    <Screen back title={L('How much for {name}?', { name: payee.name })} say={L('How much for {name}?', { name: payee.name })} hear={texts => { const a = texts.map(t => chosenAmount(t, lang)).find(Boolean); if (!a) return false; setAmount(String(a)); setConfirm(true); return readBack(payee, a); }} footer={<BigButton label="Continue" disabled={paise <= 0} onPress={() => setConfirm(true)} />}>
       <Field value={amount} onChangeText={setAmount} keyboardType="number-pad" accessibilityLabel="Amount in rupees" placeholder="₹" autoFocus maxFontSizeMultiplier={1.2} style={{ fontSize: 44 }} />
     </Screen>
   );
