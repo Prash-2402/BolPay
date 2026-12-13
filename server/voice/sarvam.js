@@ -1,7 +1,7 @@
 // Sarvam AI speech to text (saaras:v4) and text to speech (bulbul), from docs.sarvam.ai as read on 2026-12-12.
 // Never logs audio, text or the key. send(url, options) makes the call; the server passes one that counts daily use.
 const BASE = 'https://api.sarvam.ai';
-const CODES = { hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', kn: 'kn-IN', en: 'en-IN' };
+const CODES = { hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', kn: 'kn-IN', ml: 'ml-IN', mr: 'mr-IN', te: 'te-IN', en: 'en-IN' };
 
 export function createSarvam({ key, send, model = 'bulbul:v3', speaker = '' }) {
   const headers = { 'api-subscription-key': key };
@@ -21,8 +21,9 @@ export function createSarvam({ key, send, model = 'bulbul:v3', speaker = '' }) {
       return { text: typeof out.transcript === 'string' ? out.transcript.trim() : '', detectedLanguage: String(out.language_code ?? '').split('-')[0] || null };
     },
     // Returns one WAV file.
-    async speak(text, lang, signal) {
-      const body = { text, language_code: CODES[lang], model, pace: 0.9, output_audio_codec: 'wav', ...(speaker ? { speaker } : {}) };
+    // chosen: a voice from shared/voices.js, already checked to belong to this language.
+    async speak(text, lang, signal, chosen) {
+      const body = { text, language_code: CODES[lang], model: chosen?.model ?? model, pace: 0.9, output_audio_codec: 'wav', ...(chosen ? { speaker: chosen.speaker } : speaker ? { speaker } : {}) };
       const out = await send(BASE + '/text-to-speech', { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
       if (!Array.isArray(out.audios) || out.audios.length !== 1) throw new Error('unexpected audio');
       return Buffer.from(out.audios[0], 'base64');

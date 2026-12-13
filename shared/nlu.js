@@ -1,5 +1,5 @@
 function normalizeDigits(text) {
-  return text.replace(/[०-९০-৯௦-௯೦-೯]/gu, ch => String(ch.charCodeAt(0) - (ch >= '೦' ? 0xCE6 : ch >= '௦' ? 0xBE6 : ch >= '০' ? 0x9E6 : 0x966)));
+  return text.replace(/[०-९০-৯௦-௯౦-౯೦-೯൦-൯]/gu, ch => String(ch.charCodeAt(0) - (ch >= '൦' ? 0xD66 : ch >= '೦' ? 0xCE6 : ch >= '౦' ? 0xC66 : ch >= '௦' ? 0xBE6 : ch >= '০' ? 0x9E6 : 0x966)));
 }
 export function normalize(value) {
   return normalizeDigits(String(value ?? '')).toLowerCase().normalize('NFC')
@@ -25,10 +25,10 @@ export function fuzzyEq(word, keyword) {
   return word === keyword || (limit > 0 && Math.abs(word.length - keyword.length) <= limit && levenshtein(word, keyword) <= limit);
 }
 export const synonyms = {
-  electricity: 'bijli bijlee bijili biji bijly bijalee light lite electricity electric current karent power vidyut bidyut biddut eb tneb minsaram minsaaram மீன்சாரம் बिजली बिजलि लाइट करंट विद्युत மின்சாரம் மின் கரண்ட் கரெண்ட் லைட் ইলেকট্রিক বিদ্যুৎ বিদ্যুত কারেন্ট লাইট'.split(' ').concat(tokens('karentu bescom vidyuth ವಿದ್ಯುತ್ ಕರೆಂಟ್ ಕರೆಂಟು ಲೈಟ್ ಲೈಟು ಎಲೆಕ್ಟ್ರಿಕ್ ಬೆಸ್ಕಾಂ'), 'बिजली का'),
-  water: 'neeru neerina ನೀರು ನೀರಿನ ವಾಟರ್ paani pani panee water jal jol thanni tanni thanneer kudineer पानी जल வாட்டர் தண்ணீர் தண்ணி குடிநீர் জল জলের জলটা পানি ওয়াটার'.split(' '),
-  gas: 'ಗ್ಯಾಸ್ ಸಿಲಿಂಡರ್ ಸಿಲೆಂಡರ್ ಸಿಲಿಂಡರು gas gais cylinder silinder lpg गैस सिलेंडर सिलिंडर கேஸ் காஸ் சிலிண்டர் গ্যাস সিলিন্ডার'.split(' '),
-  mobile: 'ಮೊಬೈಲ್ ರೀಚಾರ್ಜ್ ರಿಚಾರ್ಜ್ ಫೋನ್ ಸಿಮ್ mobile mobail recharge richarge richaarj recharj phone fone sim talktime topup prepaid मोबाइल रिचार्ज रीचार्ज फ़ोन फोन सिम மொபைல் ரீசார்ஜ் ரிசார்ஜ் போன் சிம் মোবাইল রিচার্জ ফোন সিম সিমের'.split(' ')
+  electricity: 'bijli bijlee bijili biji bijly bijalee light lite electricity electric current karent power vidyut bidyut biddut eb tneb minsaram minsaaram மீன்சாரம் बिजली बिजलि लाइट करंट विद्युत மின்சாரம் மின் கரண்ட் கரெண்ட் லைட் ইলেকট্রিক বিদ্যুৎ বিদ্যুত কারেন্ট লাইট'.split(' ').concat(tokens('కరెంట్ కరెంటు విద్యుత్ లైట్ కరెంటు కറన്റ് കറന്റ് കറണ്ട് വൈദ്യുതി ലൈറ്റ് കെഎസ്ഇബി वीज विजेच लाईट karentu bescom vidyuth ವಿದ್ಯುತ್ ಕರೆಂಟ್ ಕರೆಂಟು ಲೈಟ್ ಲೈಟು ಎಲೆಕ್ಟ್ರಿಕ್ ಬೆಸ್ಕಾಂ'), 'बिजली का'),
+  water: 'నీళ్ళ నీళ్ల నీటి నీరు వాటర్ വെള്ള വാട്ടർ पाणी पाण्या neeru neerina ನೀರು ನೀರಿನ ವಾಟರ್ paani pani panee water jal jol thanni tanni thanneer kudineer पानी जल வாட்டர் தண்ணீர் தண்ணி குடிநீர் জল জলের জলটা পানি ওয়াটার'.split(' '),
+  gas: 'గ్యాస్ సిలిండర్ ഗ്യാസ് സിലിണ്ടർ ಗ್ಯಾಸ್ ಸಿಲಿಂಡರ್ ಸಿಲೆಂಡರ್ ಸಿಲಿಂಡರು gas gais cylinder silinder lpg गैस सिलेंडर सिलिंडर கேஸ் காஸ் சிலிண்டர் গ্যাস সিলিন্ডার'.split(' '),
+  mobile: 'మొబైల్ రీఛార్జ్ రీచార్జ్ రీఛార్జి ఫోన్ సిమ్ മൊബൈൽ റീചാർജ് റീച്ചാർജ് ഫോൺ സിം ಮೊಬೈಲ್ ರೀಚಾರ್ಜ್ ರಿಚಾರ್ಜ್ ಫೋನ್ ಸಿಮ್ mobile mobail recharge richarge richaarj recharj phone fone sim talktime topup prepaid मोबाइल रिचार्ज रीचार्ज फ़ोन फोन सिम மொபைல் ரீசார்ஜ் ரிசார்ஜ் போன் சிம் মোবাইল রিচার্জ ফোন সিম সিমের'.split(' ')
 };
 // These look like everyday words ("liye", "later", "जल्दी"), so only an exact match counts.
 const exactOnly = new Set(['light','water','power','phone','जल','জল','सिम','সিম']);
@@ -69,16 +69,22 @@ const negative = wordsOf(`t cannot cant wont hold hang tomorrow nahi nahin nahee
   இல்லை இல்ல வேண்டாம் வேணாம் நிறுத்து கேன்சல் கட்டாதீங்க பண்ணாதீங்க செய்யாதீங்க அப்புறம் அப்பறம் பிறகு நாளை நாளைக்கு தப்பு
   থাক থামো থামুন ক্যানসেল নাহ পরে ভুল বন্ধ
   beda bedi byada bedaa nillisi nillisu aamele thappu tappu alla
-  ಇಲ್ಲ ಇಲ್ಲಾ ಬ್ಯಾಡ ಅಲ್ಲ ನೋ ನಿಲ್ಲಿಸಿ ನಿಲ್ಲಿಸು ನಿಲ್ಸಿ ನಿಲ್ಲು ನಿಲ್ಲಿ ರದ್ದು ಕ್ಯಾನ್ಸಲ್ ಬಂದ್ ತಪ್ಪು ನಂತರ ಆಮೇಲೆ ತಡ ತಡಿ ತಡೆಯಿರಿ ಇರಿ ನಾಳೆ ನಾಳೆಗೆ ನಾಡಿದ್ದು`);
+  ಇಲ್ಲ ಇಲ್ಲಾ ಬ್ಯಾಡ ಅಲ್ಲ ನೋ ನಿಲ್ಲಿಸಿ ನಿಲ್ಲಿಸು ನಿಲ್ಸಿ ನಿಲ್ಲು ನಿಲ್ಲಿ ರದ್ದು ಕ್ಯಾನ್ಸಲ್ ಬಂದ್ ತಪ್ಪು ನಂತರ ಆಮೇಲೆ ತಡ ತಡಿ ತಡೆಯಿರಿ ಇರಿ ನಾಳೆ ನಾಳೆಗೆ ನಾಡಿದ್ದು
+  వద్దు వద్దండి లేదు కాదు ఆపు ఆపండి తర్వాత తరువాత రేపు తప్పు రద్దు క్యాన్సిల్ వేണ്ട വേണ്ട വേണ്ടാ ഇല്ല അല്ല നിർത്തൂ നിർത്തുക നിർത്ത് പിന്നെ പിന്നീട് നാളെ തെറ്റ് റദ്ദാക്കൂ ക്യാൻസൽ
+  नको नाही नका थांबा थांब नंतर उद्या चुकीचं चुकीचे रद्द`);
+// Telugu and Malayalam also join "do not" to the verb: కట్టవద్దు, కట్టకండి, അടയ്ക്കരുത്, അറിയില്ല.
+const joinedNo = word => /వద్దు|^(?:కట్ట|చెయ్య|చేయ|పంప|చెల్లించ)(?:కండి|కు)$|വേണ്ട|രുത്$|ില്ല$/u.test(word);
+const joinedDoubt = word => /^(?:కొడుకు|అబ్బాయి|కూతురు|అమ్మాయి|అడుగు|అడగ|చూడ|మക|మక|മക|ചോദി|നോക്ക|ഞാൻ|मुलग|मुला|विचार|सांग|बघ)|(?:తాను|తాడు|తుంది|తారు)$/u.test(word);
 // Kannada joins "no" to the verb: ಕಟ್ಟಬೇಡಿ (do not pay), ಗೊತ್ತಿಲ್ಲ (I do not know). ಎಲ್ಲ means "all".
 const kannadaNo = word => /ಬೇಡ/u.test(word) || (/ಲ್ಲಾ?$/u.test(word) && !/^ಎಲ್ಲಾ?$/u.test(word));
 // "I will pay", "my son will pay", and anything about asking, telling or looking is not consent.
 const kannadaDoubt = word => /(?:ತೀನಿ|ತೇನೆ|ತಾನೆ|ತಾಳೆ|ತಾರೆ|ತೀರಾ|ದರೆ|ದ್ರೆ)$|^(?:ಮಗ|ಹೆಂಡತಿ|ಗಂಡ|ಅಳಿಯ|ಸೊಸೆ|ಕೇಳ|ಹೇಳ|ನೋಡ)/u.test(word);
 // "Do", "give", "put" and "send" follow many nouns ("call my son"), so they are a yes only beside words about paying.
-const kannadaDo = wordsOf('ಮಾಡಿ ಮಾಡು ಮಾಡ್ರಿ ಮಾಡಿಬಿಡಿ ಮಾಡಿಬಿಡು ಕೊಡಿ ಕೊಡು ಹಾಕಿ ಹಾಕು ಕಳಿಸಿ ಕಳಿಸು ಕಳುಹಿಸಿ ಕಳುಹಿಸು maadi madi maadu madu katti kattu kattiri');
-const besidePaying = wordsOf('ಬಿಲ್ ಬಿಲ್ಲು ಬಿಲ್ಲನ್ನು ಪಾವತಿ ಪೇ ಪೇಮೆಂಟ್ ಹಣ ದುಡ್ಡು ರೂಪಾಯಿ ಈ ಇದನ್ನು ಇದು ಈಗ ಈಗಲೇ ಬೇಗ ದಯವಿಟ್ಟು ಬಿಡಿ ಬಿಡು ನನ್ನ ನೀವು ನೀವೇ ಅದನ್ನು ಅದೇ bill pay payment ee iga dayavittu nanna');
+const kannadaDo = wordsOf('చేయండి చెయ్యండి ఇవ్వండి పంపండి వేయండి ചെയ്യൂ ചെയ്തോളൂ കൊടുക്കൂ അയക്കൂ അയയ്ക്കൂ ഇടൂ करा द्या पाठवा टाका ಮಾಡಿ ಮಾಡು ಮಾಡ್ರಿ ಮಾಡಿಬಿಡಿ ಮಾಡಿಬಿಡು ಕೊಡಿ ಕೊಡು ಹಾಕಿ ಹಾಕು ಕಳಿಸಿ ಕಳಿಸು ಕಳುಹಿಸಿ ಕಳುಹಿಸು maadi madi maadu madu katti kattu kattiri');
+const besidePaying = wordsOf('బిల్లు బిల్ పేమెంట్ చెల్లింపు డబ్బు ఇది ఇప్పుడు దయచేసి ബിൽ ബില്ല് പേയ്മെന്റ് പണം ഇത് ഇപ്പോൾ ദയവായി बिल पेमेंट पैसे हे आता कृपया ಬಿಲ್ ಬಿಲ್ಲು ಬಿಲ್ಲನ್ನು ಪಾವತಿ ಪೇ ಪೇಮೆಂಟ್ ಹಣ ದುಡ್ಡು ರೂಪಾಯಿ ಈ ಇದನ್ನು ಇದು ಈಗ ಈಗಲೇ ಬೇಗ ದಯವಿಟ್ಟು ಬಿಡಿ ಬಿಡು ನನ್ನ ನೀವು ನೀವೇ ಅದನ್ನು ಅದೇ bill pay payment ee iga dayavittu nanna');
 // Bare verbs such as "kar" and "bhar" are not consent: "baad mein kar lunga" means "I will do it later".
 const affirmative = wordsOf(`haan han haa ha haanji hanji ji yes yeah yep ok okay okey theek thik sahi bilkul bhardo kardo karo done sure chalo हाँ हां हा जी ठीक सही भरो बिल्कुल ओके यस करो aam aamaa aama ama sari seri saringa kattunga pannunga ஆம் ஆமா ஆமாம் சரி சரிங்க கட்டுங்க செய்யுங்க பண்ணுங்க ஓகே எஸ் hyan hya accha achha acha dao হ্যাঁ হ্যা হাঁ ঠিক আচ্ছা দাও দিয়ে ওকে করুন
+  అవును అవునండి సరే సరేనండి అలాగే కట్టండి కట్టు చెల్లించండి ఓకే ఎస్ అതെ അതെ അതേ ശരി ആയിക്കോട്ടെ അടയ്ക്കൂ അടയ്ക്കുക അടക്കൂ അടച്ചോളൂ ഓക്കെ ഓകെ യെസ് ഉവ്വ് തീർച്ചയായും होय चालेल बरं
   haudu howdu houdu houdhu haudappa aytu ayitu aithu pavatisi khandita
   ಹೌದು ಹೌದ್ರಿ ಹೌದಪ್ಪ ಹೌದಮ್ಮ ಹೌದೌದು ಹೂ ಹೂಂ ಹೂಂರಿ ಹ್ಞೂಂ ಹಾಂ ಹಾ ಸರಿ ಸರಿರಿ ಸರೀ ಆಯ್ತು ಆಯಿತು ಓಕೆ ಎಸ್ ಯೆಸ್ ಖಂಡಿತ ಖಂಡಿತಾ ಕಟ್ಟಿ ಕಟ್ಟು ಕಟ್ಟಿರಿ ಕಟ್ರಿ ಕಟ್ಟಿಬಿಡಿ ಕಟ್ಟಿಬಿಡು ಪಾವತಿಸಿ ಪಾವತಿಸು`);
 const payPhrase = /(?:^| )(?:(?:kar|bhar) (?:do|de|dijiye|dena)|(?:कर|भर) (?:दो|दे|दीजिए|देना))(?= |$)(?! (?:din|दिन|hafte|हफ्ते))/u;
@@ -86,6 +92,7 @@ const doubt = wordsOf(`kitna kitne kitni kya kyun kyon kaun kab kaise what why h
   कितना कितने कितनी क्या क्यों कौन कब कैसे अगर शायद लेकिन enna evlo evvalavu eppo என்ன எவ்வளவு ஏன் எப்போ எப்படி
   kam kum zyada jyada change badal badlo dusra doosra alag less more lower higher different another कम ज़्यादा ज्यादा बदल बदलो बदलकर दूसरा अलग
   kammi kuraiva maathu par magar पर मगर aana aanal romba ஆனா ஆனால் ரொம்ப அதிகம் அதிகமா கம்மி கம்மியா குறைவு குறைங்க তবে অনেক குறைவாக குறைந்த குறைத்து குறைச்சு அதிகமாக மாற்று மாத்து மாற்றி வேறு kom beshi onno কম কমিয়ে বেশি বদলে বদলান অন্য
+  ఎంత ఎందుకు ఎవరు ఎప్పుడు ఏమిటి ఏంటి ఎలా కానీ ఎక్కువ తక్కువ వేరే మార్చు మార్చండి എത്ര എന്ത് എന്താ എന്തിന് ആര് എപ്പോൾ എങ്ങനെ പക്ഷേ പക്ഷെ കൂടുതൽ കുറവ് വേറെ മാറ്റൂ किती काय कोण कधी कसं जास्त दुसरं बदला
   eshtu yaake yaaru yaavaga hege aadre aadare kadime kammi jaasti jasti bere badalu
   ಎಷ್ಟು ಏನು ಏನ್ ಯಾಕೆ ಏಕೆ ಯಾರು ಯಾರಿಗೆ ಯಾವಾಗ ಯಾವ ಯಾವುದು ಹೇಗೆ ಆದರೆ ಆದ್ರೆ ಬಹುಶಃ ಒಂದುವೇಳೆ ಕಡಿಮೆ ಕಮ್ಮಿ ಹೆಚ್ಚು ಜಾಸ್ತಿ ಬೇರೆ ಬದಲು ಬದಲಿಸಿ ಬದಲಾಯಿಸಿ ತುಂಬಾ ತುಂಬ ಸ್ವಲ್ಪ ಗೊಂದಲ
   koto keno kokhon কি কী কত কেন কখন কিন্তু যদি`);
@@ -93,14 +100,14 @@ const doubt = wordsOf(`kitna kitne kitni kya kyun kyon kaun kab kaise what why h
 const englishYes = /(?:^| )(?:go ahead|do it|pay it|pay now|pay the bill|please pay|make the payment|thats right|that s right|proceed|confirm|confirmed|correct|yup|absolutely|definitely)(?= |$)/;
 // Questions, and plans for the user or someone else to pay, are not approval: "I'll pay it myself".
 const englishDoubt = /^(?:(?:ok|okay|yes|so|well) )*(?:is|are|am|was|were|does|did|has|have|can|could|should|would|will|shall|do (?:i|you|we|they)) |(?:^| )i (?:ll|will|can|could|might|may|have|ve|am|m|already|paid)(?= |$)|(?:^| )(?:myself|himself|herself|son|daughter|wife|husband|father|mother|family|someone|somebody|else|he|she|they|him|her|them|let|ask|tell|show|explain|already|paid|too|much|many|expensive|unless|whether|should|think|after|before|until|next|week|month|days)(?= |$)/;
-const isDoubtful = text => /[?？]\s*["'”’]*\s*$/u.test(text) || tokens(text).some(word => doubt.includes(word) || kannadaDoubt(word));
+const isDoubtful = text => /[?？]\s*["'”’]*\s*$/u.test(text) || tokens(text).some(word => doubt.includes(word) || kannadaDoubt(word) || joinedDoubt(word));
 const someWords = wordsOf('kichu কিছু কয়েক');
 // Refusal always wins. Questions, conditions and requests for something different are never consent, so the app asks again.
 export function detectYesNo(text, lang) {
   const words = tokens(text);
   const matches = list => words.some(word => list.some(key => word === key || (/^[a-z]{5,}$/.test(word) && /^[a-z]{5,}$/.test(key) && fuzzyEq(word, key))));
   const bengali = lang === 'bn' || /[ঀ-৿]/u.test(text);
-  if (matches(negative) || words.some(kannadaNo) || (bengali && matches(['na','naa','না'])) || (words.length && words.every(word => word === 'ना'))) return 'no';
+  if (matches(negative) || words.some(w => kannadaNo(w) || joinedNo(w)) || (bengali && matches(['na','naa','না'])) || (words.length && words.every(word => word === 'ना'))) return 'no';
   if (isDoubtful(text)) return null;
   const joined = words.join(' '), saysYesInEnglish = englishYes.test(joined);
   if ((lang === 'en' || saysYesInEnglish) && englishDoubt.test(joined)) return null;
@@ -109,9 +116,12 @@ export function detectYesNo(text, lang) {
     !(i && (isNumeric(words[i - 1]) || someWords.includes(words[i - 1]))));
   const saysDo = words.some(word => kannadaDo.includes(word)) && words.every(word => kannadaDo.includes(word) || affirmative.includes(word) ||
     besidePaying.includes(word) || isNumeric(word) || /^(?:ರೂ|ರುಪಾಯಿ)/u.test(word) || Boolean(detectIntent(word)));
-  return matches(affirmative) || saysDo || saysYesInEnglish || payPhrase.test(joined) || givesDin ? 'yes' : null;
+  // Marathi words that mean something else in Hindi ("bhara" is "paid" there), so they count only in Marathi.
+  if (lang === 'mr' && words.some(word => word === 'पण')) return null;
+  const marathi = lang === 'mr' && words.some(word => ['हो', 'भरा', 'बरोबर'].includes(word));
+  return matches(affirmative) || marathi || saysDo || saysYesInEnglish || payPhrase.test(joined) || givesDin ? 'yes' : null;
 }
-const tryWords = wordsOf('try koshish कोशिश muyarchi முயற்சி cheshta চেষ্টা prayatna prayatnisi ಪ್ರಯತ್ನ ಪ್ರಯತ್ನಿಸಿ ಪ್ರಯತ್ನಿಸು ಟ್ರೈ');
+const tryWords = wordsOf('ప్రయత్నించండి ശ്രമിക്കൂ प्रयत्न try koshish कोशिश muyarchi முயற்சி cheshta চেষ্টা prayatna prayatnisi ಪ್ರಯತ್ನ ಪ್ರಯತ್ನಿಸಿ ಪ್ರಯತ್ನಿಸು ಟ್ರೈ');
 const speakAgain = /(?:^| )(?:bol|suna|say|heli|helu|बोल|सुना|சொல்|বল|শোনা|ಹೇಳ)/u;
 // After a failed payment, "phir se karo" means retry, while "phir se bolo" still means repeat.
 export function detectRetry(text, lang) {
@@ -122,14 +132,16 @@ export function detectRetry(text, lang) {
 }
 export function detectScript(text) {
   const counts = { hi:(text.match(/[\u0900-\u097f]/gu) || []).length, ta:(text.match(/[\u0b80-\u0bff]/gu) || []).length, bn:(text.match(/[\u0980-\u09ff]/gu) || []).length,
-    kn:(text.match(/[\u0c80-\u0cff]/gu) || []).length };
+    kn:(text.match(/[\u0c80-\u0cff]/gu) || []).length, te:(text.match(/[\u0c00-\u0c7f]/gu) || []).length, ml:(text.match(/[\u0d00-\u0d7f]/gu) || []).length };
   const [lang, count] = Object.entries(counts).sort((a,b) => b[1]-a[1])[0];
   return count ? lang : null;
 }
-const names = {en:wordsOf('english angrezi अंग्रेज़ी अंग्रेजी इंग्लिश ஆங்கிலம் இங்கிலீஷ் ইংরেজি ইংলিশ ಇಂಗ್ಲಿಷ್ ಇಂಗ್ಲೀಷ್ ಇಂಗ್ಲಿಷ್ನಲ್ಲಿ ಆಂಗ್ಲ'), hi:wordsOf('ಹಿಂದಿ ಹಿಂದಿಯಲ್ಲಿ hindi हिंदी हिन्दी ஹிந்தி இந்தி হিন্দি'), ta:wordsOf('ತಮಿಳು ತಮಿಳಿನಲ್ಲಿ tamil tamizh तमिल தமிழ் তামিল'), kn:wordsOf('kannada kannad ಕನ್ನಡ ಕನ್ನಡದಲ್ಲಿ कन्नड़ कन्नड கன்னடம் কন্নড়'), bn:wordsOf('ಬಂಗಾಳಿ ಬೆಂಗಾಲಿ bangla bengali bangali बांग्ला बंगाली பெங்காலி বাংলা')};
+const names = {en:wordsOf('english angrezi अंग्रेज़ी अंग्रेजी इंग्लिश ஆங்கிலம் இங்கிலீஷ் ইংরেজি ইংলিশ ಇಂಗ್ಲಿಷ್ ಇಂಗ್ಲೀಷ್ ಇಂಗ್ಲಿಷ್ನಲ್ಲಿ ಆಂಗ್ಲ'), hi:wordsOf('ಹಿಂದಿ ಹಿಂದಿಯಲ್ಲಿ hindi हिंदी हिन्दी ஹிந்தி இந்தி হিন্দি'), ta:wordsOf('ತಮಿಳು ತಮಿಳಿನಲ್ಲಿ tamil tamizh तमिल தமிழ் তামিল'), te:wordsOf('telugu తెలుగు తెలుగులో तेलुगु ತೆಲುಗು தெலுங்கு'), ml:wordsOf('malayalam മലയാളം മലയാളത്തിൽ मलयालम ಮಲಯಾಳಂ மலையாளம்'), mr:wordsOf('marathi मराठी मराठीत ಮರಾಠಿ மராத்தி'), kn:wordsOf('kannada kannad ಕನ್ನಡ ಕನ್ನಡದಲ್ಲಿ कन्नड़ कन्नड கன்னடம் কন্নড়'), bn:wordsOf('ಬಂಗಾಳಿ ಬೆಂಗಾಲಿ bangla bengali bangali बांग्ला बंगाली பெங்காலி বাংলা')};
 export function detectLanguageName(text) {
   return Object.keys(names).find(lang => tokens(text).some(word => names[lang].includes(word))) || null;
 }
+// Hindi and Marathi share a script, so typical words tell them apart.
+export const looksMarathi = text => tokens(text).some(word => /^(?:आहे|नको|नाही|मला|पाहिजे|हवं|भरायच|करायच|माझं|माझे|किती|काय|पैसे घ्याय)/u.test(word));
 const hints = {ta:wordsOf('kattanum venum vendum kattu pannu pannunga enna illa aamaa seri minsaram thanni romba'), bn:wordsOf('chai debo dite korbo korte hobe amar ami ache achhe bidyut jol taka'), kn:wordsOf('beku kattabeku kattbeku madbeku maadbeku neeru haudu nanna nanage eshtu ide idhe maadi aytu'), hi:wordsOf('hai karna bharna chahiye mera mujhe bhar kitna')};
 export function romanHint(text) {
   const ranked = Object.entries(hints).map(([lang, list]) => [lang, tokens(text).filter(word => list.includes(word)).length]).sort((a,b) => b[1]-a[1]);
@@ -153,6 +165,19 @@ const groups = {
   600:'அறுநூறு அறுநூற்று ছয়শো', 700:'எழுநூறு எழுநூற்று সাতশো', 800:'எண்ணூறு எண்ணூற்று আটশো', 900:'தொள்ளாயிரம் নয়শো'
 };
 for (const [number, list] of Object.entries(groups)) addNumber(Number(number), list);
+export const MR = `एक दोन तीन चार पाच सहा सात आठ नऊ दहा अकरा बारा तेरा चौदा पंधरा सोळा सतरा अठरा एकोणीस वीस एकवीस बावीस तेवीस चोवीस पंचवीस सव्वीस सत्तावीस अठ्ठावीस एकोणतीस तीस
+  एकतीस बत्तीस तेहेतीस चौतीस पस्तीस छत्तीस सदतीस अडतीस एकोणचाळीस चाळीस एक्केचाळीस बेचाळीस त्रेचाळीस चव्वेचाळीस पंचेचाळीस सेहेचाळीस सत्तेचाळीस अठ्ठेचाळीस एकोणपन्नास पन्नास
+  एक्कावन्न बावन्न त्रेपन्न चोपन्न पंचावन्न छप्पन्न सत्तावन्न अठ्ठावन्न एकोणसाठ साठ एकसष्ट बासष्ट त्रेसष्ट चौसष्ट पासष्ट सहासष्ट सदुसष्ट अडुसष्ट एकोणसत्तर सत्तर
+  एक्काहत्तर बहात्तर त्र्याहत्तर चौऱ्याहत्तर पंच्याहत्तर शहात्तर सत्याहत्तर अठ्ठ्याहत्तर एकोणऐंशी ऐंशी एक्क्याऐंशी ब्याऐंशी त्र्याऐंशी चौऱ्याऐंशी पंच्याऐंशी शहाऐंशी सत्त्याऐंशी अठ्ठ्याऐंशी एकोणनव्वद नव्वद
+  एक्क्याण्णव ब्याण्णव त्र्याण्णव चौऱ्याण्णव पंच्याण्णव शहाण्णव सत्त्याण्णव अठ्ठ्याण्णव नव्व्याण्णव`.trim().split(/\s+/);
+MR.forEach((word, i) => addNumber(i + 1, word)); addNumber(100, 'शंभर एकशे');
+for (let h = 2; h <= 9; h++) addNumber(h * 100, MR[h - 1] + 'शे');
+'ఒకటి రెండు మూడు నాలుగు ఐదు ఆరు ఏడు ఎనిమిది తొమ్మిది పది పదకొండు పన్నెండు పదమూడు పద్నాలుగు పదిహేను పదహారు పదిహేడు పద్దెనిమిది పందొమ్మిది'.split(' ').forEach((word, i) => addNumber(i + 1, word));
+'ఇరవై ముప్పై నలభై యాభై అరవై డెబ్బై ఎనభై తొంభై'.split(' ').forEach((word, i) => addNumber((i + 2) * 10, word)); addNumber(100, 'నూట');
+'ഒന്ന് രണ്ട് മൂന്ന് നാല് അഞ്ച് ആറ് ഏഴ് എട്ട് ഒമ്പത് പത്ത് പതിനൊന്ന് പന്ത്രണ്ട് പതിമൂന്ന് പതിനാല് പതിനഞ്ച് പതിനാറ് പതിനേഴ് പതിനെട്ട് പത്തൊമ്പത്'.split(' ').forEach((word, i) => addNumber(i + 1, word));
+'ഇരുപത് മുപ്പത് നാല്പത് അമ്പത് അറുപത് എഴുപത് എൺപത് തൊണ്ണൂറ്'.split(' ').forEach((word, i) => addNumber((i + 2) * 10, word));
+'ഇരുപത്തി മുപ്പത്തി നാല്പത്തി അമ്പത്തി അറുപത്തി എഴുപത്തി എൺപത്തി തൊണ്ണൂറ്റി'.split(' ').forEach((ten, i) => 'യൊന്ന് രണ്ട് മൂന്ന് നാല് യഞ്ച് യാറ് യേഴ് യെട്ട് യൊമ്പത്'.split(' ').forEach((unit, j) => addNumber((i + 2) * 10 + j + 1, ten + unit)));
+[['ഇരുനൂറ് ഇരുനൂറ്റി', 200], ['മുന്നൂറ് മുന്നൂറ്റി', 300], ['നാനൂറ് നാനൂറ്റി', 400], ['അഞ്ഞൂറ് അഞ്ഞൂറ്റി', 500], ['അറുനൂറ് അറുനൂറ്റി', 600], ['എഴുനൂറ് എഴുനൂറ്റി', 700], ['എണ്ണൂറ് എണ്ണൂറ്റി', 800], ['തൊള്ളായിരം തൊള്ളായിരത്തി', 900]].forEach(([words, value]) => addNumber(value, words));
 // Kannada numbers are regular: ಇಪ್ಪತ್ತು (20) and ಐದು (5) join as ಇಪ್ಪತ್ತೈದು (25). Amounts also end in ಕ್ಕೆ (for) or ರ (of).
 {
   const units = 'ಒಂದು ಎರಡು ಮೂರು ನಾಲ್ಕು ಐದು ಆರು ಏಳು ಎಂಟು ಒಂಬತ್ತು'.split(' ');
@@ -201,8 +226,10 @@ const ELEVEN_TO_99 = [
    একানব্বই বিরানব্বই তিরানব্বই চুরানব্বই পঁচানব্বই ছিয়ানব্বই সাতানব্বই আটানব্বই নিরানব্বই`
 ];
 for (const list of ELEVEN_TO_99) list.split(/\s+/).forEach((words, i) => addNumber(i + 11, words.replaceAll('/', ' ')));
-const hundreds = tokens('nuru ನೂರು ನೂರ ನೂರಾ ನೂರಕ್ಕೆ ನೂರರ sau सौ hundred sho শো শ nooru நூறு நூற்று நூறுக்கு நூற்றுக்கு');
-const thousands = tokens('saavira savira ಸಾವಿರ ಸಾವಿರದ ಸಾವಿರಕ್ಕೆ hazaar hazar हज़ार हजार thousand aayiram ஆயிரம் ஆயிரத்துக்கு ஆயிரத்திற்கு hajar হাজার হাজারের');
+// The usual word for 1 to 99 in a script, used to write amounts out (shared/regional.js).
+export const numberWord = (script, value) => { const p = new RegExp('^\\p{Script=' + script + '}', 'u'), all = [...numbers].filter(([word, n]) => n === value && p.test(word)).map(([word]) => word); return all.find(word => !MR.includes(word)) ?? all[0] ?? null; }; // Hindi, not the Marathi spelling
+const hundreds = tokens('వంద వందలు వందల నూరు നൂറ് നൂറ്റി nuru ನೂರು ನೂರ ನೂರಾ ನೂರಕ್ಕೆ ನೂರರ sau सौ hundred sho শো শ nooru நூறு நூற்று நூறுக்கு நூற்றுக்கு');
+const thousands = tokens('వెయ్యి వేలు వేల ആയിരം ആയിരത്തി saavira savira ಸಾವಿರ ಸಾವಿರದ ಸಾವಿರಕ್ಕೆ hazaar hazar हज़ार हजार thousand aayiram ஆயிரம் ஆயிரத்துக்கு ஆயிரத்திற்கு hajar হাজার হাজারের');
 // Tamil and Bengali add "for" or "of" to the end of the number: ஐநூறுக்கு (for 500), পাঁচশোর (of 500).
 for (const [word, value] of [...numbers]) {
   const endings = /[\u0b80-\u0bff]/u.test(word) ? ['க்கு'] : /[\u0980-\u09ff]/u.test(word) && value >= 10 ? ['র', 'ের'] : [];
@@ -219,6 +246,7 @@ const isMultiplier = word => hundreds.includes(word) || thousands.includes(word)
 const isNumeric = word => /^\d+$/.test(word) || numbers.has(word) || fractions.has(word) || isMultiplier(word);
 // Words that may sit beside an amount. Anything else there could be a number word we do not know.
 const amountFiller = new Set([...kannadaDo, ...tokens(`
+  రూపాయలు రూపాయల రూపాయిలు కావాలి కట్టండి രൂപ രൂപയ്ക്ക് രൂപയുടെ വേണം മതി रुपयांचं रुपयांचा रुपयांचे रुपयाचा हवं पाहिजे
   rupayi rupaayi beku saaku ರೂಪಾಯಿ ರೂಪಾಯಿಗೆ ರೂಪಾಯಿಯ ರೂಪಾಯಿದು ರೂಪಾಯ್ ರುಪಾಯಿ ರೂ ಬೇಕು ಸಾಕು ಮಾತ್ರ ಹೌದು ಸರಿ ಗೆ ಕ್ಕೆ ನನಗೆ ದಯವಿಟ್ಟು ಕಟ್ಟಿ ಕಟ್ಟು ಅಂದ್ರೆ
   to it now today instead i want need worth my with
   rupaye rupaiye rupaiya rupay rupaya rupee rupees rs taka takar ka ke ki mein me se tak wala waala wali plan pack of a for only please
@@ -332,8 +360,8 @@ export const mentionsAmount = value => /\d/.test(normalize(value)) || hasAmountW
 
 // Four or more digits could be a PIN said too early, so that text must not reach the AI. An amount is fine:
 // either the one just read out, or one said with a money word. Anything that mentions a PIN is always private.
-const pinWords = /(?:^| )(?:u?pin|otp|cvv|password|पिन|ओटीपी|पासवर्ड|பின்|ஓடிபி|பின்னை|পিন|ওটিপি|ಪಿನ್|ಪಿನ್ನು|ಒಟಿಪಿ|ಓಟಿಪಿ|ಪಾಸ್ವರ್ಡ್)(?= |$)/u;
-const moneyAfterNumber = /\d+ (?:rs|rupees?|rupaye|rupay|taka|ka recharge|wala recharge|recharge|रुपये|रुपए|रुपया|रु|का रिचार्ज|वाला रिचार्ज|रिचार्ज|ரூபாய்|ரூபாய்க்கு|ரீசார்ஜ்|টাকা|টাকার|রিচার্জ|ರೂಪಾಯಿ|ರೂಪಾಯಿಗೆ|ರೂಪಾಯಿಯ|ರೂ|ರೀಚಾರ್ಜ್)(?= |$)/gu;
+const pinWords = /(?:^| )(?:u?pin|otp|cvv|password|पिन|ओटीपी|पासवर्ड|பின்|ஓடிபி|பின்னை|পিন|ওটিপি|ಪಿನ್|ಪಿನ್ನು|ಒಟಿಪಿ|ಓಟಿಪಿ|పిన్|ఓటీపీ|പിൻ|ഒടിപി|ಪಾಸ್ವರ್ಡ್)(?= |$)/u;
+const moneyAfterNumber = /\d+ (?:rs|rupees?|rupaye|rupay|taka|ka recharge|wala recharge|recharge|रुपये|रुपए|रुपया|रु|का रिचार्ज|वाला रिचार्ज|रिचार्ज|ரூபாய்|ரூபாய்க்கு|ரீசார்ஜ்|টাকা|টাকার|রিচার্জ|ರೂಪಾಯಿ|ರೂಪಾಯಿಗೆ|ರೂಪಾಯಿಯ|ರೂ|ರೀಚಾರ್ಜ್|రూపాయలు|రూపాయల|രൂപ|रुपयांचं|रुपयांचा)(?= |$)/gu;
 const moneyBeforeNumber = /(?:₹|(?:^| )(?:rs|rupees?|rupaye|रु|रुपये)) ?\d+/gu;
 export function mayHoldPin(value, knownAmount = null) {
   const text = normalize(String(value ?? '').replace(/(\d),(?=\d)/g, '$1'));
@@ -354,10 +382,10 @@ export function parsePin(value) {
   return digits.length >= 4 ? digits.slice(0,4) : null;
 }
 const commands = {
-  repeat:'phir se|fir se|dobara|dubara|repeat|again|फिर से|दोबारा|marupadi|thirumba|மறுபடி|திரும்ப|abar|aabar|আবার|matte heli|matte helu|innomme|mattomme|ಮತ್ತೆ ಹೇಳಿ|ಮತ್ತೆ ಹೇಳು|ಇನ್ನೊಮ್ಮೆ|ಮತ್ತೊಮ್ಮೆ|ಇನ್ನೊಂದು ಸಲ|ಇನ್ನೊಂದ್ಸಲ',
-  help:'madad|help|sahayata|मदद|உதவி|udhavi|সাহায্য|shahajjo|sahaya|ಸಹಾಯ',
-  slower:'slower|dheere|dhire|slow|slowly|धीरे|மெதுவா|மெதுவாக|methuva|aste|আস্তে|nidhana|nidhanavagi|ನಿಧಾನ|ನಿಧಾನವಾಗಿ|ನಿಧಾನಕ್ಕೆ|ಮೆಲ್ಲಗೆ',
-  stop:'band karo|बंद करो|niruthu|நிறுத்து|bondho|বন্ধ|nillisi|ನಿಲ್ಲಿಸಿ|ನಿಲ್ಲಿಸು|ಬಂದ್ ಮಾಡಿ'
+  repeat:'phir se|fir se|dobara|dubara|repeat|again|फिर से|दोबारा|marupadi|thirumba|மறுபடி|திரும்ப|abar|aabar|আবার|మళ్ళీ చెప్పండి|మళ్లీ చెప్పండి|వീണ്ടും പറയൂ|വീണ്ടും പറയൂ|ഒന്നുകൂടി പറയൂ|परत सांगा|पुन्हा सांगा|matte heli|matte helu|innomme|mattomme|ಮತ್ತೆ ಹೇಳಿ|ಮತ್ತೆ ಹೇಳು|ಇನ್ನೊಮ್ಮೆ|ಮತ್ತೊಮ್ಮೆ|ಇನ್ನೊಂದು ಸಲ|ಇನ್ನೊಂದ್ಸಲ',
+  help:'madad|help|sahayata|मदद|உதவி|udhavi|সাহায্য|shahajjo|సహాయం|സഹായം|मदत|sahaya|ಸಹಾಯ',
+  slower:'slower|dheere|dhire|slow|slowly|धीरे|மெதுவா|மெதுவாக|methuva|aste|আস্তে|నెమ్మదిగా|പതുക്കെ|हळू|nidhana|nidhanavagi|ನಿಧಾನ|ನಿಧಾನವಾಗಿ|ನಿಧಾನಕ್ಕೆ|ಮೆಲ್ಲಗೆ',
+  stop:'band karo|बंद करो|niruthu|நிறுத்து|bondho|বন্ধ|ఆపండి|ఆపు|നിർത്തൂ|थांबा|nillisi|ನಿಲ್ಲಿಸಿ|ನಿಲ್ಲಿಸು|ಬಂದ್ ಮಾಡಿ'
 };
 export function detectCommand(value) {
   const text = ' ' + normalize(value) + ' ';
@@ -368,11 +396,11 @@ export function detectCommand(value) {
 // "How much did I pay this month?" Needs a how-much word, a month word and a word for money already paid, so
 // "how much is this month's bill?" and "kitna bharna hai" (how much must I pay) are not taken for it.
 const starts = list => new RegExp('^(?:' + wordsOf(list).join('|') + ')', 'u');
-const howMuch = starts('much total kitna kitne kitni kul evlo evvalavu mottam koto mot कितन कुल எவ்வளவு எவ்ளோ மொத்த কত মোট eshtu ottu ಎಷ್ಟು ಒಟ್ಟು');
-const monthWord = starts('month mahin mahein maheen madham matham maasam masam mase महीन माह மாத மாச মাস tingal thingal ತಿಂಗಳ');
+const howMuch = starts('much total kitna kitne kitni kul evlo evvalavu mottam koto mot कितन कुल எவ்வளவு எவ்ளோ மொத்த কত মোট ఎంత మొత్తం എത്ര ആകെ किती एकूण eshtu ottu ಎಷ್ಟು ಒಟ್ಟು');
+const monthWord = starts('month mahin mahein maheen madham matham maasam masam mase महीन माह மாத மாச মাস నెల മാസ महिन tingal thingal ತಿಂಗಳ');
 const alreadyPaid = starts(`paid spent spend bhara bhare bhari diya diye kharch kharach chukaya kattinen kattiyiru selavu diyechi dilam khoroch
-  भरा भरे भरी दिया दिए दिये खर्च ख़र्च चुकाया चुकाए கட்டின கட்டியிரு கட்டிரு கட்டியுள் செலுத்தின செலுத்தியிரு செலவ செலவு দিয়েছি দিয়েছ দিলাম খরচ মিটিয়েছি kattide kattidd kattidini ಕಟ್ಟಿದ ಕಟ್ಟಿದ್ದ ಕಟ್ಟಿದೀ ಕಟ್ಟಿದೆ ಪಾವತಿಸಿದ ಪಾವತಿಸಿದೆ ಕೊಟ್ಟಿದ ಕೊಟ್ಟೆ ಖರ್ಚ`);
-const lastWord = wordsOf('last previous pichle pichhle pichla pichhla kadantha pona goto gato ager पिछले पिछला போன கடந்த গত আগের kaleda hindina ಕಳೆದ ಹಿಂದಿನ ಹೋದ');
+  भरा भरे भरी दिया दिए दिये खर्च ख़र्च चुकाया चुकाए கட்டின கட்டியிரு கட்டிரு கட்டியுள் செலுத்தின செலுத்தியிரு செலவ செலவு দিয়েছি দিয়েছ দিলাম খরচ মিটিয়েছি కట్టాను కట్టా చెల్లించా ఖర్చ അടച്ചു അടച്ച ചെലവ भरले भरल दिले kattide kattidd kattidini ಕಟ್ಟಿದ ಕಟ್ಟಿದ್ದ ಕಟ್ಟಿದೀ ಕಟ್ಟಿದೆ ಪಾವತಿಸಿದ ಪಾವತಿಸಿದೆ ಕೊಟ್ಟಿದ ಕೊಟ್ಟೆ ಖರ್ಚ`);
+const lastWord = wordsOf('last previous pichle pichhle pichla pichhla kadantha pona goto gato ager पिछले पिछला போன கடந்த গত আগের గత పోయిన കഴിഞ്ഞ मागच्या मागील गेल्या kaleda hindina ಕಳೆದ ಹಿಂದಿನ ಹೋದ');
 const otherTime = starts('ago before year years week today yesterday saal hafte aaj साल हफ्त हफ़्त आज வருட வார இன்று நேற்று বছর সপ্তাহ আজ ವರ್ಷ ವಾರ ಇವತ್ತು ಇಂದು ನಿನ್ನೆ');
 // Returns { last, intent } or null. last: the month before. intent: only one kind of bill.
 export function detectPaidQuestion(value) {
@@ -383,8 +411,8 @@ export function detectPaidQuestion(value) {
 }
 
 // Asking by voice for the two QR screens. A scan only opens the camera; paying still needs its own yes.
-const scanWord = starts('scan skan scanner स्कैन स्केन ஸ்கேன் স্ক্যান ಸ್ಕ್ಯಾನ್ ಸ್ಕ್ಯಾನ qr क्यूआर கியூஆர் কিউআর ಕ್ಯೂಆರ್');
-const receivePhrase = /(?:^| )(?:get paid|receive money|collect money|show my (?:code|qr)|my qr|paise (?:lene|lena)|पैसे (?:लेने|लेना)|मेरा (?:कोड|क्यूआर)|பணம் (?:வாங்க|பெற)|টাকা (?:নেব|নিতে|নেবো)|ಹಣ (?:ಪಡೆ|ತಗೊ|ತೆಗೆದುಕೊ)|ದುಡ್ಡು (?:ತಗೊ|ಪಡೆ)|ನನ್ನ (?:ಕೋಡ್|ಕ್ಯೂಆರ್))/u;
+const scanWord = starts('స్కాన్ സ്കാൻ scan skan scanner स्कैन स्केन ஸ்கேன் স্ক্যান ಸ್ಕ್ಯಾನ್ ಸ್ಕ್ಯಾನ qr क्यूआर கியூஆர் কিউআর ಕ್ಯೂಆರ್');
+const receivePhrase = /(?:^| )(?:get paid|receive money|collect money|show my (?:code|qr)|my qr|paise (?:lene|lena)|पैसे (?:लेने|लेना)|मेरा (?:कोड|क्यूआर)|பணம் (?:வாங்க|பெற)|টাকা (?:নেব|নিতে|নেবো)|ಹಣ (?:ಪಡೆ|ತಗೊ|ತೆಗೆದುಕೊ)|ದುಡ್ಡು (?:ತಗೊ|ಪಡೆ)|డబ్బు (?:తీసుకో|పొంద)|പണം (?:വാങ്ങ|സ്വീകരി)|पैसे (?:घ्याय|घ्या)|ನನ್ನ (?:ಕೋಡ್|ಕ್ಯೂಆರ್))/u;
 export function detectQrRequest(value) {
   const text = normalize(value);
   if (detectYesNo(text) === 'no') return null;

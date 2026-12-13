@@ -5,6 +5,9 @@ import { useTalk } from '../voice/use-talk';
 import { micAllowed, trace } from '../voice/voice';
 import { useSession } from '../state/session';
 import { lineText, step } from '../../../shared/dialogue.js';
+import { detectYesNo } from '../../../shared/nlu.js';
+import { detectCommandFor } from '../../../shared/commands.js';
+import { runCommand } from '../voice/navigate';
 
 export type FirstYes = { utterance: string; lang: string } | null; // the first of two yeses, for an unusual bill (rule 6)
 type Options = {
@@ -49,6 +52,9 @@ export function useConfirmTalk(lang: string, options: Options) {
         if (!texts) return;
         if (!texts.length && ++quiet >= 2) { talk.stop(); return; }
         if (texts.length) quiet = 0;
+        // Only a plain "go somewhere" counts here, and never together with a yes.
+        const command: any = texts.length && !detectYesNo(texts[0], r.ctx.lang) ? detectCommandFor(texts[0], r.ctx.lang) : null;
+        if (command && (command.go && command.go !== 'recharge' || command.do === 'back' || command.do === 'stopPayments')) { talk.stop(); await runCommand(command); return; }
         r = step(r.ctx, texts.length ? { type: 'heard', text: texts[0] } : { type: 'silence' });
       }
     } catch (e) { trace('confirm: failed', String(e)); if (talk.alive(my)) talk.stop(); }

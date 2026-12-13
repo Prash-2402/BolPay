@@ -50,10 +50,10 @@ export default function Confirm() {
 
   if (payment.blocked) return <PaymentBlocked blocked={payment.blocked} />;
   if (payment.question) return payment.question;
-  if (!bill) return <Screen back center><Body center>{failed || t('checkingBill')}</Body></Screen>;
+  if (!bill) return <Screen mute back center><Body center>{failed || t('checkingBill')}</Body></Screen>;
   const last = bill.lastMonthPaise / 100, second = talk.state === 'SHOCK_CONFIRM';
   return (
-    <Screen back center footer={payment.paused ? <BigButton label="Back to home" onPress={() => router.replace('/home')} /> : <>
+    <Screen mute back center footer={payment.paused ? <BigButton label="Back to home" onPress={() => router.replace('/home')} /> : <>
       <TalkBar mic={talk.mic} partial={talk.partial} onPress={talk.tapBar} />
       <BigButton label="Yes, pay" busy={payment.busy} onPress={() => talk.tap('yes')} />
       <BigButton label="No" kind="secondary" disabled={payment.busy} onPress={() => { talk.stop(); leave(); }} />

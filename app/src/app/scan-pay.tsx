@@ -37,14 +37,14 @@ export default function ScanPay() {
   if (!paise) {
     const wanted = paiseOf(typed) ?? 0;
     return (
-      <Screen back title={L('How much for {name}?', { name })} footer={<BigButton label="Continue" disabled={wanted < 100} onPress={() => setPaise(wanted)} />}>
+      <Screen mute back title={L('How much for {name}?', { name })} footer={<BigButton label="Continue" disabled={wanted < 100} onPress={() => setPaise(wanted)} />}>
         <Field value={typed} onChangeText={setTyped} keyboardType="decimal-pad" accessibilityLabel="Amount in rupees" placeholder="₹" autoFocus maxFontSizeMultiplier={1.2} style={{ fontSize: 44 }} />
         <Body muted>{vpa}</Body>
       </Screen>
     );
   }
   return (
-    <Screen back center footer={payment.paused ? <BigButton label="Back to home" onPress={() => router.replace('/home')} /> : <>
+    <Screen mute back center footer={payment.paused ? <BigButton label="Back to home" onPress={() => router.replace('/home')} /> : <>
       <TalkBar mic={talk.mic} partial={talk.partial} onPress={talk.tapBar} />
       <BigButton label="Yes, pay" busy={payment.busy} onPress={() => talk.tap('yes')} />
       <BigButton label="No" kind="secondary" disabled={payment.busy} onPress={() => { talk.stop(); leave(); }} />

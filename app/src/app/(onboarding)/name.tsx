@@ -16,7 +16,7 @@ export default function Name() {
     finally { setBusy(false); }
   };
   return (
-    <Screen dark title="What should I call you?" footer={<BigButton label="Start" busy={busy} disabled={!name.trim()} onPress={save} />}>
+    <Screen mute hero title="What should I call you?" footer={<BigButton label="Start" busy={busy} disabled={!name.trim()} onPress={save} />}>
       <Field value={name} onChangeText={setName} accessibilityLabel="What should I call you?" maxLength={40} maxFontSizeMultiplier={1.2} style={{ fontSize: 30 }} />
       <Section>Who is this app for?</Section>
       <Choice options={[['elder', 'For myself'], ['helper', 'I am helping a parent or relative']] as const} value={mode} onChange={setMode} />

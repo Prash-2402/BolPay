@@ -19,9 +19,9 @@ const patterns = Object.fromEntries(Object.keys(STRINGS).map(lang => {
     amt: '[\\d,]{1,9}', last: '[\\d,]{1,9}', date: DATE, num: '\\+91 [\\dx ]{10,14}',
     item: '(?:' + Object.values(ITEM_NAMES[lang]).map(escape).join('|') + ')'
   };
-  const lines = [...Object.values(STRINGS[lang]), ...Object.values(labels[lang]), ...Object.values(VARIANTS[lang]).flat(), PICKER_LINES[lang],
-    ...Object.entries(SCREEN_LINES).map(([en, lines]) => lang === 'en' ? en : lines[['hi', 'ta', 'bn', 'kn'].indexOf(lang)]),
-    ...QUIZ.flat().map(line => line[['en', 'hi', 'ta', 'bn', 'kn'].indexOf(lang)])];
+  const lines = [...Object.values(STRINGS[lang]), ...Object.values(labels[lang]), ...Object.values(VARIANTS[lang]).flat(), PICKER_LINES[lang] ?? PICKER_LINES.en,
+    ...Object.entries(SCREEN_LINES).map(([en, lines]) => lang === 'en' ? en : lines[['hi', 'ta', 'bn', 'kn', 'ml', 'mr', 'te'].indexOf(lang)] ?? en),
+    ...QUIZ.flat().map(line => line[['en', 'hi', 'ta', 'bn', 'kn', 'ml', 'mr', 'te'].indexOf(lang)])];
   return [lang, lines.map(line => new RegExp('^' + tidy(line).split(/(\{\w+\})/)
     .map(part => /^\{\w+\}$/.test(part) ? values[part.slice(1, -1)] ?? '(?!)' : escape(part)).join('') + '$', 'u'))];
 }));

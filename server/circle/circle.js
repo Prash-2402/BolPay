@@ -19,8 +19,16 @@ async function member(c, circleId, userId) {
 }
 
 export async function listCircles(userId) {
-  const { rows } = await query(`SELECT c.id, c.name, c.kind, c.organisation, c.verified, m.role FROM circles c JOIN circle_members m ON m.circle_id = c.id
-    WHERE m.user_id = $1 AND m.left_at IS NULL ORDER BY c.id`, [userId]);
+  const { rows } = await query(`SELECT c.id, c.name, c.kind, c.organisation, c.verified, m.role,
+      l.kind AS last_kind, l.text AS last_text, l.created_at AS last_at, l.author AS last_author,
+      (SELECT count(*)::int FROM posts p WHERE p.circle_id = c.id AND p.id > m.seen_post_id AND p.author_id <> $1 AND p.hidden_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = $1 AND b.blocked_id = p.author_id)) AS unread,
+      EXISTS (SELECT 1 FROM posts p WHERE p.circle_id = c.id AND p.author_id = $1 AND p.kind = 'checkin'
+        AND (p.created_at AT TIME ZONE 'Asia/Kolkata')::date = (now() AT TIME ZONE 'Asia/Kolkata')::date) AS fine_today
+    FROM circles c JOIN circle_members m ON m.circle_id = c.id
+    LEFT JOIN LATERAL (SELECT p.kind, p.text, p.created_at, pr.name AS author FROM posts p JOIN profiles pr ON pr.user_id = p.author_id
+      WHERE p.circle_id = c.id AND p.hidden_at IS NULL AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = $1 AND b.blocked_id = p.author_id) ORDER BY p.id DESC LIMIT 1) l ON true
+    WHERE m.user_id = $1 AND m.left_at IS NULL ORDER BY l.created_at DESC NULLS LAST, c.id`, [userId]);
   return rows.map(r => ({ ...r, id: String(r.id) }));
 }
 
@@ -71,14 +79,17 @@ export async function joinCircle(userId, { token, code, confirm }) {
   });
 }
 
-export async function listPosts(userId, circleId, before) {
+const id = v => /^\d+$/.test(v ?? '') ? v : null;
+// before: older messages; after: only what is new since that message, oldest first is not needed as the app sorts.
+export async function listPosts(userId, circleId, before, after) {
   if (!(await member({ query: (t, p) => query(t, p) }, circleId, userId))) throw new HttpError(404, 'not_found');
-  const { rows } = await query(`SELECT p.id, p.kind, p.text, p.media_key, p.created_at, p.author_id, pr.name AS author,
+  const { rows } = await query(`SELECT p.id, p.kind, p.text, p.quiz->'options' AS options, p.media_key, p.created_at, p.author_id, pr.name AS author,
       (SELECT json_object_agg(emoji, n) FROM (SELECT emoji, count(*) n FROM reactions WHERE post_id = p.id GROUP BY emoji) x) AS reactions
     FROM posts p JOIN profiles pr ON pr.user_id = p.author_id
-    WHERE p.circle_id = $1 AND p.hidden_at IS NULL AND ($2::bigint IS NULL OR p.id < $2)
+    WHERE p.circle_id = $1 AND p.hidden_at IS NULL AND ($2::bigint IS NULL OR p.id < $2) AND ($4::bigint IS NULL OR p.id > $4)
       AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = $3 AND b.blocked_id = p.author_id)
-    ORDER BY p.id DESC LIMIT 30`, [circleId, before || null, userId]);
+    ORDER BY p.id DESC LIMIT 30`, [circleId, id(before), userId, id(after)]);
+  if (!before && rows.length) await query('UPDATE circle_members SET seen_post_id = GREATEST(seen_post_id, $3) WHERE circle_id = $1 AND user_id = $2', [circleId, userId, rows[0].id]);
   return rows.map(r => ({ ...r, id: String(r.id), author_id: String(r.author_id) }));
 }
 
@@ -146,9 +157,32 @@ export async function listBlocked(userId) {
   return rows.map(r => ({ id: String(r.blocked_id), name: r.name }));
 }
 
-// Daily "I'm fine today" check-in, posted to each of the user's circles once a day.
-export async function checkin(userId) {
-  const circles = await listCircles(userId);
+export async function listMembers(userId, circleId) {
+  if (!(await member({ query }, circleId, userId))) throw new HttpError(404, 'not_found');
+  const { rows } = await query('SELECT m.user_id, m.role, p.name FROM circle_members m JOIN profiles p ON p.user_id = m.user_id WHERE m.circle_id = $1 AND m.left_at IS NULL ORDER BY m.joined_at', [circleId]);
+  return rows.map(r => ({ id: String(r.user_id), name: r.name, role: r.role, me: String(r.user_id) === String(userId) }));
+}
+
+// A question someone made for friends: the right answer comes first in "answers" and is hidden until a person has answered.
+export async function addQuestion(userId, circleId, { question, answers }) {
+  const q = String(question ?? '').trim(), a = (Array.isArray(answers) ? answers : []).map(x => String(x ?? '').trim()).filter(Boolean);
+  if (!q || q.length > 200 || a.length < 2 || a.length > 3 || new Set(a).size !== a.length || a.some(x => x.length > 60)) throw new HttpError(400, 'bad_question', 'Please write a question, the right answer and at least one wrong answer.');
+  if ([q, ...a].some(blockedText)) throw new HttpError(400, 'not_allowed_text', 'Links, numbers and money talk are not allowed in circles.');
+  if (!(await member({ query }, circleId, userId))) throw new HttpError(404, 'not_found');
+  const turn = randomInt(0, a.length), options = [...a.slice(turn), ...a.slice(0, turn)];
+  const p = (await query("INSERT INTO posts (circle_id, author_id, kind, text, quiz) VALUES ($1,$2,'question',$3,$4) RETURNING id", [circleId, userId, q, { options, answer: a[0] }])).rows[0];
+  return { id: String(p.id) };
+}
+export async function answerQuestion(userId, postId, answer) {
+  const p = (await query("SELECT circle_id, quiz FROM posts WHERE id = $1 AND kind = 'question' AND hidden_at IS NULL", [postId])).rows[0];
+  if (!p || !(await member({ query }, p.circle_id, userId))) throw new HttpError(404, 'not_found');
+  if (!p.quiz.options.includes(answer)) throw new HttpError(400, 'bad_answer');
+  return { right: answer === p.quiz.answer, answer: p.quiz.answer };
+}
+
+// "I am fine today", once a day in each circle: in one circle when it is given, otherwise in all of them.
+export async function checkin(userId, circleId) {
+  const circles = (await listCircles(userId)).filter(c => !circleId || c.id === String(circleId));
   for (const c of circles) {
     await query(`INSERT INTO posts (circle_id, author_id, kind, text) SELECT $1, $2, 'checkin', NULL
       WHERE NOT EXISTS (SELECT 1 FROM posts WHERE circle_id = $1 AND author_id = $2 AND kind = 'checkin' AND (created_at AT TIME ZONE 'Asia/Kolkata')::date = (now() AT TIME ZONE 'Asia/Kolkata')::date)`, [c.id, userId]);

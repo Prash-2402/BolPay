@@ -206,6 +206,9 @@ Use `npx expo install <name>` so versions match the Expo SDK. Check each against
 | `react-native-qrcode-svg` + `react-native-svg` | Show invite QR codes |
 | `expo-linking` | Open UPI intent links, handle `bolpay://` return links |
 | `expo-contacts` | Pick a family member's number when inviting (optional, ask permission) |
+| `expo-font` + `@expo-google-fonts/unbounded` + `@expo-google-fonts/manrope` | Heading font (Unbounded) and body font (Manrope) (approved 2026-12-13; Latin only, Indian scripts fall back to Noto) |
+| `expo-blur` | Frosted-glass panels on the gradient and the tab bar (approved 2026-12-13) |
+| `react-dom` + `react-native-web` | Browser preview of the screens only (`npm run web` in app/; approved 2026-12-13) |
 | `expo-image-picker`, `expo-image` | Family photos in Circle / Family |
 | `expo-file-system` | Cache voice packs on the phone |
 | `expo-haptics` | Gentle feedback on taps and "yes" |

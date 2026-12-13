@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { BigButton, Body, Notice, Row, Screen } from '../../components/ui';
 import { useAction } from '../../components/use-action';
 import { api } from '../../api/client';
@@ -9,6 +9,9 @@ export default function Safety() {
   const [s, setS] = useState<any>(null); const [leaving, setLeaving] = useState(false);
   const { busy, message, run } = useAction();
   const signOut = useSession(x => x.signOut);
+  // "Stop all payments", said anywhere. Stopping is always safe, so it happens at once.
+  const { stop } = useLocalSearchParams<{ stop?: string }>();
+  useEffect(() => { if (stop) run(async () => setS(await api('/api/safety/stop', { method: 'POST' }))); }, [stop]);
   useFocusEffect(useCallback(() => { api('/api/safety').then(setS).catch(() => {}); }, []));
   return (
     <Screen back title="Help and safety">

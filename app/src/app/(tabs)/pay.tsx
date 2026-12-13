@@ -6,6 +6,8 @@ import { scanner } from '../../components/scanner';
 import { loadBills } from '../../api/bills';
 import { useSession } from '../../state/session';
 import { formatDate } from '../../../../shared/strings.js';
+import { amountInWords } from '../../../../shared/regional.js';
+import { detectIntent } from '../../../../shared/nlu.js';
 
 export default function Pay() {
   const lang = useSession(s => s.lang), L = useL();
@@ -16,7 +18,8 @@ export default function Pay() {
     return () => { live = false; };
   }, []));
   return (
-    <Screen tab title="Pay">
+    <Screen tab title="Pay" say={bills.filter(b => b.amountPaise != null && b.lastState !== 'BILL_CONFIRMED').map(b => billName(lang, b.category) + ', ' + (amountInWords(lang, b.amountPaise) ?? rupees(b.amountPaise))).join('. ') + '.'}
+      hear={texts => { const kind = texts.map(t => detectIntent(t)).find(Boolean), bill = bills.find(b => b.category === kind); if (!bill) return false; router.push({ pathname: '/pay/[billId]', params: { billId: bill.id } }); return true; }}>
       {scanner ? <Row icon="send" title="Scan and pay" onPress={() => router.push('/scan')} /> : null}
       <Row icon="money" title="Get paid" detail="Show a code that anyone can scan" onPress={() => router.push('/get-paid')} />
       <Notice>{error}</Notice>

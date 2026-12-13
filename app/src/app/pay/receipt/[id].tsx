@@ -7,6 +7,7 @@ import { Icon } from '../../../components/brand';
 import { api } from '../../../api/client';
 import { useSession } from '../../../state/session';
 import { colors, fonts, space } from '../../../theme';
+import { amountInWords } from '../../../../../shared/regional.js';
 import { speak, stopSpeaking } from '../../../voice/voice';
 
 const WAITING = ['UPI_PENDING', 'UPI_PAID', 'BILL_PENDING', 'SENT_UNVERIFIED', 'AWAITING_SECOND_APPROVAL', 'APPROVED', 'CREATED'];
@@ -32,7 +33,8 @@ export default function Receipt() {
   const small = { fontSize: ty.small, lineHeight: ty.small * 1.5 };
   const headline = !o ? '' : o.message ? t(o.message) : L(o.state === 'EXPIRED' ? 'Expired' : o.state === 'REFUNDED' ? 'Refunded' : o.state === 'DISPUTED' ? 'Your family member says the money has not come.' : 'Pending');
   return (
-    <Screen dark back={Boolean(from)} center footer={o ? <>
+    <Screen say={[headline, o?.biller, o && (amountInWords(lang, o.amountPaise) ?? rupees(o.amountPaise))].filter(Boolean).join('. ')} dark back={Boolean(from)} center footer={o ? <>
+      {!from && ['UPI_FAILED', 'EXPIRED'].includes(o.state) && o.kind !== 'family' ? <BigButton label="Try again" onPress={() => router.replace(o.kind === 'recharge' ? '/pay/recharge' : o.billId ? { pathname: '/pay/[billId]', params: { billId: o.billId } } : '/scan')} /> : null}
       <BigButton label={from ? 'Back' : 'Back to home'} onPress={() => (from ? router.back() : router.replace('/home'))} />
       {COMPLAIN.includes(o.state) ? <BigButton label="Raise a complaint" kind="quiet" onPress={() => router.push({ pathname: '/safety/complaint', params: { orderId: id } })} /> : null}
     </> : null}>

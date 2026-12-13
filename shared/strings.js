@@ -1,4 +1,5 @@
 import * as KN from './kn.js'; // all Kannada text
+import { MORE, NEW_SPOKEN } from './translations.js'; // Malayalam, Marathi, Telugu, and newer lines in every language
 export const STRINGS = {
   "hi": {
     "ready": "बोलने के लिए बड़ा बटन दबाइए।",
@@ -171,7 +172,8 @@ export const STRINGS = {
 };
 
 STRINGS.kn = KN.SPOKEN;
-export const LOCALES = { hi: 'hi-IN', kn: 'kn-IN', ta: 'ta-IN', bn: 'bn-IN', en: 'en-IN' };
+for (const lang of Object.keys(MORE)) STRINGS[lang] = MORE[lang].spoken;
+export const LOCALES = { hi: 'hi-IN', kn: 'kn-IN', ml: 'ml-IN', mr: 'mr-IN', te: 'te-IN', ta: 'ta-IN', bn: 'bn-IN', en: 'en-IN' };
 export const ITEM_NAMES = {
   en: { electricity: 'electricity', water: 'water', gas: 'gas', mobile: 'mobile recharge' },
   hi: { electricity: 'बिजली', water: 'पानी', gas: 'गैस', mobile: 'मोबाइल रिचार्ज' },
@@ -236,17 +238,19 @@ export const VARIANTS = {
 };
 VARIANTS.kn = KN.OTHER_WAYS;
 labels.kn = KN.LABELS;
+for (const lang of Object.keys(MORE)) { VARIANTS[lang] = {}; labels[lang] = MORE[lang].labels; ITEM_NAMES[lang] = MORE[lang].items; }
+for (const lang of Object.keys(NEW_SPOKEN)) Object.assign(labels[lang], NEW_SPOKEN[lang]);
 const turns = {};
 // Takes turns between the original line and its alternatives.
 export function varied(lang, key, vars) {
-  const options = VARIANTS[lang][key];
+  const options = VARIANTS[lang]?.[key];
   if (!options) return t(lang, key, vars);
   const turn = turns[key] = (turns[key] ?? -1) + 1;
   const choice = turn % (options.length + 1);
   return choice ? fill(options[choice - 1], vars) : t(lang, key, vars);
 }
 export function t(lang, key, vars) {
-  return fill(STRINGS[lang][key] ?? labels[lang][key], vars);
+  return fill(STRINGS[lang]?.[key] ?? labels[lang]?.[key] ?? STRINGS.en[key] ?? labels.en[key], vars);
 }
 function fill(text, vars = {}) {
   return text.replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ''));

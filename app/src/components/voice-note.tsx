@@ -4,7 +4,7 @@ import { Linking, Pressable, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useAudioRecorder } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
-import { BigButton, Body, Card, Notice, useL } from './ui';
+import { BigButton, Body, Card, NoHold, Notice, useL } from './ui';
 import { Icon } from './brand';
 import { useAction } from './use-action';
 import { api, apiBytes } from '../api/client';
@@ -80,7 +80,7 @@ export function VoiceNote({ mediaKey, from }: { mediaKey: string; from: string }
     <Pressable accessibilityRole="button" accessibilityLabel={L(label) + ', ' + from} accessibilityState={{ busy }} disabled={busy} onPress={press}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 64, opacity: pressed || busy ? .6 : 1 })}>
       <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.maroon }}><Icon name={play.on ? 'stop' : 'play'} size={24} color={colors.cream} /></View>
-      <View style={{ flex: 1 }}><Body>{label}</Body></View>
+      <NoHold><View style={{ flex: 1 }}><Body>{label}</Body></View></NoHold>
     </Pressable>
     <Notice>{message}</Notice>
   </>;

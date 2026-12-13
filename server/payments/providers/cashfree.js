@@ -55,10 +55,22 @@ export async function createUpi(order, customer, base) {
   return { providerOrderId: oid, intentLink: link, practice: false };
 }
 
-// 'paid' | 'pending' | 'expired' | 'failed'
+const orderPath = id => '/orders/' + encodeURIComponent(id);
+const read = o => ({ status: { PAID: 'paid', ACTIVE: 'pending', EXPIRED: 'expired', TERMINATED: 'failed' }[o.order_status] || 'pending', amount: o.order_amount, currency: o.order_currency });
+
+// 'paid' | 'pending' | 'expired' | 'failed'. Cashfree keeps an order open after a failed attempt, so the attempts are
+// read too. The order is closed before it counts as failed: nobody can pay it later by accident.
 export async function orderStatus(providerOrderId) {
-  const o = await call('GET', '/orders/' + encodeURIComponent(providerOrderId));
-  return { status: { PAID: 'paid', ACTIVE: 'pending', EXPIRED: 'expired', TERMINATED: 'failed' }[o.order_status] || 'pending', amount: o.order_amount, currency: o.order_currency };
+  const now = read(await call('GET', orderPath(providerOrderId)));
+  if (now.status !== 'pending') return now;
+  const tries = await call('GET', orderPath(providerOrderId) + '/payments');
+  const over = Array.isArray(tries) && tries.length && tries.every(p => ['FAILED', 'CANCELLED', 'USER_DROPPED', 'VOID'].includes(p.payment_status));
+  return over ? closeOrder(providerOrderId) : now;
+}
+// Stops an order from being paid. If it was paid a moment ago, that is what comes back.
+export async function closeOrder(providerOrderId) {
+  await call('PATCH', orderPath(providerOrderId), { order_status: 'TERMINATED' }).catch(() => {}); // already over, or paid
+  return read(await call('GET', orderPath(providerOrderId)));
 }
 
 // HMAC-SHA256 (base64) with the client secret. Cashfree's samples sign timestamp + rawBody; one page shows

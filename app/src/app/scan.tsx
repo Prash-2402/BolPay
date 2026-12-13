@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { router } from 'expo-router';
-import { BigButton, Body, Notice, Screen } from '../components/ui';
+import { BigButton, Body, Notice, Screen, useL } from '../components/ui';
 import { scanner } from '../components/scanner';
 import { api, ApiError } from '../api/client';
 import { readInvite } from '../../../shared/invites.js';
 
 export default function Scan() {
+  const L = useL();
   const [allowed, setAllowed] = useState<boolean | null>(null); const [message, setMessage] = useState('');
   const found = useRef(false), refused = useRef('');
   const ask = () => { scanner?.Camera.requestCameraPermissionsAsync().then(p => setAllowed(p.granted), () => setAllowed(false)); };
@@ -27,7 +28,7 @@ export default function Scan() {
     router.replace({ pathname: invite.kind === 'family' ? '/family' : '/circle', params: { token: invite.token } });
   };
   return (
-    <Screen back title="Scan a code">
+    <Screen back title="Scan a code" say={L('Scanning a code sends money. You never scan to receive money.')}>
       {allowed && scanner ? <>
         <Body>Hold the phone so the square code is inside the frame.</Body>
         <View importantForAccessibility="no-hide-descendants" style={{ height: 360, borderRadius: 8, overflow: 'hidden' }}>

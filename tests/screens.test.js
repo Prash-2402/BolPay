@@ -25,10 +25,12 @@ test('every screen line has Hindi, Tamil, Bengali and Kannada, each only in its 
 test('text used on app screens is translated', () => {
   const missing = new Set();
   const patterns = [
-    /\b(?:label|title|accessibilityLabel|placeholder|detail)="([^"]+)"/g,
+    /\b(?:label|title|lead|accessibilityLabel|placeholder|detail)="([^"]+)"/g,
     /<(?:Title|Body|Section|Notice)[^<>]*>([A-Z][^<>{}]+)</g,
     /\bL\('((?:[^'\\]|\\.)+)'/g,
-    /set(?:Error|Message|Failed)\('([^']+)'\)/g
+    /set(?:Error|Message|Failed)\('([^']+)'\)/g,
+    /\b(?:title|body): '((?:[^'\\]|\\.)+)'/g, // intro slides and legal page titles
+    /^\s+\['([A-Z][^']+)', '[A-Z][^']+'\]/gm, /^\s+\['[A-Z][^']+', '([A-Z][^']+)'\]/gm // terms and privacy: heading, text
   ];
   for (const [file, text] of sources) for (const p of patterns) for (const m of text.matchAll(p)) {
     if (!Object.hasOwn(SCREEN_LINES, m[1]) && /[a-z]{2}/.test(m[1])) missing.add(file + ': ' + m[1]);

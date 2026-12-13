@@ -1,14 +1,24 @@
-// Logo screen while the saved session is checked, then onboarding or home.
+// Boot screen: the drawn couple and the BolPay name while the saved session is checked, then the next step.
+import { useEffect, useState } from 'react';
 import { Redirect } from 'expo-router';
-import { View } from 'react-native';
 import { useSession } from '../state/session';
-import { Logo, ScriptWall } from '../components/brand';
-import { colors } from '../theme';
+import { firstStep } from '../state/onboarding';
+import { Boot } from '../components/boot';
+
+const SHOW_FOR = 1400; // long enough to see the picture, short enough not to keep anyone waiting
 
 export default function Index() {
   const { ready, me } = useSession();
-  if (!ready) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.maroon }}><ScriptWall /><Logo height={120} color={colors.cream} /></View>;
-  if (!me) return <Redirect href="/language" />;
-  if (!me.profile.name) return <Redirect href="/name" />;
-  return <Redirect href="/home" />;
+  const [shown, setShown] = useState(false);
+  const [next, setNext] = useState<string | null>(null);
+  useEffect(() => { const t = setTimeout(() => setShown(true), SHOW_FOR); return () => clearTimeout(t); }, []);
+  useEffect(() => {
+    if (!ready || me) return;
+    // The intro and terms are in English; the language screen comes right after them.
+    firstStep().then(step => { if (step !== '/language') useSession.setState({ lang: 'en' }); setNext(step); });
+  }, [ready, me]);
+
+  if (ready && shown && me) return <Redirect href={me.profile.name ? '/home' : '/name'} />;
+  if (ready && shown && next) return <Redirect href={next as any} />;
+  return <Boot />;
 }

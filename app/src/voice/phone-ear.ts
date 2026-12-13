@@ -6,7 +6,7 @@ import { trace } from './voice';
 let ear: any = null;
 try { if (requireOptionalNativeModule('ExpoSpeechRecognition')) ear = require('expo-speech-recognition').ExpoSpeechRecognitionModule; } catch { ear = null; }
 
-const LOCALES: Record<string, string> = { hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', kn: 'kn-IN', en: 'en-IN' };
+const LOCALES: Record<string, string> = { hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', kn: 'kn-IN', ml: 'ml-IN', mr: 'mr-IN', te: 'te-IN', en: 'en-IN' };
 const NOTHING_HEARD = ['no-speech', 'speech-timeout', 'aborted'];
 // Only these mean this phone really cannot do it. Others, like 'busy' or 'client', can pass by the next try.
 const CANNOT = ['language-not-supported', 'service-not-allowed', 'not-allowed', 'network'];

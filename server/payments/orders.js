@@ -7,14 +7,13 @@ import { detectYesNo } from '../../shared/nlu.js';
 import { paidPaise } from '../../shared/money.js';
 import { audit } from '../audit/audit.js';
 import { billProvider } from '../bills/saved-bills.js';
-import { planById } from '../bills/recharge.js';
+import { checkRecharge, doRecharge, isLiveRecharge } from '../bills/recharge.js';
 import * as demoPay from './providers/demo.js';
 import * as cashfreePay from './providers/cashfree.js';
 import { checkScan, direct } from '../scan/scan.js';
 import { notifyFamily, notify } from '../notify/notify.js';
 
 export const SCAM_QUESTION_PAISE = 500000;      // ₹5,000 (Default)
-export const NEW_DEVICE_HOLD_MS = 24 * 3600000; // Default
 
 export function paymentProvider(kind) {
   if (kind === 'scan') return direct; // a real code: the money goes through the person's own UPI app
@@ -27,7 +26,7 @@ export function paymentProvider(kind) {
       return demoPay;
     }
     // Sample bills are never really paid, so real money must never be collected for them.
-    if (kind && cashfreePay.isLive() && (kind === 'recharge' || (process.env.BILL_PROVIDER || 'demo') === 'demo')) throw new HttpError(503, 'not_ready', 'Real payments are not ready for this bill.');
+    if (kind && cashfreePay.isLive() && (kind === 'recharge' ? !isLiveRecharge() : (process.env.BILL_PROVIDER || 'demo') === 'demo')) throw new HttpError(503, 'not_ready', 'Real payments are not ready for this bill.');
     return cashfreePay;
   }
   throw new HttpError(503, 'key_not_set', 'Payment provider ' + name + ' is not set up.');
@@ -42,16 +41,12 @@ function istDayStart(now = new Date()) {
 }
 
 // Reasons this person cannot pay at all right now. The app asks before it takes a fingerprint (GET /api/pay/ready).
-export async function checkCanPay(c, userId, deviceId, lock = '') {
+export async function checkCanPay(c, userId, lock = '') {
   const p = (await c.query('SELECT * FROM profiles WHERE user_id = $1 ' + lock, [userId])).rows[0];
   if (p.payments_stopped_at) throw new HttpError(403, 'payments_stopped', 'Payments are stopped.');
-  // Rule 18: new device hold (not for the first device).
-  const devices = (await c.query('SELECT id, created_at FROM devices WHERE user_id = $1 AND revoked_at IS NULL ORDER BY id', [userId])).rows;
-  const dev = devices.find(d => String(d.id) === String(deviceId));
-  if (devices.length > 1 && dev && String(devices[0].id) !== String(deviceId) && Date.now() - new Date(dev.created_at).getTime() < NEW_DEVICE_HOLD_MS) throw new HttpError(403, 'new_device_hold', 'Payments from a new phone start after 24 hours.');
   return p;
 }
-export async function payReady(userId, deviceId) { await checkCanPay({ query }, userId, deviceId); return { ok: true }; }
+export async function payReady(userId) { await checkCanPay({ query }, userId); return { ok: true }; }
 
 export async function createOrder(userId, deviceId, body) {
   const kind = body.kind;
@@ -66,11 +61,15 @@ export async function createOrder(userId, deviceId, body) {
   if (typeof consent.utterance !== 'string' || detectYesNo(consent.utterance, consent.lang) !== 'yes') throw new HttpError(400, 'no_consent', 'A clear yes is needed.');
   if (Number(consent.amount_paise) !== amountPaise) throw new HttpError(400, 'amount_mismatch', 'The amount read back is different.');
 
+  // Rule 2 for recharges: the plan is looked up again here, so its price never comes from the phone.
+  const recharge = kind === 'recharge' ? await checkRecharge(String(body.plan_id || ''), String(body.recharge_operator || ''), body.recharge_number) : null;
+  if (recharge && recharge.plan.pricePaise !== amountPaise) throw new HttpError(409, 'amount_changed', 'The plan price changed. Please hear it again.');
+
   return tx(async c => {
     const dup = (await c.query('SELECT id, state FROM orders WHERE user_id = $1 AND idempotency_key = $2', [userId, key])).rows[0];
     if (dup) return { id: String(dup.id), state: dup.state, duplicate: true };
 
-    const p = await checkCanPay(c, userId, deviceId, 'FOR UPDATE');
+    const p = await checkCanPay(c, userId, 'FOR UPDATE');
 
     let savedBillId = null, payeeId = null, scanId = null, firstTime = false;
     if (kind === 'bill') {
@@ -87,12 +86,7 @@ export async function createOrder(userId, deviceId, body) {
       firstTime = !(await c.query("SELECT 1 FROM orders WHERE saved_bill_id = $1 AND state = 'BILL_CONFIRMED' LIMIT 1", [savedBillId])).rows.length;
     } else if (kind === 'scan') {
       ({ scanId, firstTime } = await checkScan(c, userId, body.scan_id, amountPaise));
-    } else if (kind === 'recharge') {
-      // Rule 2 for recharges: the amount must be the plan's price.
-      const plan = planById(String(body.plan_id || ''));
-      if (!plan) throw new HttpError(404, 'not_found');
-      if (plan.pricePaise !== amountPaise) throw new HttpError(409, 'amount_changed', 'The plan price changed. Please hear it again.');
-    } else {
+    } else if (kind === 'family') {
       payeeId = body.payee_id;
       const payee = (await c.query('SELECT p.id, p.usable_after FROM payees p JOIN family_links l ON l.id = p.family_link_id WHERE p.id = $1 AND p.user_id = $2 AND l.revoked_at IS NULL', [payeeId, userId])).rows[0];
       if (!payee) throw new HttpError(404, 'not_found');
@@ -113,7 +107,7 @@ export async function createOrder(userId, deviceId, body) {
 
     const needsApproval = p.approver_limit_paise != null && amountPaise > Number(p.approver_limit_paise);
     const consentHash = createHash('sha256').update(consent.utterance + '|' + consent.lang + '|' + amountPaise).digest('hex');
-    const o = (await c.query('INSERT INTO orders (user_id, kind, saved_bill_id, payee_id, amount_paise, state, idempotency_key, plan_id, scan_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [userId, kind, savedBillId, payeeId, amountPaise, 'CREATED', key, kind === 'recharge' ? String(body.plan_id) : null, scanId])).rows[0];
+    const o = (await c.query('INSERT INTO orders (user_id, kind, saved_bill_id, payee_id, amount_paise, state, idempotency_key, plan_id, scan_id, recharge_number, recharge_operator) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id', [userId, kind, savedBillId, payeeId, amountPaise, 'CREATED', key, kind === 'recharge' ? String(body.plan_id) : null, scanId, recharge?.number ?? null, recharge?.operator ?? null])).rows[0];
     await c.query("INSERT INTO payment_events (order_id, from_state, to_state, source, payload) VALUES ($1, NULL, 'CREATED', 'app', $2)", [o.id, { consentHash, lang: consent.lang, at: consent.at || null }]);
     const { state } = await transition(c, o.id, needsApproval ? 'AWAITING_SECOND_APPROVAL' : 'APPROVED', 'app');
     await audit(c, userId, 'order.created', 'order:' + o.id, { kind, amountPaise, needsApproval });
@@ -132,7 +126,7 @@ export async function getOrder(userId, orderId) {
   if (!o) throw new HttpError(404, 'not_found');
   const events = (await query('SELECT to_state, source, created_at FROM payment_events WHERE order_id = $1 ORDER BY id', [o.id])).rows;
   const receipt = (await query('SELECT id, reference, biller_ref, created_at FROM receipts WHERE order_id = $1', [o.id])).rows[0] || null;
-  return { id: String(o.id), kind: o.kind, biller: o.biller, amountPaise: Number(o.amount_paise), state: o.state, message: (o.kind === 'scan' && SCAN_MESSAGE[o.state]) || MESSAGE[o.state] || null,
+  return { id: String(o.id), kind: o.kind, billId: o.saved_bill_id && String(o.saved_bill_id), biller: o.biller, amountPaise: Number(o.amount_paise), state: o.state, message: (o.kind === 'scan' && SCAN_MESSAGE[o.state]) || MESSAGE[o.state] || null,
     createdAt: o.created_at, timeline: events, receipt: receipt && { ...receipt, id: String(receipt.id) } };
 }
 
@@ -153,6 +147,17 @@ export async function startUpi(userId, orderId, base) {
 }
 
 export async function cancelOrder(userId, orderId) {
+  const open = (await query("SELECT id, provider_order_id, amount_paise, currency FROM orders WHERE id = $1 AND (user_id = $2 OR paid_by_user_id = $2) AND state = 'UPI_PENDING'", [orderId, userId])).rows[0];
+  if (open) {
+    if (String(open.provider_order_id).startsWith('up_')) throw new HttpError(409, 'ask_result', 'Please tell us what your UPI app said.');
+    const p = paymentProvider();
+    if (p.closeOrder && String(open.provider_order_id).startsWith('bp_')) {
+      const st = await p.closeOrder(open.provider_order_id);
+      if (st.status === 'paid') { await checkOrder(p, open); return { state: 'BILL_CONFIRMED' }; }
+      if (st.status === 'pending') throw new HttpError(409, 'still_pending', 'This payment is still being checked. Please wait a little.');
+    }
+    return tx(c => transition(c, open.id, 'CANCELLED', 'app'));
+  }
   return tx(async c => {
     const o = (await c.query('SELECT id FROM orders WHERE id = $1 AND user_id = $2', [orderId, userId])).rows[0];
     if (!o) throw new HttpError(404, 'not_found');
@@ -167,7 +172,13 @@ export async function afterUpiPaid(orderId, source, eventId) {
   const o = (await query('SELECT o.*, b.provider_biller_id FROM orders o LEFT JOIN saved_bills s ON s.id = o.saved_bill_id LEFT JOIN billers b ON b.id = s.biller_id WHERE o.id = $1', [orderId])).rows[0];
   if (o.kind === 'family') return;
   await tx(c => transition(c, orderId, 'BILL_PENDING', source));
-  const r = await billProvider().payBill(o);
+  await finishBill(o, source);
+}
+
+// Pays the company, then the receipt. A recharge still in progress is asked about again by pollPending.
+async function finishBill(o, source) {
+  const orderId = o.id, r = await (o.kind === 'recharge' ? doRecharge(o).catch(() => ({ pending: true })) : billProvider().payBill(o));
+  if (r.pending) return;
   await tx(async c => {
     if (!r.ok) { await transition(c, orderId, 'BILL_FAILED', source); await transition(c, orderId, 'REFUND_PENDING', source); return; }
     await transition(c, orderId, 'BILL_CONFIRMED', source);
@@ -275,4 +286,7 @@ export async function pollPending(limit = 20) {
   if (!p.orderStatus) return;
   const { rows } = await query("SELECT id, provider_order_id, amount_paise, currency FROM orders WHERE state = 'UPI_PENDING' AND provider_order_id LIKE 'bp\\_%' AND created_at > now() - interval '24 hours' ORDER BY id LIMIT $1", [limit]);
   for (const o of rows) await checkOrder(p, o).catch(() => {});
+  if (!isLiveRecharge()) return;
+  const open = (await query("SELECT * FROM orders WHERE kind = 'recharge' AND state = 'BILL_PENDING' AND created_at > now() - interval '24 hours' ORDER BY id LIMIT $1", [limit])).rows;
+  for (const o of open) await finishBill(o, 'poll').catch(() => {});
 }

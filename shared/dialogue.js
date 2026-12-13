@@ -13,7 +13,7 @@
 //   { type:'paidTotal', rupees }  answer to the paidTotal effect; null when it could not be read
 //   { type:'lang', lang }
 // Safety: only the user's own clear yes moves CONFIRM_PAY/SHOCK_CONFIRM to createOrder. The AI can only stop.
-import { detectIntent, detectLanguageName, detectScript, romanHint, tokens, detectYesNo, detectCommand, detectRetry, hasAmountWord, pinDigits, afterCorrection, chosenAmount, mentionsAmount, detectPaidQuestion } from './nlu.js';
+import { detectIntent, detectLanguageName, detectScript, looksMarathi, romanHint, tokens, detectYesNo, detectCommand, detectRetry, hasAmountWord, pinDigits, afterCorrection, chosenAmount, mentionsAmount, detectPaidQuestion } from './nlu.js';
 import { unusual } from './billers.js';
 
 export const STATES = ['IDLE', 'ASK_BILL', 'CONFIRM_INTENT', 'ASK_AMOUNT', 'FETCHING', 'CONFIRM_PAY', 'SHOCK_CONFIRM', 'PROCESSING', 'PAY_FAILED', 'DONE_ASK_MORE', 'REMINDER'];
@@ -121,7 +121,8 @@ function heard(ctx0, text0, ai) {
   let ctx = ctx0, text = String(text0 || '').trim();
   const pre = [];
   const named = tokens(text).length <= 3 && detectLanguageName(text);
-  const lang = named || detectScript(text) || romanHint(text);
+  const script = detectScript(text);
+  const lang = named || (script === 'hi' && (ctx.lang === 'mr' || looksMarathi(text)) ? 'mr' : script) || romanHint(text);
   if (lang && lang !== ctx.lang) { ctx = { ...ctx, lang }; pre.push({ key: 'langSet' }); }
   const withPre = r => { r.say.unshift(...pre); return r; };
   if (named && !detectIntent(text) && !detectYesNo(text, ctx.lang) && !detectCommand(text)) return withPre(reask({ ...ctx, failCount: 0 }));

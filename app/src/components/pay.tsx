@@ -90,7 +90,7 @@ function ScamQuestion({ onSafe, onUnsure, busy }: { onSafe: () => void; onUnsure
   useEffect(() => { ask(); return () => talk.stop(); }, []);
   const tap = (then: () => void) => () => { talk.stop(); then(); };
   return (
-    <Screen dark center footer={<>
+    <Screen mute dark center footer={<>
       <TalkBar dark mic={talk.mic} partial={talk.partial} onPress={() => (talk.mic === 'listening' ? talk.finish() : ask())} />
       <BigButton label="No, nobody" busy={busy} onPress={tap(onSafe)} />
       <BigButton label="Yes, or not sure" kind="secondary" disabled={busy} onPress={tap(onUnsure)} />

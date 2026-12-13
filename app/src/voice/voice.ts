@@ -4,6 +4,7 @@ import { File, Paths } from 'expo-file-system';
 import * as Speech from 'expo-speech';
 import { API_URL, ApiError, api } from '../api/client';
 import { useSession } from '../state/session';
+import { readChoices } from '../../../shared/voices.js';
 
 export const RECORDING = RecordingPresets.HIGH_QUALITY; // .m4a (AAC)
 // Development only: what the talking is doing, never what was said.
@@ -31,9 +32,13 @@ export async function transcribe(uri: string, lang: string): Promise<string | nu
 
 // Spoken lines are kept on the phone, so a line it has said before starts at once.
 const loading = new Map<string, Promise<string>>();
+// "phone:<id>" is one of the phone's own voices; anything else is a named voice from the server.
+export const chosenVoice = (lang: string): string => (readChoices(useSession.getState().me?.profile.voiceId) as Record<string, string>)[lang] ?? '';
+export const phoneVoices = async (lang: string) => (await Speech.getAvailableVoicesAsync().catch(() => [])).filter(v => (THREE_LETTER[v.language.toLowerCase().split(/[-_]/)[0]] ?? v.language.toLowerCase().split(/[-_]/)[0]) === lang)
+  .sort((a, b) => Number(/network/.test(a.identifier)) - Number(/network/.test(b.identifier)) || a.identifier.localeCompare(b.identifier)).slice(0, 3);
 function fileFor(text: string, lang: string) {
   let a = 5381, b = 52711;
-  for (const ch of lang + '|' + text) { const c = ch.codePointAt(0)!; a = (a * 33 + c) >>> 0; b = (b * 31 + c) >>> 0; }
+  for (const ch of lang + '|' + chosenVoice(lang) + '|' + text) { const c = ch.codePointAt(0)!; a = (a * 33 + c) >>> 0; b = (b * 31 + c) >>> 0; }
   return new File(Paths.cache, 'say1-' + a.toString(36) + b.toString(36) + '.wav');
 }
 class NotAllowed extends Error {} // a line the server will not say, such as a name from a scanned code
@@ -43,7 +48,7 @@ function clip(text: string, lang: string, needed = false): Promise<string> {
   if (busy) return busy;
   if (file.exists) return Promise.resolve(file.uri);
   const work = (async () => {
-    const res = await fetch(API_URL + '/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang, ...(needed ? { needed } : {}) }) });
+    const res = await fetch(API_URL + '/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang, voice: chosenVoice(lang), ...(needed ? { needed } : {}) }) });
     if (res.status === 400) throw new NotAllowed();
     if (!res.ok) throw new Error('tts ' + res.status);
     const bytes = new Uint8Array(await res.arrayBuffer());
@@ -64,7 +69,7 @@ const serverSpeaks = () => {
 const useOwnVoice = () => { off.until = Date.now() + 10 * 60000; };
 
 // Some phones have no Kannada or Tamil voice, and Android then says nothing at all, or reads it in an English voice.
-const THREE_LETTER: Record<string, string> = { hin: 'hi', kan: 'kn', tam: 'ta', ben: 'bn', eng: 'en' };
+const THREE_LETTER: Record<string, string> = { hin: 'hi', kan: 'kn', tam: 'ta', ben: 'bn', mal: 'ml', mar: 'mr', tel: 'te', eng: 'en' };
 let voices: Promise<Set<string> | null> | null = null;
 export const forgetVoices = () => { voices = null; };
 export function phoneHasVoice(lang: string): Promise<boolean> {
@@ -105,7 +110,8 @@ export async function speak(text: string, lang: string, slower = false): Promise
   let stopped = false, end = () => {}, cleanup = () => {};
   const me = { stop() { stopped = true; cleanup(); end(); } };
   current = me;
-  const ready = Date.now() < off.until ? null : serverSpeaks().then(yes => (yes ? clip(text, lang) : null)).catch(e => { if (!(e instanceof NotAllowed)) useOwnVoice(); return null; });
+  const mine = chosenVoice(lang), own = mine.startsWith('phone:') ? mine.slice(6) : undefined;
+  const ready = own || Date.now() < off.until ? null : serverSpeaks().then(yes => (yes ? clip(text, lang) : null)).catch(e => { if (!(e instanceof NotAllowed)) useOwnVoice(); return null; });
   let uri = ready && await Promise.race([ready, new Promise<null>(r => setTimeout(() => r(null), WAIT_MS))]);
   if (!uri && !stopped && !(await phoneHasVoice(lang))) {
     trace('say: this phone has no voice for', lang);
@@ -126,7 +132,7 @@ export async function speak(text: string, lang: string, slower = false): Promise
       }, 150);
       cleanup = () => { clearTimeout(guard); clearInterval(poll); Speech.stop(); };
       // expo-speech on Android takes only the language part; 'hi-IN' would silently use the default voice.
-      Speech.speak(text, { language: lang, rate: slow ? 0.75 : 0.95, onDone: () => { trace('say: finished (told)'); resolve(); }, onError: () => { trace('say: voice error'); resolve(); } });
+      Speech.speak(text, { language: lang, voice: own, rate: slow ? 0.75 : 0.95, onDone: () => { trace('say: finished (told)'); resolve(); }, onError: () => { trace('say: voice error'); resolve(); } });
     };
     if (!uri) return byPhone();
     try {

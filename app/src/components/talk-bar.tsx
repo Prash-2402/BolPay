@@ -1,6 +1,6 @@
 // Small "I am listening" strip for screens other than Home. Tap it to talk, or to say you have finished.
 import { Pressable, View } from 'react-native';
-import { Body, useL, useT } from './ui';
+import { Body, NoHold, useL, useT } from './ui';
 import { Icon } from './brand';
 import { colors, space } from '../theme';
 import { Mic } from '../voice/use-talk';
@@ -15,7 +15,7 @@ export function TalkBar({ mic, partial, onPress, dark }: { mic: Mic; partial: st
         <Icon name="mic" size={28} color={on ? bg : fg} />
       </View>
       {/* Not a live region: a screen reader reading along would talk into the open microphone. */}
-      <View style={{ flexShrink: 1 }}><Body>{text}</Body></View>
+      <NoHold><View style={{ flexShrink: 1 }}><Body>{text}</Body></View></NoHold>
     </Pressable>
   );
 }

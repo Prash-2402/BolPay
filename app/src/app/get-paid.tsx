@@ -8,6 +8,8 @@ import { useAction } from '../components/use-action';
 import { api } from '../api/client';
 import { confirmIdentity } from '../state/lock';
 import { colors, space } from '../theme';
+import { useSession } from '../state/session';
+import { chosenAmount, detectYesNo } from '../../../shared/nlu.js';
 import { paiseOf } from '../../../shared/upi-qr.js';
 
 type Shown = { id: string; name: string; amountPaise: number; qrText: string };
@@ -44,7 +46,7 @@ export default function GetPaid() {
     </Screen>
   );
   if (!shown) return (
-    <Screen back title="How much should they pay?" footer={<BigButton label="Show the code" busy={busy} disabled={paise < 100} onPress={show} />}>
+    <Screen back title="How much should they pay?" hear={texts => { const a = texts.map(t => chosenAmount(t, useSession.getState().lang)).find(Boolean); if (!a) return false; run(async () => { setShown(await api('/api/receive', { method: 'POST', body: JSON.stringify({ amount_paise: a * 100 }) })); setState('waiting'); setFrom(null); }); return true; }} footer={<BigButton label="Show the code" busy={busy} disabled={paise < 100} onPress={show} />}>
       <Field value={typed} onChangeText={setTyped} keyboardType="decimal-pad" accessibilityLabel="Amount in rupees" placeholder="₹" autoFocus maxFontSizeMultiplier={1.2} style={{ fontSize: 44 }} />
       <Notice>{message}</Notice>
       <Body muted>{me.name + ' · ' + me.vpa}</Body>
@@ -58,7 +60,7 @@ export default function GetPaid() {
     </Screen>
   );
   return (
-    <Screen back center footer={<>
+    <Screen back center say={L('Did the money arrive?')} hear={(texts, now) => { const a = detectYesNo(texts[0], now); if (a !== 'yes' && !(a === 'no' && state === 'sent')) return false; answer(a === 'yes'); return true; }} footer={<>
       <BigButton label="Yes, it came" busy={busy} onPress={() => answer(true)} />
       {state === 'sent' ? <BigButton label="No, it has not come" kind="secondary" disabled={busy} onPress={() => answer(false)} /> : null}
     </>}>

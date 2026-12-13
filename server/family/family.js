@@ -12,7 +12,8 @@ import { fetchSavedBill } from '../bills/saved-bills.js';
 
 const ROLES = ['viewer', 'helper', 'approver'];
 const INVITE_MS = 7 * 86400000;
-export const COOLING_OFF_MS = 24 * 3600000; // Default
+// 24 hours by default. PAYEE_WAIT_MINUTES shortens it for a demo.
+export const COOLING_OFF_MS = (Number(process.env.PAYEE_WAIT_MINUTES) > 0 ? Number(process.env.PAYEE_WAIT_MINUTES) : 24 * 60) * 60000;
 
 export async function listFamily(userId) {
   const { rows } = await query(`SELECT l.id, l.elder_id, l.member_id, l.role, l.relation, l.consent_at,

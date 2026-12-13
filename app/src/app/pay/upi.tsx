@@ -43,13 +43,19 @@ export default function Upi() {
     const id = setInterval(() => api('/api/orders/' + orderId).then(o => { if (DONE.includes(o.state)) { clearInterval(id); receipt(); } }).catch(() => {}), 3000);
     return () => clearInterval(id);
   }, [orderId]));
+  // The server closes the payment page first, so a cancelled payment can never be paid afterwards.
+  const cancel = async () => {
+    setBusy(true); setError('');
+    try { const r = await api('/api/orders/' + orderId + '/cancel', { method: 'POST' }); if (r.state === 'CANCELLED') router.replace('/home'); else receipt(); }
+    catch (e) { setError(e instanceof ApiError ? e.message : 'Could not reach BolPay. Please try again.'); } finally { setBusy(false); }
+  };
   const practice = async (result: 'success' | 'fail') => {
     setBusy(true); setError('');
     try { await api('/api/demo/orders/' + orderId + '/complete', { method: 'POST', body: JSON.stringify({ result }) }); receipt(); }
     catch { setError('Could not reach BolPay. Please try again.'); setBusy(false); }
   };
   if (upi?.practice) return (
-    <Screen dark center footer={<><BigButton label="Payment goes through" busy={busy} onPress={() => practice('success')} /><BigButton label="Payment fails" kind="secondary" disabled={busy} onPress={() => practice('fail')} /></>}>
+    <Screen mute dark center footer={<><BigButton label="Payment goes through" busy={busy} onPress={() => practice('success')} /><BigButton label="Payment fails" kind="secondary" disabled={busy} onPress={() => practice('fail')} /></>}>
       <Title center>Practice payment</Title>
       <Body center muted>In real use, your own UPI app opens here and you type your PIN only there.</Body>
       <Notice>{error}</Notice>
@@ -57,10 +63,11 @@ export default function Upi() {
   );
   if (asking) return <AskResult busy={busy} error={error} onTell={tell} />;
   return (
-    <Screen dark center footer={<>
+    <Screen mute dark center footer={<>
       {upi?.askResult && opened ? <BigButton label="Yes, it was successful" busy={busy} onPress={() => tell('sent')} /> : null}
       {link ? <BigButton label={upi?.checkoutPath ? 'Open the payment page' : 'Open your UPI app'} kind={opened ? 'secondary' : 'primary'} onPress={() => open(link)} /> : null}
-      {error || opened ? <BigButton label="Back to home" kind="secondary" onPress={() => router.replace('/home')} /> : null}
+      {upi?.checkoutPath && opened ? <BigButton label="Cancel this payment" kind="secondary" busy={busy} onPress={cancel} /> : null}
+      {error || opened ? <BigButton label="Back to home" kind="quiet" onPress={() => router.replace('/home')} /> : null}
     </>}>
       {error ? null : <ActivityIndicator size="large" color={colors.cream} />}
       <Title center>{error ? 'Payment not started' : link && !opened && !upi?.checkoutPath ? 'Finish in your UPI app' : t('state.upiPending')}</Title>
@@ -89,7 +96,7 @@ function AskResult({ busy, error, onTell }: { busy: boolean; error: string; onTe
   useEffect(() => { ask(); return () => talk.stop(); }, []);
   const tap = (answer: 'sent' | 'failed' | 'unsure') => () => { talk.stop(); onTell(answer); };
   return (
-    <Screen dark center footer={<>
+    <Screen mute dark center footer={<>
       <TalkBar dark mic={talk.mic} partial={talk.partial} onPress={() => (talk.mic === 'listening' ? talk.finish() : ask())} />
       <BigButton label="Yes, it was successful" busy={busy} onPress={tap('sent')} />
       <BigButton label="No, it failed" kind="secondary" disabled={busy} onPress={tap('failed')} />

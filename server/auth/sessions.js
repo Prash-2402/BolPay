@@ -2,11 +2,12 @@
 import { query, tx } from '../db/pool.js';
 import { signAccess, newRefresh, hashToken, REFRESH_MS } from './tokens.js';
 import { HttpError } from '../http/errors.js';
+import { notifyFamily } from '../notify/notify.js';
 import { audit } from '../audit/audit.js';
 
 // deviceKey is the secret this phone was given the first time; with it the phone keeps its place (and its age).
 export async function signIn(phone, deviceName, deviceKey) {
-  return tx(async c => {
+  const done = await tx(async c => {
     let user = (await c.query('SELECT id FROM users WHERE phone = $1 AND deleted_at IS NULL', [phone])).rows[0];
     const isNew = !user;
     if (!user) {
@@ -19,8 +20,11 @@ export async function signIn(phone, deviceName, deviceKey) {
     const refresh = newRefresh();
     await c.query('INSERT INTO sessions (user_id, device_id, refresh_hash, expires_at) VALUES ($1, $2, $3, $4)', [user.id, device.id, hashToken(refresh), new Date(Date.now() + REFRESH_MS)]);
     await audit(c, user.id, isNew ? 'user.created' : known ? 'device.signed_in' : 'device.added', 'device:' + device.id, {});
-    return { access: signAccess(user.id, device.id), refresh, userId: String(user.id), isNew, deviceKey: key };
+    return { access: signAccess(user.id, device.id), refresh, userId: String(user.id), isNew, deviceKey: key, newPhone: !known && !isNew };
   });
+  // There is no waiting time on a new phone, so family hears about it straight away (rule 18).
+  if (done.newPhone) await notifyFamily(done.userId, 'new_phone', 'BolPay was opened on a new phone', 'If your family member did not do this, call them now.').catch(() => {});
+  return done;
 }
 
 export async function refreshSession(refresh) {

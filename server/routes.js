@@ -11,13 +11,14 @@ import { seedDemoBills, listBillersFor, listBills, addBill, fetchSavedBill } fro
 import { payReady, createOrder, getOrder, startUpi, cancelOrder, demoComplete, history, listTransfers, confirmReceived, raiseComplaint, listComplaints } from './payments/orders.js';
 import { createScan, returned } from './scan/scan.js';
 import { getReceiver, saveReceiver, createRequest, getRequest, answerRequest } from './receive/receive.js';
-import { listPlans } from './bills/recharge.js';
+import { listPlans, OPERATORS } from './bills/recharge.js';
+import { query as dbQuery } from './db/pool.js';
 import { cashfreePg } from './payments/webhooks.js';
 import { stopAll, getSafety, setLimits, unlock } from './safety/safety.js';
 import { listFamily, createInvite, acceptInvite, confirmLink, setRole, removeLink, listPayees, addPayee, decideApproval, createPayRequest, listPayRequests, acceptPayRequest } from './family/family.js';
 import { listNotifications } from './notify/notify.js';
 import { saveMedia, readMedia } from './media/store.js';
-import { listCircles, createCircle, createCircleInvite, joinCircle, listPosts, addPost, react, report, block, unblock, listBlocked, leaveCircle, checkin } from './circle/circle.js';
+import { listCircles, createCircle, createCircleInvite, joinCircle, listPosts, addPost, react, report, listMembers, addQuestion, answerQuestion, block, unblock, listBlocked, leaveCircle, checkin } from './circle/circle.js';
 
 // The address this phone used to reach us: the public one when set, otherwise the laptop's own.
 function ownAddress(req) {
@@ -53,7 +54,7 @@ router.post('/api/bills', auth(async (req, res, { who }) => {
 }));
 router.post('/api/bills/:id/fetch', auth(async (req, res, { who, params }) => send(res, 200, await fetchSavedBill(who.userId, params.id))));
 
-router.get('/api/pay/ready', auth(async (req, res, { who }) => send(res, 200, await payReady(who.userId, who.deviceId))));
+router.get('/api/pay/ready', auth(async (req, res, { who }) => send(res, 200, await payReady(who.userId))));
 router.post('/api/orders', auth(async (req, res, { who }) => send(res, 201, await createOrder(who.userId, who.deviceId, await readBody(req)))));
 router.get('/api/orders/:id', auth(async (req, res, { who, params }) => send(res, 200, await getOrder(who.userId, params.id))));
 router.post('/api/orders/:id/upi', auth(async (req, res, { who, params }) => send(res, 200, await startUpi(who.userId, params.id, ownAddress(req)))));
@@ -96,15 +97,18 @@ router.get('/api/circles', auth(async (req, res, { who }) => send(res, 200, { ci
 router.post('/api/circles', auth(async (req, res, { who }) => send(res, 201, await createCircle(who.userId, await readBody(req)))));
 router.post('/api/circles/join', auth(async (req, res, { who }) => send(res, 200, await joinCircle(who.userId, await readBody(req)))));
 router.post('/api/circles/:id/invites', auth(async (req, res, { who, params }) => send(res, 201, await createCircleInvite(who.userId, params.id))));
-router.get('/api/circles/:id/posts', auth(async (req, res, { who, params, query }) => send(res, 200, { posts: await listPosts(who.userId, params.id, query.get('before')) })));
+router.get('/api/circles/:id/posts', auth(async (req, res, { who, params, query }) => send(res, 200, { posts: await listPosts(who.userId, params.id, query.get('before'), query.get('after')) })));
 router.post('/api/circles/:id/posts', auth(async (req, res, { who, params }) => send(res, 201, await addPost(who.userId, params.id, await readBody(req)))));
+router.get('/api/circles/:id/members', auth(async (req, res, { who, params }) => send(res, 200, { members: await listMembers(who.userId, params.id) })));
+router.post('/api/circles/:id/questions', auth(async (req, res, { who, params }) => send(res, 201, await addQuestion(who.userId, params.id, await readBody(req)))));
+router.post('/api/posts/:id/answer', auth(async (req, res, { who, params }) => send(res, 200, await answerQuestion(who.userId, params.id, (await readBody(req)).answer))));
 router.post('/api/posts/:id/react', auth(async (req, res, { who, params }) => send(res, 200, await react(who.userId, params.id, (await readBody(req)).emoji))));
 router.post('/api/posts/:id/report', auth(async (req, res, { who, params }) => send(res, 200, await report(who.userId, params.id, (await readBody(req)).reason))));
 router.post('/api/users/:id/block', auth(async (req, res, { who, params }) => send(res, 200, await block(who.userId, params.id))));
 router.delete('/api/users/:id/block', auth(async (req, res, { who, params }) => send(res, 200, await unblock(who.userId, params.id))));
 router.get('/api/blocks', auth(async (req, res, { who }) => send(res, 200, { blocked: await listBlocked(who.userId) })));
 router.post('/api/circles/:id/leave', auth(async (req, res, { who, params }) => send(res, 200, await leaveCircle(who.userId, params.id))));
-router.post('/api/checkins', auth(async (req, res, { who }) => send(res, 200, await checkin(who.userId))));
+router.post('/api/checkins', auth(async (req, res, { who }) => send(res, 200, await checkin(who.userId, (await readBody(req)).circle_id))));
 
 router.post('/api/media', auth(async (req, res, { who }) => send(res, 201, await saveMedia(who.userId, await readBody(req, 3 * 1024 * 1024)))));
 router.get('/api/media/:key', auth(async (req, res, { who, params }) => {
@@ -113,7 +117,9 @@ router.get('/api/media/:key', auth(async (req, res, { who, params }) => {
   res.end(m.bytes);
 }));
 
-router.get('/api/recharge/plans', auth(async (req, res) => send(res, 200, { plans: listPlans() })));
+router.get('/api/recharge/operators', auth(async (req, res, { who }) => send(res, 200, { operators: OPERATORS,
+  numbers: (await dbQuery("SELECT DISTINCT ON (recharge_number) recharge_number AS number, recharge_operator AS operator FROM orders WHERE user_id = $1 AND recharge_number IS NOT NULL ORDER BY recharge_number, id DESC LIMIT 10", [who.userId])).rows })));
+router.get('/api/recharge/plans', auth(async (req, res, { query }) => send(res, 200, await listPlans(query.get('operator'), query.get('number')))));
 router.get('/api/family/transfers', auth(async (req, res, { who }) => send(res, 200, { transfers: await listTransfers(who.userId) })));
 router.post('/api/family/transfers/:orderId/received', auth(async (req, res, { who, params }) => send(res, 200, await confirmReceived(who.userId, params.orderId, (await readBody(req)).received))));
 router.post('/api/complaints', auth(async (req, res, { who }) => { const b = await readBody(req); send(res, 201, await raiseComplaint(who.userId, b.order_id, b.reason)); }));
