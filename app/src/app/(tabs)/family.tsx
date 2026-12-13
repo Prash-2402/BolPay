@@ -32,6 +32,7 @@ export default function Family() {
       </Card> : null}
       <Row icon="send" title="Send money to family" onPress={() => router.push('/family/send')} />
       <Row icon="receipt" title="Requests to pay" onPress={() => router.push('/family/requests')} />
+      <Row icon="receipt" title="Requests I sent" onPress={() => router.push('/family/asked')} />
       <Section>My family</Section>
       {links && !links.length ? <Body muted>No one here yet. Invite someone you trust.</Body> : null}
       {links?.map(l => (

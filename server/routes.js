@@ -12,7 +12,7 @@ import { payReady, createOrder, getOrder, startUpi, cancelOrder, demoComplete, h
 import { listPlans } from './bills/recharge.js';
 import { cashfreePg } from './payments/webhooks.js';
 import { stopAll, getSafety, setLimits, unlock } from './safety/safety.js';
-import { listFamily, createInvite, acceptInvite, confirmLink, setRole, removeLink, listPayees, addPayee, decideApproval, createPayRequest, listPayRequests, acceptPayRequest } from './family/family.js';
+import { listFamily, createInvite, acceptInvite, confirmLink, setRole, removeLink, listPayees, addPayee, decideApproval, createPayRequest, listPayRequests, acceptPayRequest, listAskedRequests, declinePayRequest, cancelPayRequest } from './family/family.js';
 import { listNotifications } from './notify/notify.js';
 import { saveMedia, readMedia } from './media/store.js';
 import { listCircles, createCircle, createCircleInvite, joinCircle, listPosts, addPost, react, report, block, unblock, listBlocked, leaveCircle, checkin } from './circle/circle.js';
@@ -76,6 +76,9 @@ router.get('/api/family/payees', auth(async (req, res, { who }) => send(res, 200
 router.post('/api/family/payees', auth(async (req, res, { who }) => send(res, 201, await addPayee(who.userId, await readBody(req)))));
 router.post('/api/approvals/:orderId', auth(async (req, res, { who, params }) => send(res, 200, await decideApproval(who.userId, params.orderId, (await readBody(req)).decision))));
 router.get('/api/pay-requests', auth(async (req, res, { who }) => send(res, 200, { requests: await listPayRequests(who.userId) })));
+router.get('/api/pay-requests/asked', auth(async (req, res, { who }) => send(res, 200, { requests: await listAskedRequests(who.userId) })));
+router.post('/api/pay-requests/:id/decline', auth(async (req, res, { who, params }) => send(res, 200, await declinePayRequest(who.userId, params.id))));
+router.post('/api/pay-requests/:id/cancel', auth(async (req, res, { who, params }) => send(res, 200, await cancelPayRequest(who.userId, params.id))));
 router.post('/api/pay-requests', auth(async (req, res, { who }) => send(res, 201, await createPayRequest(who.userId, await readBody(req)))));
 router.post('/api/pay-requests/:id/accept', auth(async (req, res, { who, params }) => {
   const b = await readBody(req);

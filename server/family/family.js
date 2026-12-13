@@ -120,13 +120,25 @@ export async function decideApproval(approverId, orderId, decision) {
   });
 }
 
+// A request nobody answered in 7 days lapses; the bill may have changed or been paid another way.
+export const REQUEST_TTL_MS = 7 * 24 * 3600000;
+const lapsed = r => r.state === 'open' && Date.now() - new Date(r.created_at).getTime() > REQUEST_TTL_MS;
+// What both sides see: open, expired, declined, cancelled, accepted (being paid), paid or failed.
+function statusOf(r) {
+  if (lapsed(r)) return 'expired';
+  if (r.state !== 'accepted') return r.state;
+  if (r.order_state === 'BILL_CONFIRMED') return 'paid';
+  if (['UPI_FAILED', 'BILL_FAILED', 'REFUND_PENDING', 'REFUNDED', 'EXPIRED', 'CANCELLED'].includes(r.order_state)) return 'failed';
+  return 'accepted';
+}
+
 // "Ask Beta to pay this bill": the elder asks; the helper pays from their own phone.
 export async function createPayRequest(elderId, { saved_bill_id, helper_id }) {
   const ok = (await query("SELECT 1 FROM family_links WHERE elder_id = $1 AND member_id = $2 AND role IN ('helper','approver') AND consent_at IS NOT NULL AND revoked_at IS NULL", [elderId, helper_id])).rows.length;
   const bill = (await query('SELECT 1 FROM saved_bills WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL', [saved_bill_id, elderId])).rows.length;
   if (!ok || !bill) throw new HttpError(404, 'not_found');
   // Asking twice is still one request.
-  const open = (await query("SELECT id FROM pay_requests WHERE elder_id = $1 AND helper_id = $2 AND saved_bill_id = $3 AND state = 'open'", [elderId, helper_id, saved_bill_id])).rows[0];
+  const open = (await query("SELECT id FROM pay_requests WHERE elder_id = $1 AND helper_id = $2 AND saved_bill_id = $3 AND state = 'open' AND created_at > now() - make_interval(secs => $4)", [elderId, helper_id, saved_bill_id, REQUEST_TTL_MS / 1000])).rows[0];
   if (open) return { id: String(open.id) };
   const r = (await query('INSERT INTO pay_requests (elder_id, helper_id, saved_bill_id) VALUES ($1,$2,$3) RETURNING id', [elderId, helper_id, saved_bill_id])).rows[0];
   await notify(helper_id, 'pay_request', 'Bill payment request', 'Your family member asked you to pay a bill.', { requestId: String(r.id) });
@@ -134,17 +146,47 @@ export async function createPayRequest(elderId, { saved_bill_id, helper_id }) {
 }
 
 export async function listPayRequests(helperId) {
-  const { rows } = await query(`SELECT r.id, r.state, r.created_at, b.name AS biller, p.name AS elder_name,
+  const { rows } = await query(`SELECT r.id, r.state, r.created_at, b.name AS biller, p.name AS elder_name, o.state AS order_state,
       (SELECT f.amount_paise FROM bill_fetches f WHERE f.saved_bill_id = r.saved_bill_id ORDER BY f.id DESC LIMIT 1) AS amount_paise FROM pay_requests r
     JOIN saved_bills s ON s.id = r.saved_bill_id JOIN billers b ON b.id = s.biller_id JOIN profiles p ON p.user_id = r.elder_id
+    LEFT JOIN orders o ON o.id = r.order_id
     WHERE r.helper_id = $1 ORDER BY r.id DESC LIMIT 50`, [helperId]);
-  return rows.map(r => ({ ...r, id: String(r.id), amount_paise: r.amount_paise == null ? null : Number(r.amount_paise) }));
+  return rows.map(({ order_state, ...r }) => ({ ...r, id: String(r.id), status: statusOf({ ...r, order_state }), amount_paise: r.amount_paise == null ? null : Number(r.amount_paise) }));
+}
+
+// The elder's own requests, with what happened to each. Only the elder who asked sees these.
+export async function listAskedRequests(elderId) {
+  const { rows } = await query(`SELECT r.id, r.state, r.created_at, b.name AS biller, p.name AS helper_name, o.state AS order_state, o.amount_paise
+    FROM pay_requests r JOIN saved_bills s ON s.id = r.saved_bill_id JOIN billers b ON b.id = s.biller_id
+    LEFT JOIN profiles p ON p.user_id = r.helper_id LEFT JOIN orders o ON o.id = r.order_id
+    WHERE r.elder_id = $1 ORDER BY r.id DESC LIMIT 50`, [elderId]);
+  return rows.map(({ order_state, ...r }) => ({ ...r, id: String(r.id), status: statusOf({ ...r, order_state }), amount_paise: r.amount_paise == null ? null : Number(r.amount_paise) }));
+}
+
+// Only an open, unexpired request can be closed: the helper declines it, or the elder takes it back.
+async function closeRequest(who, column, requestId, state, action) {
+  return tx(async c => {
+    const r = (await c.query(`SELECT * FROM pay_requests WHERE id = $1 AND ${column} = $2 AND state = 'open' FOR UPDATE`, [requestId, who])).rows[0];
+    if (!r || lapsed(r)) throw new HttpError(404, 'not_found');
+    await c.query('UPDATE pay_requests SET state = $1 WHERE id = $2', [state, requestId]);
+    await audit(c, who, action, 'pay_request:' + requestId, {});
+    return r;
+  });
+}
+export async function declinePayRequest(helperId, requestId) {
+  const r = await closeRequest(helperId, 'helper_id', requestId, 'declined', 'pay_request.declined');
+  await notify(r.elder_id, 'pay_request_declined', 'Request declined', 'Your family member cannot pay this bill. You can ask someone else or pay it yourself.', { requestId: String(r.id) }).catch(() => {});
+  return { ok: true };
+}
+export async function cancelPayRequest(elderId, requestId) {
+  await closeRequest(elderId, 'elder_id', requestId, 'cancelled', 'pay_request.cancelled');
+  return { ok: true };
 }
 
 // The helper's own tap is their consent to pay with their own UPI app: for the amount they saw, and only once.
 export async function acceptPayRequest(helperId, requestId, idempotencyKey, seenPaise) {
   const req = (await query("SELECT * FROM pay_requests WHERE id = $1 AND helper_id = $2 AND state = 'open'", [requestId, helperId])).rows[0];
-  if (!req) throw new HttpError(404, 'not_found');
+  if (!req || lapsed(req)) throw new HttpError(404, 'not_found');
   const bill = await fetchSavedBill(req.elder_id, req.saved_bill_id);
   if (seenPaise != null && Number(seenPaise) !== bill.amountPaise) throw new HttpError(409, 'amount_changed', 'The bill amount changed. Please check it again.');
   return tx(async c => {
