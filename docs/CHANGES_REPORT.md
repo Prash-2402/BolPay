@@ -32,6 +32,7 @@ Done after an outside review scored BolPay 62/100. The plan is in `IMPROVEMENT_P
 - "Someone on the phone told me to pay" answers never count as yes.
 - Tamil and Malayalam default to 0-9 digits (Settings can change it).
 - News older than 7 days is hidden.
+- **Check balance** shows a practice balance of ₹15,000 (less payments made in BolPay), hidden until unlocked with the fingerprint or phone lock. On the website it uses the browser's own fingerprint / Windows Hello / Touch ID check; it is always labelled practice, and the real bank balance (UPI app or *99#) is still explained.
 
 ## Evidence and docs
 

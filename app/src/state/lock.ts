@@ -24,3 +24,6 @@ export async function checkIdentity(promptMessage = 'Confirm it is you'): Promis
 export async function confirmIdentity(promptMessage = 'Confirm it is you') {
   return (await checkIdentity(promptMessage)) !== null;
 }
+
+// Opening the balance: the same check as before a payment.
+export const unlockWithDevice = checkIdentity;
