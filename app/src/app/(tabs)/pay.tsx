@@ -25,6 +25,7 @@ export default function Pay() {
       })}
       <Row icon="mobile" title={billName(lang, 'mobile')} onPress={() => router.push('/pay/recharge')} />
       <Row icon="shop" title="Shops" detail="Pay a shop you saved" onPress={() => router.push('/shops')} />
+      <Row icon="qr" title="Get paid" detail="Show your QR code to receive money" onPress={() => router.push('/get-paid')} />
       <PracticeBanner />
     </Screen>
   );
